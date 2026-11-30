@@ -31,6 +31,8 @@ node preview.js
 
 Then visit `http://localhost:8000` in your browser. The preview server uses only Node.js built-in features; it does not install packages. If Python is installed instead, `python -m http.server 8000` also works.
 
+The published public site is `https://communitysquash.github.io/squash/Public/index.html`. The repository root redirects to this page.
+
 ## Accounts
 
 The public site's log-in and sign-up buttons open the corresponding forms in `../loginsystem/`. Supabase handles authentication there. A member can sign in before their account is linked to a competition player profile; profile linking is only needed for personal competition details.
