@@ -27,7 +27,7 @@ This folder contains the sign-in and account-creation source. The public site's 
 
 1. In Supabase, open **SQL Editor**, paste in `supabase/migrations/001_member_access.sql`, and run it. Afterward, run `supabase/migrations/002_member_stats_import.sql`, `supabase/migrations/003_allow_member_stats_refresh.sql`, and `supabase/migrations/004_show_names_unless_opted_out.sql` to enable the protected historic-stats import and views.
 2. In **Project Settings → API**, copy the **publishable** key (or legacy `anon` key) into `publishableKey` in `config.js`. This key is designed for browser use with the database policies in place. Never use a secret or service-role key in this file.
-3. In **Authentication → URL Configuration**, add the local test URL you use (for example `http://127.0.0.1:5500/loginsystem/`) to the allowed redirect URLs.
+3. In **Authentication → URL Configuration**, set the production **Site URL** to `https://communitysquash.github.io/squash/`. Add `https://communitysquash.github.io/squash/**` to the allowed redirect URLs. Keep your local test URL (for example `http://127.0.0.1:5500/loginsystem/`) in the allow list while testing locally. The sign-up and password-reset flows send the user back to the login page they started from, so the production redirect must be allowed.
 4. In **Authentication → Providers → Email**, leave email confirmation enabled for normal use.
 5. Apply the commented administrator-promotion SQL at the bottom of the migration after creating and verifying your own first account.
 
