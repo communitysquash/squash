@@ -1,10 +1,39 @@
 import { renderPageContent as renderPublicPageContent } from "../../Public/pages/page-content.js";
 import { renderAdminPage, renderMemberAccount } from "./members/account.js";
+import {
+  connectCommunityControls,
+  renderCommunityPage,
+} from "./members/community.js";
+import { renderMyCompetitions } from "./members/competitions.js";
+import {
+  connectMemberFriendsControls,
+  renderMemberFriends,
+} from "./members/friends.js";
+import {
+  connectMemberPointsControls,
+  renderMemberPoints,
+} from "./members/points.js";
 import { renderStatsPage } from "./stats/stats.js";
 
 export async function renderMemberPage(section, page, supabase, user, profile) {
   if (section.id === "members" && page.id === "my-account") {
     return renderMemberAccount(supabase, user, profile);
+  }
+
+  if (section.id === "members" && page.id === "my-competitions") {
+    return renderMyCompetitions(supabase, profile);
+  }
+
+  if (section.id === "members" && page.id === "friends") {
+    return renderMemberFriends(supabase);
+  }
+
+  if (section.id === "members" && page.id === "community") {
+    return renderCommunityPage(supabase, profile);
+  }
+
+  if (section.id === "members" && page.id === "points") {
+    return renderMemberPoints(supabase);
   }
 
   if (section.id === "members" && page.id === "admin") {
@@ -17,3 +46,7 @@ export async function renderMemberPage(section, page, supabase, user, profile) {
 
   return renderPublicPageContent(section, page);
 }
+
+export { connectCommunityControls };
+export { connectMemberFriendsControls };
+export { connectMemberPointsControls };

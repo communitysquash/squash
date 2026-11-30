@@ -1,4 +1,9 @@
 import { importCompetitionData } from "./import.js";
+import { renderPlayerProfile } from "./player-profile.js";
+
+let activePlayerProfileKey = null;
+let showAllProfileShouts = false;
+let showAllProfileActivity = false;
 
 const pageCompetitionIds = {
   "box-leagues": "boxleagues",
@@ -31,6 +36,12 @@ function formatPoints(value) {
   return formatNumber(value);
 }
 
+function playerProfileLink(name, playerKey) {
+  const safeName = escapeHtml(name);
+  if (!playerKey || name === "Anonymous player") return safeName;
+  return `<a class="stats-player-link" href="#player-profile" data-player-profile-key="${escapeHtml(playerKey)}">${safeName}</a>`;
+}
+
 async function loadView(supabase, view, select = "*") {
   const allRows = [];
   const pageSize = 1000;
@@ -57,7 +68,7 @@ function renderError(message) {
   `;
 }
 
-function renderTable(rows, headings, rowValues) {
+function renderTable(rows, headings, rowValues, renderCells) {
   if (!rows.length) {
     return '<p class="member-copy">There are no results for this page yet.</p>';
   }
@@ -70,9 +81,9 @@ function renderTable(rows, headings, rowValues) {
           ${rows
             .map(
               (row) => `
-                <tr>${rowValues(row)
-                  .map((value) => `<td>${escapeHtml(value)}</td>`)
-                  .join("")}</tr>
+                <tr>${renderCells
+                  ? renderCells(row)
+                  : rowValues(row).map((value) => `<td>${escapeHtml(value)}</td>`).join("")}</tr>
               `,
             )
             .join("")}
@@ -124,11 +135,17 @@ function renderHandicapTable(
     place: row.details?.place,
     player: row.player_name,
     score: row.details?.score,
+    points: row.details?.points,
     games: row.details?.games,
     wins: row.details?.wins,
+    won: row.details?.won,
     weeklyWins: row.details?.weeklyWins,
     runnersUp: row.details?.runnersUp,
     weeks: row.details?.weeks,
+    seasons: row.details?.seasons,
+    played: row.details?.played,
+    highBox: row.details?.highBox,
+    leagueChampions: row.details?.leagueChampions,
   });
   const sortType = columns.find(([key]) => key === defaultSort)?.[2];
   const sortedRows = [...rows].sort((left, right) => {
@@ -160,7 +177,7 @@ function renderHandicapTable(
             .map(
               ([key, label, type]) => `
                 <th scope="col" data-sort-column="${key}" data-sort-type="${type}" aria-sort="${key === defaultSort ? (defaultDirection === "desc" ? "descending" : "ascending") : "none"}">
-                  <button class="stats-sort-button" type="button" data-sort-key="${key}" data-sort-type="${type}" aria-label="Sort by ${label}">
+                  <button class="stats-sort-button" type="button" data-sort-key="${key}" data-sort-type="${type}" data-default-direction="${key === "score" || key === "points" ? "desc" : "asc"}" aria-label="Sort by ${label}">
                     ${label}<span aria-hidden="true">${key === defaultSort ? (defaultDirection === "desc" ? " ↓" : " ↑") : ""}</span>
                   </button>
                 </th>
@@ -184,7 +201,9 @@ function renderHandicapTable(
                 >
                   ${columns
                     .map(([key]) =>
-                      `<td>${escapeHtml(values[key] === "" || values[key] === null || values[key] === undefined ? "—" : values[key])}</td>`,
+                      key === "player"
+                        ? `<td>${playerProfileLink(values[key], row.player_key)}</td>`
+                        : `<td>${escapeHtml(values[key] === "" || values[key] === null || values[key] === undefined ? "—" : values[key])}</td>`,
                     )
                     .join("")}
                 </tr>
@@ -218,21 +237,24 @@ function renderCompetitionRows(rows, isWednesdayHandicap = false) {
           <p class="member-eyebrow">MEMBER STATS</p>
           <h1>${escapeHtml(rows[0]?.competition || "Competition")}</h1>
           <p class="member-copy">
-            Browse current and historic results. Choose a season to narrow the
-            table, or search for a player.
+            ${rows[0]?.competition_id === "boxleagues"
+              ? "All-time Box League records, with every statistic shown. Search for a player or select a column heading to sort."
+              : "Browse current and historic results. Choose a season to narrow the table, or search for a player."}
           </p>
         </div>
         <span class="stats-count">${rows.length.toLocaleString()} results</span>
       </div>
       <div class="member-panel competition-panel">
         <div class="stats-controls">
-          <label>
-            <span>Season</span>
-            <select id="stats-season-filter">
-              <option value="" ${recentSeasonDefault ? "" : "selected"}>All seasons</option>
-              ${seasons.map((season, index) => `<option value="${escapeHtml(season)}" ${recentSeasonDefault && index === 0 ? "selected" : ""}>${escapeHtml(season)}</option>`).join("")}
-            </select>
-          </label>
+          ${rows[0]?.competition_id === "boxleagues" ? "" : `
+            <label>
+              <span>Season</span>
+              <select id="stats-season-filter">
+                <option value="" ${recentSeasonDefault ? "" : "selected"}>All seasons</option>
+                ${seasons.map((season, index) => `<option value="${escapeHtml(season)}" ${recentSeasonDefault && index === 0 ? "selected" : ""}>${escapeHtml(season)}</option>`).join("")}
+              </select>
+            </label>
+          `}
           <label class="stats-search">
             <span>Find a player</span>
             <input id="stats-player-filter" type="search" placeholder="Type a name" autocomplete="off" />
@@ -252,6 +274,22 @@ function renderCompetitionRows(rows, isWednesdayHandicap = false) {
                   ["runnersUp", "2nd places", "number"],
                   ["weeks", "Weeks played", "number"],
                 ], "score", "desc", true)
+              : rows[0]?.competition_id === "boxleagues"
+                ? renderHandicapTable(
+                    rows,
+                    [
+                      ["place", "Place", "number"],
+                      ["player", "Player", "text"],
+                      ["seasons", "Months played (seasons)", "number"],
+                      ["played", "Matches played", "number"],
+                      ["won", "Matches won", "number"],
+                      ["points", "Points", "number"],
+                      ["highBox", "Highest box", "number"],
+                      ["leagueChampions", "League championships", "number"],
+                    ],
+                    "points",
+                    "desc",
+                  )
               : rows[0]?.competition_id === "juniorclubnight"
                 ? renderHandicapTable(
                     rows,
@@ -282,7 +320,7 @@ function renderCompetitionRows(rows, isWednesdayHandicap = false) {
                           <tr data-season="${escapeHtml(row.season)}" data-player="${escapeHtml(row.player_name.toLowerCase())}">
                             <td>${escapeHtml(row.season)}</td>
                             <td>${escapeHtml(row.details?.place || "—")}</td>
-                            <td>${escapeHtml(row.player_name)}</td>
+                            <td>${playerProfileLink(row.player_name, row.player_key)}</td>
                             <td>${formatPoints(row.points)}</td>
                             <td>${renderStatDetails(row.details)}</td>
                           </tr>
@@ -305,12 +343,71 @@ function renderCompetitionRows(rows, isWednesdayHandicap = false) {
   `;
 }
 
-function renderOverview(stats, leaderboard) {
+function renderStatsActivity(activity) {
+  if (!activity.length) {
+    return `
+      <div class="stats-empty">
+        <h3>No player changes recorded yet</h3>
+        <p>Points, leaderboard and level changes appear here after competition results are refreshed.</p>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="table-wrap">
+      <table class="member-table">
+        <thead><tr>
+          <th scope="col">Update</th>
+          <th scope="col">Player</th>
+          <th scope="col">Change</th>
+          <th scope="col">Recorded</th>
+        </tr></thead>
+        <tbody>
+          ${activity.map((item) => {
+            const changes = [];
+            const gained = Number(item.points_gained);
+            if (Number.isFinite(gained) && gained !== 0) {
+              changes.push(`${gained > 0 ? "+" : ""}${formatPoints(gained)} points`);
+            }
+            const rankChanged = item.previous_rank !== null && item.previous_rank !== undefined &&
+              item.new_rank !== null && item.new_rank !== undefined &&
+              Number(item.previous_rank) !== Number(item.new_rank);
+            if (rankChanged) {
+              changes.push(`Rank #${formatNumber(item.previous_rank)} → #${formatNumber(item.new_rank)}`);
+            }
+            const levelChanged = item.previous_level !== null && item.previous_level !== undefined &&
+              item.new_level !== null && item.new_level !== undefined &&
+              Number(item.previous_level) !== Number(item.new_level);
+            const leveledUp = levelChanged &&
+              Number(item.new_level) > Number(item.previous_level);
+            if (levelChanged) {
+              changes.push(`Level ${formatNumber(item.previous_level)} → ${formatNumber(item.new_level)}`);
+            }
+            if (!changes.length) changes.push("Competition information updated");
+            const recorded = new Date(item.created_at);
+            const recordedLabel = Number.isNaN(recorded.getTime())
+              ? "Date unavailable"
+              : recorded.toLocaleString([], {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                });
+            return `
+              <tr>
+                <td>${leveledUp ? "Level up" : levelChanged ? "Level change" : rankChanged ? "Leaderboard change" : "Points update"}</td>
+                <td>${playerProfileLink(item.player_name, item.player_key)}</td>
+                <td>${changes.map(escapeHtml).join(" · ")}</td>
+                <td>${escapeHtml(recordedLabel)}</td>
+              </tr>
+            `;
+          }).join("")}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function renderOverview(stats, leaderboard, activity) {
   const competitions = new Set(stats.map((row) => row.competition_id));
-  const seasons = new Set(stats.map((row) => row.season));
-  const recent = [...stats]
-    .sort((left, right) => right.season.localeCompare(left.season))
-    .slice(0, 10);
 
   return `
     <section class="stats-results">
@@ -338,27 +435,11 @@ function renderOverview(stats, leaderboard) {
           <small>On the points leaderboard</small>
         </article>
       </div>
-      ${
-        recent.length
-          ? `<div class="member-panel stats-table-panel">
-               <div class="stats-section-heading"><h2>Recent results</h2><span>${seasons.size} seasons</span></div>
-               ${renderTable(
-                 recent,
-                 ["Season", "Competition", "Player", "Points"],
-                 (row) => [
-                   row.season,
-                   row.competition,
-                   row.player_name,
-                   formatPoints(row.points),
-                 ],
-               )}
-             </div>`
-          : `<div class="stats-empty">
-               <span class="stats-empty-mark" aria-hidden="true">01</span>
-               <h2>Competition results are ready to import</h2>
-               <p>Historic spreadsheet results will appear here after an administrator updates the member database.</p>
-             </div>`
-      }
+      <div class="member-panel stats-table-panel">
+        <div class="stats-section-heading"><h2>Recent player updates</h2><span>${activity.length} updates</span></div>
+        <p class="member-copy">Recent points gained, leaderboard changes and level-ups recorded when spreadsheet results are refreshed.</p>
+        ${renderStatsActivity(activity)}
+      </div>
       <p class="member-note">
         The member site displays imported results using each member’s name-sharing
         choice. The original Google spreadsheets are separately published and
@@ -394,6 +475,12 @@ async function renderLeaderboard(supabase) {
             row.level,
             formatPoints(row.total_points),
           ],
+          (row) => `
+            <td>${escapeHtml(row.rank === null ? "—" : `#${row.rank}`)}</td>
+            <td>${playerProfileLink(row.player_name, row.player_key)}</td>
+            <td>${escapeHtml(row.level)}</td>
+            <td>${formatPoints(row.total_points)}</td>
+          `,
         )}
       </div>
       <p class="member-note">
@@ -405,6 +492,14 @@ async function renderLeaderboard(supabase) {
 }
 
 async function renderProfiles(supabase) {
+  if (activePlayerProfileKey) {
+    return renderPlayerProfile(
+      supabase,
+      activePlayerProfileKey,
+      showAllProfileShouts,
+    );
+  }
+
   const profiles = await loadView(supabase, "member_player_profiles");
   const profileCards = profiles
     .sort((left, right) => Number(left.rank) - Number(right.rank))
@@ -421,7 +516,7 @@ async function renderProfiles(supabase) {
           <summary>
             <span class="profile-rank">#${escapeHtml(profile.rank ?? "—")}</span>
             <span class="profile-player">
-              <strong>${escapeHtml(profile.player_name)}</strong>
+              <strong>${playerProfileLink(profile.player_name, profile.player_key)}</strong>
               <small>Level ${escapeHtml(profile.level)} · ${formatPoints(profile.total_points)} points</small>
             </span>
             <span class="profile-open" aria-hidden="true">＋</span>
@@ -480,6 +575,14 @@ async function renderProfiles(supabase) {
 
 export async function renderStatsPage(supabase, page) {
   try {
+    if (page.id === "player-profiles" && activePlayerProfileKey) {
+      return await renderPlayerProfile(
+        supabase,
+        activePlayerProfileKey,
+        showAllProfileShouts,
+        showAllProfileActivity,
+      );
+    }
     if (page.id === "junior-squash-camps") {
       return `
         <section class="stats-results">
@@ -500,11 +603,16 @@ export async function renderStatsPage(supabase, page) {
     }
 
     if (page.id === "stats-overview") {
-      const [stats, leaderboard] = await Promise.all([
+      const [stats, leaderboard, activityResult] = await Promise.all([
         loadView(supabase, "member_competition_stats"),
         loadView(supabase, "member_leaderboard"),
+        supabase.rpc("community_recent_stats_activity", { limit_count: 12 }),
       ]);
-      return renderOverview(stats, leaderboard);
+      if (activityResult.error) {
+        console.error("Recent stats activity load failed:", activityResult.error.message);
+        throw new Error("Recent stats activity could not be loaded. Please check that migration 016 has been applied.");
+      }
+      return renderOverview(stats, leaderboard, activityResult.data || []);
     }
 
     if (page.id === "leaderboard") {
@@ -544,6 +652,20 @@ export async function renderStatsPage(supabase, page) {
   } catch (error) {
     return renderError(error.message);
   }
+}
+
+export function setActivePlayerProfile(playerKey) {
+  activePlayerProfileKey = playerKey;
+  showAllProfileShouts = false;
+  showAllProfileActivity = false;
+}
+
+export function setPlayerProfileShoutsExpanded(expanded) {
+  showAllProfileShouts = expanded;
+}
+
+export function setPlayerProfileActivityExpanded(expanded) {
+  showAllProfileActivity = expanded;
 }
 
 export function connectStatsPageControls(supabase, onImportCompleted) {

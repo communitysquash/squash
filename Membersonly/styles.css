@@ -153,6 +153,410 @@
   line-height: 1.6;
 }
 
+.points-page {
+  gap: 16px;
+}
+
+.points-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.points-summary-grid > .member-panel {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+}
+
+.points-stat-label {
+  color: #91a5bd;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+
+.points-total,
+.points-level {
+  color: #d5ff3f;
+  font-family: Manrope, sans-serif;
+  font-size: clamp(25px, 4vw, 34px);
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  line-height: 1.1;
+}
+
+.points-level {
+  color: #39a9ff;
+}
+
+.points-progress {
+  height: 7px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: rgba(145, 162, 186, 0.14);
+}
+
+.points-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #39a9ff, #d5ff3f);
+  transition: width 180ms ease-out;
+}
+
+.points-breakdown-panel,
+.points-powers-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.points-breakdown-panel > .member-kicker,
+.points-powers-panel > .member-kicker {
+  margin: 0;
+}
+
+.points-breakdown-panel > h2,
+.points-powers-panel > h2 {
+  margin: -4px 0 0;
+}
+
+.points-breakdown-panel > .member-copy,
+.points-powers-panel > .member-copy {
+  margin: -5px 0 3px;
+}
+
+.points-competition-list {
+  display: grid;
+  gap: 8px;
+}
+
+.points-competition {
+  overflow: hidden;
+  border: 1px solid rgba(77, 156, 222, 0.2);
+  border-radius: 9px;
+  background: rgba(7, 13, 21, 0.26);
+}
+
+.points-competition > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 15px;
+  color: #edf4ff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.points-competition > summary::-webkit-details-marker {
+  display: none;
+}
+
+.points-competition > summary::after {
+  content: "+";
+  order: 1;
+  color: #39a9ff;
+  font-size: 16px;
+}
+
+.points-competition[open] > summary::after {
+  content: "−";
+}
+
+.points-competition > summary strong {
+  margin-left: auto;
+  color: #d5ff3f;
+  white-space: nowrap;
+}
+
+.points-season-table {
+  border-top: 1px solid rgba(145, 162, 186, 0.14);
+}
+
+.points-season-table tfoot th {
+  padding: 11px 9px;
+  border-top: 1px solid rgba(145, 162, 186, 0.14);
+  color: #d5ff3f;
+  font-size: 10px;
+  text-align: left;
+}
+
+.points-season-table tfoot th:last-child {
+  text-align: right;
+}
+
+.points-season-table td:last-child {
+  text-align: right;
+}
+
+.points-empty {
+  padding: 16px;
+  border: 1px dashed rgba(145, 162, 186, 0.2);
+  border-radius: 9px;
+}
+
+.points-empty h3 {
+  margin: 0;
+  color: #edf4ff;
+  font-family: Manrope, sans-serif;
+  font-size: 13px;
+}
+
+.points-empty p,
+.points-empty-copy {
+  margin: 6px 0 0;
+  color: #91a2ba;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.points-power-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.points-power-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 11px;
+  border: 1px solid rgba(213, 255, 63, 0.14);
+  border-radius: 9px;
+  background: rgba(213, 255, 63, 0.035);
+}
+
+.points-power-check {
+  display: grid;
+  width: 23px;
+  height: 23px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgba(213, 255, 63, 0.32);
+  border-radius: 50%;
+  background: rgba(213, 255, 63, 0.09);
+  color: #d5ff3f;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.points-power-list li > div {
+  display: grid;
+  gap: 3px;
+}
+
+.points-power-list strong {
+  color: #edf4ff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.points-power-list li > div > span {
+  color: #91a2ba;
+  font-size: 9px;
+}
+
+.account-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  align-items: start;
+}
+
+.account-form {
+  display: grid;
+  gap: 11px;
+  margin-top: 14px;
+}
+
+.account-form label {
+  display: grid;
+  gap: 6px;
+  color: #a9bad0;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.account-form input:not([type="file"]) {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 11px;
+  border: 1px solid #30445b;
+  border-radius: 7px;
+  background: #0c1521;
+  color: #edf4ff;
+  font: inherit;
+}
+
+.account-form input[type="file"] {
+  width: 100%;
+  color: #a9bad0;
+  font: inherit;
+  font-size: 10px;
+}
+
+.account-form input:focus-visible,
+.account-form select:focus-visible {
+  outline: 3px solid #d5ff3f;
+  outline-offset: 2px;
+}
+
+.account-form button:disabled,
+.avatar-review-action:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.account-form-status:empty {
+  display: none;
+}
+
+.account-avatar-preview {
+  display: grid;
+  width: 78px;
+  height: 78px;
+  margin: 12px 0;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid rgba(57, 169, 255, 0.32);
+  border-radius: 50%;
+  background: linear-gradient(145deg, rgba(57, 169, 255, 0.2), rgba(213, 255, 63, 0.08));
+  color: #d5ff3f;
+  font-family: Manrope, sans-serif;
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.account-avatar-preview img,
+.forum-avatar img,
+.avatar-review-item > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.account-avatar-small {
+  width: 52px;
+  height: 52px;
+  flex: 0 0 auto;
+  margin: 0;
+  font-size: 16px;
+}
+
+.account-subheading {
+  margin: 22px 0 0;
+  color: #edf4ff;
+  font-family: Manrope, sans-serif;
+  font-size: 13px;
+}
+
+.account-request-list {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.account-request-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 10px;
+  border: 1px solid rgba(145, 162, 186, 0.14);
+  border-radius: 7px;
+  color: #a9bad0;
+  font-size: 10px;
+}
+
+.account-request-list strong {
+  color: #d5ff3f;
+  text-transform: capitalize;
+}
+
+.guardian-children-panel {
+  grid-column: 1 / -1;
+}
+
+.guardian-child {
+  display: grid;
+  gap: 12px;
+  padding: 15px 0;
+  border-top: 1px solid rgba(145, 162, 186, 0.14);
+}
+
+.guardian-child-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.guardian-child-heading h3 {
+  margin: 0;
+  color: #edf4ff;
+  font-family: Manrope, sans-serif;
+  font-size: 13px;
+}
+
+.guardian-child-heading .member-note {
+  margin-top: 3px;
+}
+
+.avatar-review-list {
+  display: grid;
+  gap: 10px;
+}
+
+.avatar-review-item {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 11px;
+  border: 1px solid rgba(145, 162, 186, 0.14);
+  border-radius: 9px;
+  background: rgba(7, 13, 21, 0.28);
+}
+
+.avatar-review-item > img,
+.avatar-review-placeholder {
+  width: 58px;
+  height: 58px;
+  border-radius: 9px;
+  background: rgba(145, 162, 186, 0.08);
+}
+
+.avatar-review-placeholder {
+  display: grid;
+  place-items: center;
+  padding: 5px;
+  color: #91a2ba;
+  font-size: 8px;
+  text-align: center;
+}
+
+.avatar-review-item > div:nth-child(2) > strong {
+  color: #edf4ff;
+  font-size: 11px;
+}
+
+.avatar-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.forum-avatar {
+  overflow: hidden;
+}
+
+.forum-avatar img {
+  display: block;
+}
+
 .member-table {
   width: 100%;
   border-collapse: collapse;
@@ -199,6 +603,474 @@
 
 .member-table td {
   color: #d4dfeb;
+}
+
+.stats-player-link {
+  color: #39a9ff;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.stats-player-link:hover,
+.stats-player-link:focus-visible {
+  color: #d5ff3f;
+  text-decoration: underline;
+}
+
+.stats-player-link:focus-visible {
+  outline: 2px solid #d5ff3f;
+  outline-offset: 3px;
+}
+
+.player-profile-page {
+  gap: 14px;
+}
+
+.player-profile-hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+}
+
+.player-profile-avatar {
+  display: grid;
+  width: 104px;
+  height: 104px;
+  place-items: center;
+  overflow: hidden;
+  border: 2px solid rgba(57, 169, 255, 0.4);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 30% 20%, rgba(213, 255, 63, 0.15), transparent 55%),
+    linear-gradient(145deg, rgba(57, 169, 255, 0.2), rgba(11, 19, 30, 0.9));
+  color: #d5ff3f;
+  font-family: Manrope, sans-serif;
+  font-size: 41px;
+  font-weight: 800;
+}
+
+.player-profile-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.player-profile-identity h1 {
+  margin: 0;
+  color: #edf4ff;
+  font-family: Manrope, sans-serif;
+  font-size: clamp(24px, 4vw, 35px);
+  letter-spacing: -0.06em;
+}
+
+.player-profile-identity .member-eyebrow {
+  margin-bottom: 5px;
+}
+
+.player-profile-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(72px, auto));
+  gap: 8px;
+}
+
+.player-profile-stats > div {
+  display: grid;
+  gap: 4px;
+  min-width: 76px;
+  padding: 9px;
+  border: 1px solid rgba(57, 169, 255, 0.18);
+  border-radius: 8px;
+  background: rgba(8, 15, 24, 0.48);
+}
+
+.player-profile-stats span {
+  color: #91a5bd;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.player-profile-stats strong {
+  color: #d5ff3f;
+  font-family: Manrope, sans-serif;
+  font-size: 14px;
+}
+
+.player-profile-friend-action {
+  grid-column: 2 / -1;
+  justify-self: end;
+}
+
+.profile-shoutbox {
+  display: grid;
+  gap: 12px;
+}
+
+.profile-shoutbox .member-kicker {
+  margin: 0;
+}
+
+.profile-shoutbox-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+}
+
+.profile-shoutbox-heading h2 {
+  margin: 0;
+}
+
+.profile-shoutbox-heading .member-copy {
+  margin-top: 3px;
+}
+
+.profile-shout-list {
+  display: grid;
+  gap: 8px;
+}
+
+.profile-shout {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 11px;
+  border: 1px solid rgba(77, 156, 222, 0.16);
+  border-radius: 9px;
+  background: rgba(7, 13, 21, 0.26);
+}
+
+.profile-shout-avatar {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid rgba(57, 169, 255, 0.25);
+  border-radius: 50%;
+  background: rgba(57, 169, 255, 0.1);
+  color: #d5ff3f;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.profile-shout-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.profile-shout-content {
+  min-width: 0;
+}
+
+.profile-shout-content header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px 12px;
+}
+
+.profile-shout-content header strong {
+  color: #edf4ff;
+  font-size: 10px;
+}
+
+.profile-shout-content time {
+  color: #91a2ba;
+  font-size: 9px;
+}
+
+.profile-shout-content p {
+  margin: 6px 0 0;
+  color: #d4dfeb;
+  font-size: 11px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.profile-shout-delete {
+  align-self: start;
+  padding: 5px 8px;
+  font-size: 9px;
+}
+
+.profile-shout-email-retry {
+  margin-left: 6px;
+  padding: 5px 8px;
+  font-size: 9px;
+}
+
+.profile-shout-form {
+  padding-top: 10px;
+  border-top: 1px solid rgba(145, 162, 186, 0.14);
+}
+
+.profile-shout-form textarea {
+  width: 100%;
+  min-height: 75px;
+  padding: 10px;
+  border: 1px solid #30445b;
+  border-radius: 7px;
+  background: #0c1521;
+  color: #edf4ff;
+  font: inherit;
+  font-size: 11px;
+  resize: vertical;
+}
+
+.profile-shout-form textarea:focus-visible {
+  outline: 3px solid #d5ff3f;
+  outline-offset: 2px;
+}
+
+.profile-shout-form .button {
+  justify-self: start;
+}
+
+.profile-shout-form button:disabled,
+.player-profile-friend-action button:disabled,
+.profile-shout-delete:disabled,
+.profile-shout-email-retry:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.profile-activity-panel,
+.points-history-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.profile-activity-panel > .member-kicker,
+.points-history-panel > .member-kicker {
+  margin: 0;
+}
+
+.profile-activity-panel > h2,
+.points-history-panel > h2 {
+  margin: 0;
+  color: #edf4ff;
+  font-family: Manrope, sans-serif;
+  font-size: 19px;
+  letter-spacing: -0.035em;
+}
+
+.profile-activity-panel > .member-copy,
+.points-history-panel > .member-copy {
+  margin: 0;
+}
+
+.profile-activity-list,
+.points-history-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-activity-item,
+.points-history-item {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 11px;
+  border: 1px solid rgba(77, 156, 222, 0.16);
+  border-radius: 9px;
+  background: rgba(7, 13, 21, 0.26);
+}
+
+.profile-activity-mark,
+.points-history-mark {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid rgba(213, 255, 63, 0.24);
+  border-radius: 50%;
+  background: rgba(213, 255, 63, 0.08);
+  color: #d5ff3f;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.profile-activity-content,
+.points-history-item > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.profile-activity-content strong,
+.points-history-item strong {
+  color: #edf4ff;
+  font-size: 11px;
+}
+
+.profile-activity-content span {
+  color: #d4dfeb;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.profile-activity-content .profile-activity-events,
+.points-history-event {
+  color: #a9bad0;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.profile-activity-history,
+.points-history-toggle {
+  justify-self: start;
+}
+
+.points-history-level-up {
+  border-color: rgba(213, 255, 63, 0.3);
+  background:
+    radial-gradient(circle at 0 0, rgba(213, 255, 63, 0.1), transparent 60%),
+    rgba(7, 13, 21, 0.35);
+}
+
+.points-history-item .points-level-up-message {
+  color: #d5ff3f;
+}
+
+.profile-activity-content time,
+.points-history-item time {
+  color: #91a2ba;
+  font-size: 9px;
+}
+
+.friends-cap {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  padding: 10px 14px;
+  border: 1px solid rgba(57, 169, 255, 0.2);
+  border-radius: 10px;
+  background: rgba(57, 169, 255, 0.07);
+}
+
+.friends-cap strong {
+  color: #d5ff3f;
+  font-family: Manrope, sans-serif;
+  font-size: 16px;
+}
+
+.friends-cap span {
+  color: #91a2ba;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.friends-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 12px;
+}
+
+.friends-card {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid rgba(77, 156, 222, 0.18);
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 0 0, rgba(57, 169, 255, 0.09), transparent 55%),
+    rgba(7, 13, 21, 0.28);
+}
+
+.friends-card-avatar {
+  display: grid;
+  width: 58px;
+  height: 58px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid rgba(57, 169, 255, 0.3);
+  border-radius: 50%;
+  background: rgba(57, 169, 255, 0.1);
+  color: #d5ff3f;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.friends-card-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.friends-card-details {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  min-width: 0;
+}
+
+.friends-card-name {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: #edf4ff;
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+a.friends-card-name:hover,
+a.friends-card-name:focus-visible {
+  color: #d5ff3f;
+  text-decoration: underline;
+}
+
+.friends-card-level {
+  color: #d5ff3f;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.friends-card-points {
+  color: #91a2ba;
+  font-size: 9px;
+}
+
+.friends-card .button {
+  padding: 7px 9px;
+  font-size: 9px;
+}
+
+.friends-empty {
+  grid-column: 1 / -1;
+  padding: 24px 12px;
+  text-align: center;
+}
+
+.friends-empty h2 {
+  margin: 12px 0 0;
+  color: #edf4ff;
+  font-family: Manrope, sans-serif;
+  font-size: 19px;
+}
+
+.friends-empty p {
+  max-width: 450px;
+  margin: 8px auto 0;
+  color: #a9bad0;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.friends-empty strong {
+  color: #d5ff3f;
 }
 
 .table-wrap {
@@ -377,6 +1249,12 @@
   white-space: nowrap;
 }
 
+.profile-player strong .stats-player-link {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .profile-player small {
   color: #91a2ba;
   font-size: 10px;
@@ -501,9 +1379,505 @@
   line-height: 1.7;
 }
 
+.my-competitions-list {
+  display: grid;
+  gap: 14px;
+}
+
+.my-competition-card {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.my-competition-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 21px 0;
+}
+
+.my-competition-heading .member-kicker {
+  margin-bottom: 6px;
+}
+
+.my-competition-heading h2 {
+  margin: 0;
+  font-family: Manrope, sans-serif;
+  font-size: 18px;
+  letter-spacing: -0.045em;
+}
+
+.my-competition-place {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+
+.my-competition-place span {
+  color: #91a5bd;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+}
+
+.my-competition-place strong {
+  color: #d5ff3f;
+  font-family: Manrope, sans-serif;
+  font-size: 23px;
+  letter-spacing: -0.06em;
+}
+
+.my-competition-score,
+.my-competition-card > .member-note {
+  margin: 0;
+  padding: 0 21px;
+}
+
+.my-competition-score strong {
+  color: #edf4ff;
+}
+
+.my-competition-score > span {
+  padding: 0 5px;
+  color: #60738b;
+}
+
+.my-competition-card .table-wrap {
+  margin-top: 2px;
+}
+
+.my-competition-table {
+  min-width: 510px;
+}
+
+.my-competition-own-row {
+  background: rgba(213, 255, 63, 0.08);
+}
+
+.my-competition-own-row td {
+  color: #efffba;
+  font-weight: 700;
+}
+
+.community-forum {
+  gap: 16px;
+}
+
+.community-forum > .member-heading {
+  align-items: flex-start;
+}
+
+.forum-compose {
+  flex: 0 0 auto;
+}
+
+.forum-compose > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.forum-compose > summary::-webkit-details-marker {
+  display: none;
+}
+
+.forum-compose[open] {
+  width: min(100%, 430px);
+}
+
+.forum-compose .forum-form {
+  margin-top: 12px;
+}
+
+.forum-topic-wrap {
+  border: 1px solid rgba(77, 156, 222, 0.2);
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(20, 29, 42, 0.96), rgba(14, 23, 35, 0.97));
+}
+
+.forum-topic-table {
+  min-width: 650px;
+}
+
+.forum-topic-table th {
+  background: rgba(57, 169, 255, 0.05);
+}
+
+.forum-topic-open {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #39a9ff;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.forum-topic-flag {
+  display: inline-flex;
+  margin-right: 5px;
+  padding: 3px 6px;
+  border: 1px solid rgba(213, 255, 63, 0.24);
+  border-radius: 100px;
+  background: rgba(213, 255, 63, 0.07);
+  color: #d5ff3f;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.forum-topic-locked-flag {
+  border-color: rgba(145, 162, 186, 0.24);
+  background: rgba(145, 162, 186, 0.07);
+  color: #a9bad0;
+}
+
+.forum-topic-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.forum-moderation-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.forum-topic-open:hover,
+.forum-topic-open:focus-visible {
+  color: #d5ff3f;
+  text-decoration: underline;
+}
+
+.forum-topic-open:focus-visible,
+.forum-back:focus-visible,
+.forum-edit-toggle:focus-visible,
+.forum-remove-post:focus-visible,
+.forum-compose > summary:focus-visible {
+  outline: 2px solid #d5ff3f;
+  outline-offset: 3px;
+}
+
+.forum-latest-date,
+.forum-latest-author {
+  display: block;
+}
+
+.forum-latest-date {
+  color: #d4dfeb;
+}
+
+.forum-latest-author {
+  margin-top: 3px;
+  color: #91a2ba;
+  font-size: 9px;
+}
+
+.forum-empty {
+  display: grid;
+  min-height: 220px;
+  align-content: center;
+  justify-items: center;
+  padding: 28px;
+  border: 1px solid rgba(77, 156, 222, 0.2);
+  border-radius: 15px;
+  background: linear-gradient(145deg, rgba(20, 29, 42, 0.96), rgba(14, 23, 35, 0.97));
+  text-align: center;
+}
+
+.forum-empty h2 {
+  margin: 14px 0 5px;
+  font-family: Manrope, sans-serif;
+  font-size: 18px;
+}
+
+.forum-empty p {
+  max-width: 430px;
+  margin: 0;
+  color: #a9bad0;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.forum-form {
+  display: grid;
+  gap: 11px;
+}
+
+.forum-form label {
+  display: grid;
+  gap: 6px;
+  color: #a9bad0;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.forum-form input,
+.forum-form textarea {
+  width: 100%;
+  min-height: 38px;
+  padding: 10px 11px;
+  border: 1px solid #30445b;
+  border-radius: 7px;
+  background: #0c1521;
+  color: #edf4ff;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.forum-form input:focus-visible,
+.forum-form textarea:focus-visible {
+  outline: 3px solid #d5ff3f;
+  outline-offset: 2px;
+}
+
+.forum-form .button {
+  justify-self: start;
+}
+
+.forum-form .button-primary {
+  border-color: rgba(213, 255, 63, 0.38);
+  background: linear-gradient(105deg, #b6df26, #d5ff3f);
+  color: #10170a;
+}
+
+.forum-form button:disabled,
+.forum-remove-post:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.forum-form-status:empty {
+  display: none;
+}
+
+.forum-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.forum-locked-note {
+  display: grid;
+  gap: 5px;
+  padding: 14px 16px;
+  border: 1px solid rgba(57, 169, 255, 0.2);
+  border-radius: 10px;
+  background: rgba(57, 169, 255, 0.05);
+  color: #a9bad0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.forum-locked-note strong {
+  color: #edf4ff;
+  font-size: 12px;
+}
+
+.forum-topic-detail {
+  display: grid;
+  gap: 12px;
+}
+
+.forum-topic-detail-heading {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+}
+
+.forum-topic-detail-heading > div {
+  display: grid;
+  gap: 2px;
+}
+
+.forum-topic-detail-heading .member-eyebrow {
+  margin-bottom: 4px;
+}
+
+.forum-topic-detail-heading h2 {
+  margin: 0;
+  font-family: Manrope, sans-serif;
+  font-size: clamp(20px, 3vw, 27px);
+  letter-spacing: -0.05em;
+}
+
+.forum-post-list {
+  display: grid;
+  gap: 10px;
+}
+
+.forum-post {
+  display: grid;
+  grid-template-columns: minmax(135px, 175px) minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid rgba(77, 156, 222, 0.2);
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(20, 29, 42, 0.96), rgba(14, 23, 35, 0.97));
+}
+
+.forum-post-own {
+  border-color: rgba(213, 255, 63, 0.24);
+}
+
+.forum-author {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 17px 12px;
+  border-right: 1px solid rgba(145, 162, 186, 0.14);
+  background: rgba(7, 13, 21, 0.35);
+  text-align: center;
+}
+
+.forum-avatar {
+  display: grid;
+  width: 54px;
+  height: 54px;
+  margin-bottom: 3px;
+  place-items: center;
+  border: 1px solid rgba(57, 169, 255, 0.32);
+  border-radius: 50%;
+  background: linear-gradient(145deg, rgba(57, 169, 255, 0.2), rgba(213, 255, 63, 0.08));
+  color: #d5ff3f;
+  font-family: Manrope, sans-serif;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.forum-author-name {
+  overflow-wrap: anywhere;
+  color: #edf4ff;
+  font-size: 11px;
+}
+
+.forum-author-title,
+.forum-author-level,
+.forum-author-posts {
+  color: #91a2ba;
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.forum-author-role {
+  padding: 3px 7px;
+  border: 1px solid rgba(213, 255, 63, 0.24);
+  border-radius: 100px;
+  background: rgba(213, 255, 63, 0.07);
+  color: #d5ff3f;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.forum-post-content {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+}
+
+.forum-post-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 41px;
+  padding: 8px 14px;
+  border-bottom: 1px solid rgba(145, 162, 186, 0.14);
+  color: #91a2ba;
+  font-size: 9px;
+}
+
+.forum-post-meta > span:first-child {
+  margin-right: auto;
+}
+
+.forum-edit-toggle,
+.forum-remove-post {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: #39a9ff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.forum-remove-post {
+  color: #ff8b76;
+}
+
+.forum-unlock-note {
+  color: #91a2ba;
+  font-size: 9px;
+}
+
+.forum-post-body,
+.forum-removed {
+  min-height: 82px;
+  margin: 0;
+  padding: 15px;
+  color: #d4dfeb;
+  font-size: 12px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.forum-removed {
+  color: #91a2ba;
+  font-style: italic;
+}
+
+.forum-edit-form {
+  padding: 13px;
+}
+
+.forum-edit-form[hidden] {
+  display: none;
+}
+
+.forum-reply-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.forum-reply-panel .forum-form {
+  width: 100%;
+}
+
 @media (max-width: 800px) {
   .member-grid {
     grid-template-columns: 1fr;
+  }
+
+  .points-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .player-profile-hero {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .player-profile-stats {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .player-profile-friend-action {
+    grid-column: 1 / -1;
+    justify-self: start;
   }
 }
 
@@ -517,11 +1891,103 @@
     align-items: flex-start;
   }
 
+  .friends-card {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+
+  .friends-card-avatar {
+    width: 48px;
+    height: 48px;
+  }
+
+  .friends-card .button {
+    grid-column: 2;
+    justify-self: start;
+  }
+
   .stats-summary-grid {
     grid-template-columns: 1fr;
   }
 
   .stats-controls {
     grid-template-columns: 1fr;
+  }
+
+  .my-competition-heading {
+    padding: 16px 16px 0;
+  }
+
+  .my-competition-score,
+  .my-competition-card > .member-note {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .community-forum > .member-heading {
+    display: grid;
+  }
+
+  .forum-compose,
+  .forum-compose[open] {
+    width: 100%;
+  }
+
+  .forum-post {
+    grid-template-columns: 105px minmax(0, 1fr);
+  }
+
+  .player-profile-hero {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+
+  .player-profile-avatar {
+    width: 82px;
+    height: 82px;
+    font-size: 32px;
+  }
+
+  .player-profile-stats {
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .profile-shoutbox-heading {
+    align-items: flex-start;
+  }
+
+  .forum-author {
+    padding: 14px 8px;
+  }
+
+  .forum-avatar {
+    width: 44px;
+    height: 44px;
+    font-size: 13px;
+  }
+
+  .avatar-review-item {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+
+  .avatar-review-item > img,
+  .avatar-review-placeholder {
+    width: 48px;
+    height: 48px;
+  }
+
+  .avatar-review-actions {
+    grid-column: 1 / -1;
+  }
+
+  .forum-post-meta {
+    gap: 7px;
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+
+  .forum-post-body,
+  .forum-removed {
+    padding: 12px 10px;
   }
 }

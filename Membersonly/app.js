@@ -5,12 +5,24 @@ import { renderPageTabs } from "../Public/elements/tabs/tabs.js";
 import { supabaseConfig } from "../loginsystem/config.js";
 import { renderMemberAccount } from "./elements/account/account.js";
 import { sections } from "./config.js";
-import { renderMemberPage } from "./pages/page-content.js";
+import {
+  connectMemberFriendsControls,
+  connectCommunityControls,
+  connectMemberPointsControls,
+  renderMemberPage,
+} from "./pages/page-content.js";
 import {
   connectAdminControls,
   connectMemberAccountControls,
 } from "./pages/members/account.js";
-import { connectStatsPageControls } from "./pages/stats/stats.js";
+import {
+  connectStatsPageControls,
+  setActivePlayerProfile,
+  setPlayerProfileActivityExpanded,
+  setPlayerProfileShoutsExpanded,
+} from "./pages/stats/stats.js";
+import { connectPlayerProfileControls } from "./pages/stats/player-profile.js";
+import { connectAvatarReviewControls } from "./pages/members/avatars.js";
 
 const elements = {
   title: document.querySelector("#site-title"),
@@ -33,8 +45,18 @@ function getActiveSection() {
   return sections.find((section) => section.id === activeSectionId);
 }
 
+function getVisiblePages(section) {
+  return section.pages.filter(
+    (page) =>
+      (!page.adminOnly || currentProfile?.role === "admin") &&
+      (!page.linkedOnly ||
+        Boolean(currentProfile?.player_key) ||
+        currentProfile?.role === "admin"),
+  );
+}
+
 function getActivePage() {
-  return getActiveSection().pages.find((page) => page.id === activePageId);
+  return getVisiblePages(getActiveSection()).find((page) => page.id === activePageId);
 }
 
 function escapeHtml(value) {
@@ -52,12 +74,7 @@ function escapeHtml(value) {
 
 function renderHeader() {
   const visibleSections = sections
-    .map((section) => ({
-      ...section,
-      pages: section.pages.filter(
-        (page) => !page.adminOnly || currentProfile?.role === "admin",
-      ),
-    }))
+    .map((section) => ({ ...section, pages: getVisiblePages(section) }))
     .filter((section) => section.pages.length);
   elements.title.innerHTML = renderTitle(publicPath);
   const displayName =
@@ -77,7 +94,7 @@ async function renderContent() {
   const version = ++renderVersion;
   const section = getActiveSection();
   const page = getActivePage();
-  elements.pageTabs.innerHTML = renderPageTabs(section.pages, page.id);
+  elements.pageTabs.innerHTML = renderPageTabs(getVisiblePages(section), page.id);
   elements.pageContent.innerHTML =
     '<p class="member-loading" role="status">Loading this page…</p>';
 
@@ -97,6 +114,45 @@ async function renderContent() {
   if (section.id === "members" && page.id === "my-account" && currentProfile) {
     connectMemberAccountControls(supabase, currentUser);
   }
+  if (section.id === "members" && page.id === "friends") {
+    connectMemberFriendsControls(supabase, async () => {
+      await renderContent();
+    });
+  }
+  if (section.id === "members" && page.id === "points") {
+    connectMemberPointsControls(async () => {
+      await renderContent();
+    });
+  }
+  if (section.id === "members" && page.id === "community" && currentProfile?.player_key) {
+    connectCommunityControls(supabase, currentProfile, async () => {
+      await renderContent();
+    });
+  }
+  if (
+    (section.id === "members" && page.id === "community") ||
+    (section.id === "members" && page.id === "admin" && currentProfile?.role === "admin")
+  ) {
+    connectAvatarReviewControls(supabase, async () => {
+      await renderContent();
+    });
+  }
+  if (section.id === "stats" && page.id === "player-profiles") {
+    connectPlayerProfileControls(
+      supabase,
+      async () => {
+        await renderContent();
+      },
+      async (expanded) => {
+        setPlayerProfileShoutsExpanded(expanded);
+        await renderContent();
+      },
+      async (expanded) => {
+        setPlayerProfileActivityExpanded(expanded);
+        await renderContent();
+      },
+    );
+  }
   if (section.id === "members" && page.id === "admin" && currentProfile?.role === "admin") {
     connectAdminControls(supabase);
     connectStatsPageControls(supabase, async () => {
@@ -111,7 +167,7 @@ async function renderContent() {
 function connectStatsFilters() {
   const seasonFilter = document.querySelector("#stats-season-filter");
   const playerFilter = document.querySelector("#stats-player-filter");
-  if (!seasonFilter || !playerFilter) return;
+  if (!playerFilter) return;
 
   const table = document.querySelector("#competition-results-table");
   const sortButtons = [...document.querySelectorAll(".stats-sort-button")];
@@ -145,8 +201,12 @@ function connectStatsFilters() {
         return sortDirection === "desc" ? -comparison : comparison;
       }
       if (sortKey !== "season") {
-        const seasonOrder = right.dataset.season.localeCompare(left.dataset.season);
-        if (seasonOrder !== 0) return seasonOrder;
+        const leftSeason = left.dataset.season || "";
+        const rightSeason = right.dataset.season || "";
+        if (leftSeason && rightSeason) {
+          const seasonOrder = rightSeason.localeCompare(leftSeason);
+          if (seasonOrder !== 0) return seasonOrder;
+        }
       }
       return left.dataset.player.localeCompare(right.dataset.player);
     });
@@ -179,7 +239,7 @@ function connectStatsFilters() {
         sortDirection = sortDirection === "asc" ? "desc" : "asc";
       } else {
         sortKey = button.dataset.sortKey;
-        sortDirection = button.dataset.sortKey === "score" ? "desc" : "asc";
+        sortDirection = button.dataset.defaultDirection || "asc";
       }
       sortRows();
     });
@@ -188,7 +248,7 @@ function connectStatsFilters() {
   if (sortButtons.length) sortRows();
 
   const applyFilters = () => {
-    const season = seasonFilter.value;
+    const season = seasonFilter?.value || "";
     const player = playerFilter.value.trim().toLowerCase();
     if (table?.dataset.aggregateAllSeasons === "true") {
       const body = table.tBodies[0];
@@ -261,7 +321,7 @@ function connectStatsFilters() {
     sortRows();
   };
 
-  seasonFilter.addEventListener("change", applyFilters);
+  seasonFilter?.addEventListener("change", applyFilters);
   playerFilter.addEventListener("input", applyFilters);
   applyFilters();
 }
@@ -270,6 +330,27 @@ document.addEventListener("click", async (event) => {
   const sectionButton = event.target.closest("[data-section-id]");
   const pageButton = event.target.closest("[data-page-id]");
   const logoutButton = event.target.closest("#logout-button");
+  const playerProfileLink = event.target.closest("[data-player-profile-key]");
+  const profileBackButton = event.target.closest(".profile-back");
+
+  if (playerProfileLink) {
+    event.preventDefault();
+    setActivePlayerProfile(playerProfileLink.dataset.playerProfileKey);
+    activeSectionId = "stats";
+    activePageId = "player-profiles";
+    renderHeader();
+    await renderContent();
+    return;
+  }
+
+  if (profileBackButton) {
+    setActivePlayerProfile(null);
+    activeSectionId = "stats";
+    activePageId = "player-profiles";
+    renderHeader();
+    await renderContent();
+    return;
+  }
 
   if (logoutButton) {
     logoutButton.disabled = true;
@@ -289,14 +370,20 @@ document.addEventListener("click", async (event) => {
     );
     if (!section) return;
     activeSectionId = section.id;
-    activePageId = section.pages[0].id;
+    activePageId = getVisiblePages(section)[0].id;
     renderHeader();
     await renderContent();
   } else if (pageButton) {
-    const page = getActiveSection().pages.find(
+    const page = getVisiblePages(getActiveSection()).find(
       (item) => item.id === pageButton.dataset.pageId,
     );
-    if (!page || (page.adminOnly && currentProfile?.role !== "admin")) return;
+    if (
+      !page ||
+      (page.adminOnly && currentProfile?.role !== "admin") ||
+      (page.linkedOnly &&
+        !currentProfile?.player_key &&
+        currentProfile?.role !== "admin")
+    ) return;
     activePageId = page.id;
     await renderContent();
   }
@@ -314,6 +401,9 @@ window.addEventListener("member-profile-updated", async () => {
   }
   currentProfile = data;
   if (activePageId === "admin" && currentProfile.role !== "admin") {
+    activePageId = "my-account";
+  }
+  if (activePageId === "community" && !currentProfile.player_key) {
     activePageId = "my-account";
   }
   renderHeader();
