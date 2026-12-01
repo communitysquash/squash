@@ -16,6 +16,7 @@ export const sections = [
     id: "squash",
     label: "Squash",
     pages: [
+      { id: "about", label: "About" },
       { id: "team-training", label: "Team Training" },
       { id: "introduction-to-squash", label: "Introduction to Squash" },
       { id: "ladies-coaching", label: "Ladies Coaching" },
@@ -29,7 +30,7 @@ export const sections = [
   {
     id: "racketball",
     label: "Racketball",
-    pages: [{ id: "racketball-clubnight", label: "Racketball Clubnight" }],
+    pages: [{ id: "racketball-clubnight", label: "Racketball Night" }],
   },
   {
     id: "juniors",
@@ -38,6 +39,14 @@ export const sections = [
       { id: "friday-clubnight", label: "Friday Clubnight" },
       { id: "supersquash-sunday", label: "Supersquash Sunday" },
       { id: "generation-cup", label: "Generation Cup" },
+    ],
+  },
+  {
+    id: "events",
+    label: "Events",
+    pages: [
+      { id: "curry-shield", label: "Curry Shield" },
+      { id: "club-championships", label: "Club Championships" },
     ],
   },
 ];

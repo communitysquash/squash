@@ -1,10 +1,13 @@
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 import { enabledElements, memberAreaPath, sections } from "./config.js";
+import { supabaseConfig } from "../loginsystem/config.js";
 import { renderTitle } from "./elements/title/title.js";
 import { renderLogin } from "./elements/login/login.js";
 import { renderSignup } from "./elements/signup/signup.js";
 import { renderSectionTabs } from "./elements/section/section.js";
 import { renderPageTabs } from "./elements/tabs/tabs.js";
 import { renderPageContent } from "./pages/page-content.js";
+import { connectGuestbook } from "./pages/guestbook.js";
 
 const elements = {
   title: document.querySelector("#site-title"),
@@ -16,6 +19,7 @@ const elements = {
 
 let activeSectionId = "squash";
 let activePageId = sections[0].pages[0].id;
+const supabase = createClient(supabaseConfig.url, supabaseConfig.publishableKey);
 
 function getActiveSection() {
   return sections.find((section) => section.id === activeSectionId);
@@ -60,6 +64,14 @@ function render() {
   elements.pageContent.innerHTML = enabledElements.pageContent
     ? renderPageContent(getActiveSection(), getActivePage())
     : "";
+
+  if (
+    enabledElements.pageContent &&
+    activeSectionId === "squash" &&
+    activePageId === "about"
+  ) {
+    connectGuestbook(supabase);
+  }
 }
 
 document.addEventListener("click", (event) => {

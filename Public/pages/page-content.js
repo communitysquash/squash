@@ -6,8 +6,13 @@ import { renderSquashLevelsTeamChallenge } from "./squash/squash-levels-team-cha
 import { renderFridayClubnight } from "./juniors/friday-clubnight.js";
 import { renderSupersquashSunday } from "./juniors/supersquash-sunday.js";
 import { renderGenerationCup } from "./juniors/generation-cup.js";
+import { renderRacketballNight } from "./racketball/racketball-night.js";
+import { renderAbout } from "./squash/about.js";
+import { renderCurryShield } from "./events/curry-shield.js";
+import { renderClubChampionships } from "./events/club-championships.js";
 
 const squashPageRenderers = {
+  about: renderAbout,
   "team-training": renderTeamTraining,
   "introduction-to-squash": renderIntroductionToSquash,
   "ladies-coaching": renderLadiesCoaching,
@@ -21,13 +26,26 @@ const juniorPageRenderers = {
   "generation-cup": renderGenerationCup,
 };
 
+const racketballPageRenderers = {
+  "racketball-clubnight": renderRacketballNight,
+};
+
+const eventPageRenderers = {
+  "curry-shield": renderCurryShield,
+  "club-championships": renderClubChampionships,
+};
+
 export function renderPageContent(section, page) {
   const renderer =
     section.id === "squash"
       ? squashPageRenderers[page.id]
       : section.id === "juniors"
         ? juniorPageRenderers[page.id]
-        : undefined;
+        : section.id === "racketball"
+          ? racketballPageRenderers[page.id]
+          : section.id === "events"
+            ? eventPageRenderers[page.id]
+            : undefined;
   const content = renderer?.() || "";
 
   return `
