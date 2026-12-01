@@ -33,12 +33,12 @@ function renderProfileActivity(activity, showAllHistory) {
     <ol class="profile-activity-list">
       ${activity.map((item) => {
         const changes = [];
-        if (Number(item.points_gained)) {
+        if (Number(item.points_gained) > 0) {
           const points = Number(item.points_gained);
-          changes.push(`${points > 0 ? "+" : ""}${formatPoints(points)} points`);
+          changes.push(`+${formatPoints(points)} points`);
         }
         if (item.previous_rank !== null && item.new_rank !== null &&
-            Number(item.previous_rank) !== Number(item.new_rank)) {
+            Number(item.new_rank) < Number(item.previous_rank)) {
           changes.push(`Rank #${formatPoints(item.previous_rank)} → #${formatPoints(item.new_rank)}`);
         }
         if (item.previous_level !== null && item.new_level !== null &&
@@ -46,7 +46,7 @@ function renderProfileActivity(activity, showAllHistory) {
           changes.push(`Level ${formatPoints(item.previous_level)} → ${formatPoints(item.new_level)}`);
         }
         const competitions = Array.isArray(item.changed_competitions)
-          ? item.changed_competitions
+          ? item.changed_competitions.filter((event) => Number(event.points_gained) > 0)
           : [];
         const leveledUp = item.previous_level !== null &&
           item.new_level !== null &&
@@ -148,12 +148,18 @@ export async function renderPlayerProfile(
   );
   const activity = activityResult.data || [];
   const isOwnPlayerProfile = profile.player_key === profile.viewer_player_key;
+  const viewerFriendLimit = profile.viewer_is_admin
+    ? "unlimited"
+    : profile.viewer_friend_limit;
+  const profileFriendLimit = profile.member_role === "Administrator"
+    ? "unlimited"
+    : profile.friend_limit;
   const friendControl = profile.is_friend
     ? `<button class="button button-outline profile-friend-remove" type="button" data-player-key="${escapeHtml(profile.player_key)}">Remove friend</button>`
-    : profile.can_add_friend
+    : profile.can_add_friend || profile.viewer_is_admin
       ? `<button class="button button-primary profile-friend-add" type="button" data-player-key="${escapeHtml(profile.player_key)}">Add friend</button>`
       : !isOwnPlayerProfile
-        ? `<p class="member-note">${!profile.viewer_can_add_friend ? "Adding friends requires a linked player profile and level 1." : `Friends list full (${escapeHtml(profile.viewer_friends_used)}/${escapeHtml(profile.viewer_friend_limit)}). Your limit is your level × 2 + 5.`}</p>`
+        ? `<p class="member-note">${!profile.viewer_can_add_friend ? "Adding friends requires a linked player profile and level 1." : `Friends list full (${escapeHtml(profile.viewer_friends_used)}/${escapeHtml(viewerFriendLimit)}). Your limit is your level × 2 + 5.`}</p>`
         : "";
   const shoutForm = profile.can_shout
     ? `
@@ -183,7 +189,7 @@ export async function renderPlayerProfile(
           <div><span>LEVEL</span><strong>${escapeHtml(profile.member_level)}</strong></div>
           <div><span>TOTAL POINTS</span><strong>${formatPoints(profile.total_points)}</strong></div>
           ${profile.player_rank === null || profile.player_rank === undefined ? "" : `<div><span>RANK</span><strong>#${escapeHtml(profile.player_rank)}</strong></div>`}
-          ${profile.is_member ? `<div><span>FRIENDS</span><strong>${escapeHtml(profile.friend_count)} / ${escapeHtml(profile.friend_limit)}</strong></div>` : ""}
+          ${profile.is_member ? `<div><span>FRIENDS</span><strong>${escapeHtml(profile.friend_count)} / ${escapeHtml(profileFriendLimit)}</strong></div>` : ""}
         </div>
         ${friendControl ? `<div class="player-profile-friend-action">${friendControl}</div>` : ""}
       </header>

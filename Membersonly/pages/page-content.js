@@ -25,7 +25,7 @@ export async function renderMemberPage(section, page, supabase, user, profile) {
   }
 
   if (section.id === "members" && page.id === "friends") {
-    return renderMemberFriends(supabase);
+    return renderMemberFriends(supabase, profile);
   }
 
   if (section.id === "members" && page.id === "community") {

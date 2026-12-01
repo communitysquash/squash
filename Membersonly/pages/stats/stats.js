@@ -4,6 +4,12 @@ import { renderPlayerProfile } from "./player-profile.js";
 let activePlayerProfileKey = null;
 let showAllProfileShouts = false;
 let showAllProfileActivity = false;
+let overviewActivityRows = null;
+let overviewActivityHasMore = false;
+let overviewActivityLoading = false;
+let overviewActivityError = "";
+const overviewActivityPageSize = 100;
+const overviewActivityFetchSize = overviewActivityPageSize + 1;
 
 const pageCompetitionIds = {
   "box-leagues": "boxleagues",
@@ -343,7 +349,7 @@ function renderCompetitionRows(rows, isWednesdayHandicap = false) {
   `;
 }
 
-function renderStatsActivity(activity) {
+function renderStatsActivity(activity, hasMore) {
   if (!activity.length) {
     return `
       <div class="stats-empty">
@@ -360,30 +366,41 @@ function renderStatsActivity(activity) {
           <th scope="col">Update</th>
           <th scope="col">Player</th>
           <th scope="col">Change</th>
+          <th scope="col">Event</th>
           <th scope="col">Recorded</th>
         </tr></thead>
         <tbody>
           ${activity.map((item) => {
             const changes = [];
             const gained = Number(item.points_gained);
-            if (Number.isFinite(gained) && gained !== 0) {
-              changes.push(`${gained > 0 ? "+" : ""}${formatPoints(gained)} points`);
+            if (Number.isFinite(gained) && gained > 0) {
+              changes.push(`+${formatPoints(gained)} points`);
+            }
+            const competitions = Array.isArray(item.changed_competitions)
+              ? item.changed_competitions.filter(
+                  (entry) => Number(entry.points_gained) > 0,
+                )
+              : [];
+            if (competitions.length) {
+              changes.push(
+                competitions.map((entry) =>
+                  `${entry.competition} +${formatPoints(entry.points_gained)}`,
+                ).join(", "),
+              );
             }
             const rankChanged = item.previous_rank !== null && item.previous_rank !== undefined &&
               item.new_rank !== null && item.new_rank !== undefined &&
-              Number(item.previous_rank) !== Number(item.new_rank);
+              Number(item.new_rank) < Number(item.previous_rank);
             if (rankChanged) {
               changes.push(`Rank #${formatNumber(item.previous_rank)} → #${formatNumber(item.new_rank)}`);
             }
-            const levelChanged = item.previous_level !== null && item.previous_level !== undefined &&
+            const leveledUp = item.previous_level !== null && item.previous_level !== undefined &&
               item.new_level !== null && item.new_level !== undefined &&
-              Number(item.previous_level) !== Number(item.new_level);
-            const leveledUp = levelChanged &&
               Number(item.new_level) > Number(item.previous_level);
-            if (levelChanged) {
+            if (leveledUp) {
               changes.push(`Level ${formatNumber(item.previous_level)} → ${formatNumber(item.new_level)}`);
             }
-            if (!changes.length) changes.push("Competition information updated");
+            if (!changes.length) return "";
             const recorded = new Date(item.created_at);
             const recordedLabel = Number.isNaN(recorded.getTime())
               ? "Date unavailable"
@@ -393,9 +410,14 @@ function renderStatsActivity(activity) {
                 });
             return `
               <tr>
-                <td>${leveledUp ? "Level up" : levelChanged ? "Level change" : rankChanged ? "Leaderboard change" : "Points update"}</td>
+                <td>${leveledUp ? "Level up" : rankChanged ? "Leaderboard climb" : "Points gained"}</td>
                 <td>${playerProfileLink(item.player_name, item.player_key)}</td>
                 <td>${changes.map(escapeHtml).join(" · ")}</td>
+                <td>${competitions.length
+                  ? [...new Set(competitions.map((event) => String(event.competition || "").trim()).filter(Boolean))]
+                      .map(escapeHtml)
+                      .join(", ")
+                  : "—"}</td>
                 <td>${escapeHtml(recordedLabel)}</td>
               </tr>
             `;
@@ -403,10 +425,16 @@ function renderStatsActivity(activity) {
         </tbody>
       </table>
     </div>
+    ${hasMore ? `
+      <button class="button button-outline stats-activity-load-more" type="button" ${overviewActivityLoading ? "disabled" : ""}>
+        ${overviewActivityLoading ? "Loading updates…" : "Load 100 more"}
+      </button>
+    ` : '<p class="member-note">You are viewing the complete update history.</p>'}
+    ${overviewActivityError ? `<p class="member-error" role="status">${escapeHtml(overviewActivityError)}</p>` : ""}
   `;
 }
 
-function renderOverview(stats, leaderboard, activity) {
+function renderOverview(stats, leaderboard, activity, hasMoreActivity) {
   const competitions = new Set(stats.map((row) => row.competition_id));
 
   return `
@@ -436,9 +464,9 @@ function renderOverview(stats, leaderboard, activity) {
         </article>
       </div>
       <div class="member-panel stats-table-panel">
-        <div class="stats-section-heading"><h2>Recent player updates</h2><span>${activity.length} updates</span></div>
-        <p class="member-copy">Recent points gained, leaderboard changes and level-ups recorded when spreadsheet results are refreshed.</p>
-        ${renderStatsActivity(activity)}
+        <div class="stats-section-heading"><h2>Player progress history</h2><span>${activity.length.toLocaleString()} updates</span></div>
+        <p class="member-copy">Points gained, leaderboard climbs and level-ups recorded when spreadsheet results are refreshed. Updates are shown newest first.</p>
+        ${renderStatsActivity(activity, hasMoreActivity)}
       </div>
       <p class="member-note">
         The member site displays imported results using each member’s name-sharing
@@ -451,8 +479,14 @@ function renderOverview(stats, leaderboard, activity) {
 }
 
 async function renderLeaderboard(supabase) {
-  const leaderboard = await loadView(supabase, "member_leaderboard");
-  const rows = [...leaderboard].sort(
+  const { data: leaderboard, error } = await supabase.rpc(
+    "community_leaderboard_recent_points",
+  );
+  if (error) {
+    console.error("Leaderboard load failed:", error.message);
+    throw new Error("The leaderboard could not be loaded. Please check that migration 022 has been applied.");
+  }
+  const rows = [...(leaderboard || [])].sort(
     (left, right) => Number(left.rank) - Number(right.rank),
   );
   return `
@@ -461,31 +495,67 @@ async function renderLeaderboard(supabase) {
         <div>
           <p class="member-eyebrow">COMMUNITY SCOREBOARD</p>
           <h1>Leaderboard</h1>
-          <p class="member-copy">Overall points, level, and rank from the historic competition points system.</p>
+          <p class="member-copy">Search for a player or sort by total points gained in the rolling 7-day or 30-day period. Recent gains are recorded when spreadsheet results are refreshed.</p>
         </div>
         <span class="stats-count">${rows.length.toLocaleString()} players</span>
       </div>
+      <div class="stats-controls">
+        <label class="stats-search">
+          <span>Find a player</span>
+          <input id="stats-player-filter" type="search" placeholder="Type a name" autocomplete="off" />
+        </label>
+      </div>
       <div class="member-panel stats-table-panel">
-        ${renderTable(
-          rows,
-          ["Rank", "Player", "Level", "Total points"],
-          (row) => [
-            row.rank === null ? "—" : `#${row.rank}`,
-            row.player_name,
-            row.level,
-            formatPoints(row.total_points),
-          ],
-          (row) => `
-            <td>${escapeHtml(row.rank === null ? "—" : `#${row.rank}`)}</td>
-            <td>${playerProfileLink(row.player_name, row.player_key)}</td>
-            <td>${escapeHtml(row.level)}</td>
-            <td>${formatPoints(row.total_points)}</td>
-          `,
-        )}
+        <div class="table-wrap">
+          <table
+            id="competition-results-table"
+            class="member-table"
+            data-default-sort="rank"
+            data-default-direction="asc"
+          >
+            <thead><tr>
+              ${[
+                ["rank", "Rank", "number", "asc"],
+                ["player", "Player", "text", "asc"],
+                ["level", "Level", "number", "desc"],
+                ["total", "Total points", "number", "desc"],
+                ["week", "Points gained (7 days)", "number", "desc"],
+                ["month", "Points gained (30 days)", "number", "desc"],
+              ].map(([key, label, type, direction]) => `
+                <th scope="col" data-sort-column="${key}" data-sort-type="${type}" aria-sort="${key === "rank" ? "ascending" : "none"}">
+                  <button class="stats-sort-button" type="button" data-sort-key="${key}" data-sort-type="${type}" data-default-direction="${direction}" aria-label="Sort by ${label}">
+                    ${label}<span aria-hidden="true">${key === "rank" ? " ↑" : ""}</span>
+                  </button>
+                </th>
+              `).join("")}
+            </tr></thead>
+            <tbody>
+              ${rows.map((row) => `
+                <tr
+                  data-rank="${escapeHtml(row.rank ?? 999999)}"
+                  data-player="${escapeHtml(String(row.player_name || "").toLowerCase())}"
+                  data-level="${escapeHtml(row.level ?? 0)}"
+                  data-total="${escapeHtml(row.total_points ?? 0)}"
+                  data-week="${escapeHtml(row.points_last_week ?? 0)}"
+                  data-month="${escapeHtml(row.points_last_month ?? 0)}"
+                >
+                  <td>${escapeHtml(row.rank == null ? "—" : `#${row.rank}`)}</td>
+                  <td>${playerProfileLink(row.player_name, row.player_key)}</td>
+                  <td>${escapeHtml(row.level)}</td>
+                  <td>${formatPoints(row.total_points)}</td>
+                  <td>${formatPoints(row.points_last_week)}</td>
+                  <td>${formatPoints(row.points_last_month)}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+        <p id="stats-filter-empty" class="member-copy" hidden>No players match your search.</p>
       </div>
       <p class="member-note">
-        Members who hide their name remain on the leaderboard as “Anonymous
-        player”; their results and points are not removed.
+        Weekly and monthly gains include positive point changes recorded during
+        spreadsheet refreshes in the rolling 7- and 30-day periods. Members who
+        hide their name remain anonymous; their results and points are not removed.
       </p>
     </section>
   `;
@@ -574,8 +644,13 @@ async function renderProfiles(supabase) {
 }
 
 export async function renderStatsPage(supabase, page) {
+  if (page.id !== "stats-overview") {
+    overviewActivityRows = null;
+    overviewActivityHasMore = false;
+    overviewActivityError = "";
+  }
   try {
-    if (page.id === "player-profiles" && activePlayerProfileKey) {
+    if (page.id === "leaderboard" && activePlayerProfileKey) {
       return await renderPlayerProfile(
         supabase,
         activePlayerProfileKey,
@@ -583,44 +658,35 @@ export async function renderStatsPage(supabase, page) {
         showAllProfileActivity,
       );
     }
-    if (page.id === "junior-squash-camps") {
-      return `
-        <section class="stats-results">
-          <div class="stats-page-heading">
-            <div>
-              <p class="member-eyebrow">JUNIOR PROGRAMME</p>
-              <h1>${escapeHtml(page.label)}</h1>
-              <p class="member-copy">The historic page did not contain a spreadsheet or competition results.</p>
-            </div>
-          </div>
-          <div class="stats-empty">
-            <span class="stats-empty-mark" aria-hidden="true">JR</span>
-            <h2>Information coming soon</h2>
-            <p>This page is ready for camp dates, announcements, and junior squash camp information.</p>
-          </div>
-        </section>
-      `;
-    }
 
     if (page.id === "stats-overview") {
-      const [stats, leaderboard, activityResult] = await Promise.all([
+      const [stats, leaderboard] = await Promise.all([
         loadView(supabase, "member_competition_stats"),
         loadView(supabase, "member_leaderboard"),
-        supabase.rpc("community_recent_stats_activity", { limit_count: 12 }),
       ]);
-      if (activityResult.error) {
-        console.error("Recent stats activity load failed:", activityResult.error.message);
-        throw new Error("Recent stats activity could not be loaded. Please check that migration 016 has been applied.");
+      if (overviewActivityRows === null) {
+        const activityResult = await supabase.rpc(
+          "community_recent_stats_activity",
+          { limit_count: overviewActivityFetchSize, offset_count: 0 },
+        );
+        if (activityResult.error) {
+          console.error("Recent stats activity load failed:", activityResult.error.message);
+          throw new Error("Recent stats activity could not be loaded. Please check that migration 021 has been applied.");
+        }
+        const fetchedRows = activityResult.data || [];
+        overviewActivityHasMore = fetchedRows.length > overviewActivityPageSize;
+        overviewActivityRows = fetchedRows.slice(0, overviewActivityPageSize);
       }
-      return renderOverview(stats, leaderboard, activityResult.data || []);
+      return renderOverview(
+        stats,
+        leaderboard,
+        overviewActivityRows,
+        overviewActivityHasMore,
+      );
     }
 
     if (page.id === "leaderboard") {
       return await renderLeaderboard(supabase);
-    }
-
-    if (page.id === "player-profiles") {
-      return await renderProfiles(supabase);
     }
 
     const rows = await loadView(supabase, "member_competition_stats");
@@ -652,6 +718,41 @@ export async function renderStatsPage(supabase, page) {
   } catch (error) {
     return renderError(error.message);
   }
+}
+
+export function connectStatsActivityControls(supabase, onChange) {
+  const button = document.querySelector(".stats-activity-load-more");
+  if (!button || overviewActivityLoading) return;
+
+  button.addEventListener("click", async () => {
+    if (overviewActivityLoading || !overviewActivityHasMore) return;
+    overviewActivityLoading = true;
+    overviewActivityError = "";
+    button.disabled = true;
+    button.textContent = "Loading updates…";
+
+    try {
+      const { data, error } = await supabase.rpc(
+        "community_recent_stats_activity",
+        {
+          limit_count: overviewActivityFetchSize,
+          offset_count: overviewActivityRows.length,
+        },
+      );
+      if (error) throw error;
+
+      const fetchedRows = data || [];
+      overviewActivityRows.push(...fetchedRows.slice(0, overviewActivityPageSize));
+      overviewActivityHasMore = fetchedRows.length > overviewActivityPageSize;
+    } catch (error) {
+      console.error("Loading more stats activity failed:", error);
+      overviewActivityError =
+        "More progress updates could not be loaded. Check your connection and try again.";
+    } finally {
+      overviewActivityLoading = false;
+      await onChange();
+    }
+  });
 }
 
 export function setActivePlayerProfile(playerKey) {

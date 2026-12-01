@@ -64,7 +64,7 @@ async function renderFriendCard(supabase, friend) {
   `;
 }
 
-export async function renderMemberFriends(supabase) {
+export async function renderMemberFriends(supabase, profile) {
   const { data, error } = await supabase.rpc("community_list_friends");
   if (error) {
     console.error("Friends list load failed:", error.message);
@@ -82,6 +82,8 @@ export async function renderMemberFriends(supabase) {
   );
   const friendsUsed = Number(summary.friends_used) || 0;
   const friendLimit = Number(summary.friend_limit) || 0;
+  const isAdmin = profile?.role === "admin";
+  const friendCapLabel = isAdmin ? "Unlimited" : `${friendsUsed} / ${friendLimit}`;
 
   return `
     <section class="member-page friends-page" aria-labelledby="friends-title">
@@ -89,11 +91,11 @@ export async function renderMemberFriends(supabase) {
         <div>
           <p class="member-eyebrow">YOUR COMMUNITY</p>
           <h1 id="friends-title">Friends</h1>
-          <p class="member-copy">The players you have added to your friends list.</p>
+          <p class="member-copy">${isAdmin ? "As an administrator, you can add as many players as you need." : "The players you have added to your friends list."}</p>
         </div>
-        <div class="friends-cap" aria-label="${friendsUsed} of ${friendLimit} friends used">
-          <strong>${friendsUsed} / ${friendLimit}</strong>
-          <span>friends</span>
+        <div class="friends-cap" aria-label="${isAdmin ? "Unlimited friends" : `${friendsUsed} of ${friendLimit} friends used`}">
+          <strong>${friendCapLabel}</strong>
+          <span>${isAdmin ? "friend limit" : "friends"}</span>
         </div>
       </header>
 

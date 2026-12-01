@@ -16,6 +16,7 @@ import {
   connectMemberAccountControls,
 } from "./pages/members/account.js";
 import {
+  connectStatsActivityControls,
   connectStatsPageControls,
   setActivePlayerProfile,
   setPlayerProfileActivityExpanded,
@@ -137,7 +138,11 @@ async function renderContent() {
       await renderContent();
     });
   }
-  if (section.id === "stats" && page.id === "player-profiles") {
+  if (
+    section.id === "stats" &&
+    page.id === "leaderboard" &&
+    document.querySelector("#player-profile-page")
+  ) {
     connectPlayerProfileControls(
       supabase,
       async () => {
@@ -152,6 +157,11 @@ async function renderContent() {
         await renderContent();
       },
     );
+  }
+  if (section.id === "stats" && page.id === "stats-overview") {
+    connectStatsActivityControls(supabase, async () => {
+      await renderContent();
+    });
   }
   if (section.id === "members" && page.id === "admin" && currentProfile?.role === "admin") {
     connectAdminControls(supabase);
@@ -337,7 +347,7 @@ document.addEventListener("click", async (event) => {
     event.preventDefault();
     setActivePlayerProfile(playerProfileLink.dataset.playerProfileKey);
     activeSectionId = "stats";
-    activePageId = "player-profiles";
+    activePageId = "leaderboard";
     renderHeader();
     await renderContent();
     return;
@@ -346,7 +356,7 @@ document.addEventListener("click", async (event) => {
   if (profileBackButton) {
     setActivePlayerProfile(null);
     activeSectionId = "stats";
-    activePageId = "player-profiles";
+    activePageId = "leaderboard";
     renderHeader();
     await renderContent();
     return;
@@ -369,6 +379,7 @@ document.addEventListener("click", async (event) => {
       (item) => item.id === sectionButton.dataset.sectionId,
     );
     if (!section) return;
+    setActivePlayerProfile(null);
     activeSectionId = section.id;
     activePageId = getVisiblePages(section)[0].id;
     renderHeader();
@@ -384,6 +395,7 @@ document.addEventListener("click", async (event) => {
         !currentProfile?.player_key &&
         currentProfile?.role !== "admin")
     ) return;
+    setActivePlayerProfile(null);
     activePageId = page.id;
     await renderContent();
   }

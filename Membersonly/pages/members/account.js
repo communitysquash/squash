@@ -104,8 +104,23 @@ async function loadGuardianRequests(supabase) {
     "admin_list_members",
   );
   if (error || membersError) {
-    console.error("Guardian link requests failed to load:", error || membersError);
-    return '<p class="member-error">Guardian link requests could not be loaded. Check that the account and guardian database update has been applied.</p>';
+    if (error) {
+      console.error("Guardian link request RPC failed:", error);
+    }
+    if (membersError) {
+      console.error("Admin member list RPC failed:", membersError);
+    }
+    const errors = [
+      error && `Guardian request function: ${error.message} (${error.code || "no code"})`,
+      membersError && `Member list function: ${membersError.message} (${membersError.code || "no code"})`,
+    ].filter(Boolean);
+    return `
+      <p class="member-error">
+        Guardian link requests could not be loaded. The guardian tools require migration
+        009_account_guardians_avatars.sql and an administrator account. Database response:
+        ${escapeHtml(errors.join(" · "))}
+      </p>
+    `;
   }
 
   const rows = (requests || []).map((request) => {

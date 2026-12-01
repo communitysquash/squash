@@ -20,7 +20,7 @@ let showAllPointsHistory = false;
 
 function renderPointsActivity(activity, error, showAllHistory) {
   if (error) {
-    return '<p class="member-error">Your progress history could not be loaded. Check that migration 017 has been applied.</p>';
+    return '<p class="member-error">Your progress history could not be loaded. Check that migration 020 has been applied.</p>';
   }
   if (!activity.length) {
     return '<p class="member-copy">Your points history will appear here after the next competition results import that changes your points.</p>';
@@ -35,8 +35,11 @@ function renderPointsActivity(activity, error, showAllHistory) {
           (item.activity_type === "level_up" ? item.new_value : null);
         const leveledUp = previousLevel !== null && newLevel !== null &&
           Number(newLevel) > Number(previousLevel);
+        const climbedRank = item.previous_rank !== null && item.previous_rank !== undefined &&
+          item.new_rank !== null && item.new_rank !== undefined &&
+          Number(item.new_rank) < Number(item.previous_rank);
         const competitions = Array.isArray(item.changed_competitions)
-          ? item.changed_competitions
+          ? item.changed_competitions.filter((event) => Number(event.points_gained) > 0)
           : [];
         const date = new Date(item.created_at);
         const dateLabel = Number.isNaN(date.getTime())
@@ -44,10 +47,11 @@ function renderPointsActivity(activity, error, showAllHistory) {
           : date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
         return `
           <li class="points-history-item${leveledUp ? " points-history-level-up" : ""}">
-            <span class="points-history-mark" aria-hidden="true">${leveledUp ? "★" : gained < 0 ? "−" : "+"}</span>
+            <span class="points-history-mark" aria-hidden="true">${leveledUp ? "★" : climbedRank ? "↗" : "+"}</span>
             <div>
               ${leveledUp ? `<strong class="points-level-up-message">Congratulations! You are now level ${escapeHtml(newLevel)}.</strong>` : ""}
-              ${item.points_gained === null || item.points_gained === undefined ? "" : `<strong>${gained > 0 ? "+" : ""}${formatPoints(gained)} points</strong>`}
+              ${gained > 0 ? `<strong>+${formatPoints(gained)} points</strong>` : ""}
+              ${climbedRank ? `<strong>Leaderboard climb: #${formatPoints(item.previous_rank)} → #${formatPoints(item.new_rank)}</strong>` : ""}
               ${competitions.map((event) => `
                 <span class="points-history-event">
                   ${escapeHtml(event.competition)}: ${Number(event.points_gained) > 0 ? "+" : ""}${formatPoints(event.points_gained)} points
