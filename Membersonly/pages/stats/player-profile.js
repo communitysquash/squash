@@ -18,47 +18,129 @@ function formatPoints(value) {
   return Number.isFinite(points) ? points.toLocaleString() : "0";
 }
 
-function formatActivityDate(value) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? "Date unavailable"
-    : date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+function ordinal(value) {
+  const place = Number(value);
+  if (!Number.isInteger(place) || place < 1) return "";
+  const suffix =
+    place % 100 >= 11 && place % 100 <= 13
+      ? "th"
+      : ({ 1: "st", 2: "nd", 3: "rd" }[place % 10] || "th");
+  return `${place}${suffix}`;
 }
 
-function renderProfileActivity(activity, showAllHistory) {
+const competitionPages = {
+  peteroberts: { label: "Wednesday Handicap", page: "wednesday-handicap" },
+  juniorclubnight: { label: "Junior Handicap", page: "junior-handicap" },
+  boxleagues: { label: "Box Leagues", page: "box-leagues" },
+  generationcup: { label: "Generation Cup", page: "generation-cup" },
+  racketballclubnight: { label: "Racketball Handicap", page: "racketball-handicap" },
+  sltc: {
+    label: "Squash Levels Team Challenge",
+    page: "squash-levels-team-challenge",
+  },
+};
+
+function renderCompetitionProgress(event, subject, playerKey) {
+  const page = competitionPages[event.competition] || {
+    label: event.competition || "Competition",
+    page: "",
+  };
+  const competitionLabel = page.page
+    ? `<a href="#page-${escapeHtml(page.page)}" data-page-id="${escapeHtml(page.page)}" data-highlight-player-key="${escapeHtml(playerKey || "")}" data-highlight-season="${escapeHtml(event.season || "")}">${escapeHtml(page.label)}</a>`
+    : escapeHtml(page.label);
+  const hasDetailedCompetitionPoints =
+    event.competition_points_gained !== null &&
+    event.competition_points_gained !== undefined;
+  const pointsGained = Number(
+    hasDetailedCompetitionPoints
+      ? event.competition_points_gained
+      : event.points_gained,
+  );
+  const hasPointsGained = Number.isFinite(pointsGained) && pointsGained > 0;
+  const pointsLabel = hasDetailedCompetitionPoints
+    ? event.competition === "boxleagues"
+      ? "league points"
+      : ["peteroberts", "juniorclubnight", "racketballclubnight"].includes(
+            event.competition,
+          )
+        ? "handicap points"
+        : "competition points"
+    : "competition points";
+  const previousRank = Number(event.previous_rank);
+  const newRank = Number(event.new_rank);
+  const movedUp =
+    Number.isInteger(previousRank) &&
+    Number.isInteger(newRank) &&
+    newRank > 0 &&
+    newRank < previousRank;
+  const season = event.season
+    ? ` <span class="profile-feed-season">· ${escapeHtml(event.season)} season</span>`
+    : "";
+  if (!hasPointsGained && !movedUp) return "";
+
+  return `
+    <div class="profile-feed-competition">
+      <strong class="profile-feed-event-label">${competitionLabel}${season}</strong>
+      ${hasPointsGained
+        ? `<p>${subject} earned <strong>+${formatPoints(pointsGained)} ${pointsLabel}</strong>.</p>`
+        : ""}
+      ${movedUp
+        ? `<p>${subject} moved up from ${ordinal(previousRank)} to ${ordinal(newRank)} position.</p>`
+        : ""}
+    </div>
+  `;
+}
+
+function renderProfileActivity(activity, showAllHistory, isOwnProfile, playerName, playerKey) {
+  const subject = isOwnProfile ? "You" : escapeHtml(playerName);
+  const possessiveSubject = isOwnProfile ? "your" : `${escapeHtml(playerName)}’s`;
   if (!activity.length) {
-    return '<p class="member-copy">Progress updates will appear after new results are imported.</p>';
+    return `<p class="member-copy">${possessiveSubject} feed will show competition results and progress after new stats are imported.</p>`;
   }
   return `
     <ol class="profile-activity-list">
       ${activity.map((item) => {
-        const changes = [];
-        if (Number(item.points_gained) > 0) {
-          const points = Number(item.points_gained);
-          changes.push(`+${formatPoints(points)} points`);
-        }
-        if (item.previous_rank !== null && item.new_rank !== null &&
-            Number(item.new_rank) < Number(item.previous_rank)) {
-          changes.push(`Rank #${formatPoints(item.previous_rank)} → #${formatPoints(item.new_rank)}`);
-        }
-        if (item.previous_level !== null && item.new_level !== null &&
-            Number(item.new_level) > Number(item.previous_level)) {
-          changes.push(`Level ${formatPoints(item.previous_level)} → ${formatPoints(item.new_level)}`);
-        }
         const competitions = Array.isArray(item.changed_competitions)
-          ? item.changed_competitions.filter((event) => Number(event.points_gained) > 0)
+          ? item.changed_competitions
           : [];
+        const competitionProgress = competitions
+          .map((event) => renderCompetitionProgress(event, subject, playerKey))
+          .filter(Boolean)
+          .join("");
+        const pointsGained = Number(item.points_gained);
+        const gainedSitePoints = Number.isFinite(pointsGained) && pointsGained > 0;
+        const previousRank = Number(item.previous_rank);
+        const newRank = Number(item.new_rank);
+        const climbedCommunityRank =
+          Number.isInteger(previousRank) &&
+          Number.isInteger(newRank) &&
+          newRank > 0 &&
+          newRank < previousRank;
         const leveledUp = item.previous_level !== null &&
           item.new_level !== null &&
           Number(item.new_level) > Number(item.previous_level);
+        const date = new Date(item.created_at);
+        const dateLabel = Number.isNaN(date.getTime())
+          ? "Date unavailable"
+          : date.toLocaleDateString([], { dateStyle: "long" });
         return `
-          <li class="profile-activity-item">
+          <li class="profile-activity-item${leveledUp ? " profile-activity-item-level-up" : ""}">
             <div class="profile-activity-mark" aria-hidden="true">${leveledUp ? "★" : "↗"}</div>
             <div class="profile-activity-content">
-              <strong>${leveledUp ? `Congratulations! You are now level ${formatPoints(item.new_level)}` : "Progress update"}</strong>
-              <span>${changes.map(escapeHtml).join(" · ") || "Competition information updated"}</span>
-              ${competitions.length ? `<span class="profile-activity-events"><strong>Competition${competitions.length === 1 ? "" : "s"}:</strong> ${competitions.map((event) => `${escapeHtml(event.competition)} (${Number(event.points_gained) > 0 ? "+" : ""}${formatPoints(event.points_gained)} points)`).join(", ")}</span>` : ""}
-              <time datetime="${escapeHtml(item.created_at)}">${escapeHtml(formatActivityDate(item.created_at))}</time>
+              <time class="profile-feed-date" datetime="${escapeHtml(item.created_at)}">${escapeHtml(dateLabel)}</time>
+              ${competitionProgress}
+              ${gainedSitePoints
+                  ? `<p class="profile-feed-site-points">${subject} earned <strong>+${formatPoints(pointsGained)} <a href="#page-points" data-page-id="points" data-site-points-link>Site Points</a></strong>.</p>`
+                : ""}
+              ${climbedCommunityRank
+                  ? `<p class="profile-feed-community-rank">${isOwnProfile ? "You are" : `${escapeHtml(playerName)} is`} now ranked <a href="#page-leaderboard" data-page-id="leaderboard" data-highlight-player-key="${escapeHtml(playerKey || "")}">${ordinal(newRank)}</a> in the community leaderboard (up from ${ordinal(previousRank)}).</p>`
+                : ""}
+              ${leveledUp
+                ? `<div class="profile-feed-level-up"><span>${isOwnProfile ? "Congratulations!" : `Level-up achievement for ${escapeHtml(playerName)}`}</span><strong>${isOwnProfile ? "You are" : `${escapeHtml(playerName)} is`} now Level ${formatPoints(item.new_level)}</strong></div>`
+                : ""}
+              ${!competitionProgress && !gainedSitePoints && !climbedCommunityRank && !leveledUp
+                ? `<p class="profile-feed-generic">${possessiveSubject} competition progress was updated.</p>`
+                : ""}
             </div>
           </li>
         `;
@@ -195,10 +277,10 @@ export async function renderPlayerProfile(
       </header>
 
       <section class="member-panel profile-activity-panel" aria-labelledby="profile-activity-title">
-        <div class="member-kicker">PLAYER PROGRESS</div>
-        <h2 id="profile-activity-title">Recent updates</h2>
-        <p class="member-copy">Points, leaderboard, and level changes recorded when competition results were refreshed.</p>
-        ${renderProfileActivity(activity, showAllActivity)}
+        <div class="member-kicker">RECENT ACHIEVEMENTS</div>
+        <h2 id="profile-activity-title">Player Feed</h2>
+        <p class="member-copy">Competition results, Site Points, leaderboard progress and level-ups, recorded when stats are updated.</p>
+        ${renderProfileActivity(activity, showAllActivity, isOwnPlayerProfile, profile.player_name, profile.player_key)}
       </section>
 
       <section class="member-panel profile-shoutbox" aria-labelledby="profile-shoutbox-title">

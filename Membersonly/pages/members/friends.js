@@ -64,10 +64,43 @@ async function renderFriendCard(supabase, friend) {
   `;
 }
 
+async function renderIncomingFriendCard(supabase, friend) {
+  const avatarUrl = friend.approved_avatar_path
+    ? await getAvatarUrl(supabase, friend.approved_avatar_path)
+    : null;
+  const profileLink = friend.profile_available && friend.player_key
+    ? `<a class="friends-card-name" href="#player-profile" data-player-profile-key="${escapeHtml(friend.player_key)}">${escapeHtml(friend.friend_name)}</a>`
+    : `<strong class="friends-card-name">${escapeHtml(friend.friend_name)}</strong>`;
+  const profileHint = friend.profile_available
+    ? `Rank ${friend.member_rank ? `#${escapeHtml(friend.member_rank)}` : "not ranked"} · ${formatNumber(friend.total_points)} points`
+    : friend.linked_player
+      ? "Player profile is private"
+      : "No linked player profile";
+
+  return `
+    <article class="friends-card">
+      <div class="friends-card-avatar">
+        ${avatarUrl
+          ? `<img src="${escapeHtml(avatarUrl)}" alt="" />`
+          : `<span aria-hidden="true">${escapeHtml(initials(friend.friend_name))}</span>`}
+      </div>
+      <div class="friends-card-details">
+        ${profileLink}
+        <span class="friends-card-level">Level ${escapeHtml(friend.member_level)}</span>
+        <span class="friends-card-points">${profileHint}</span>
+      </div>
+      <span class="friends-card-added">Added you</span>
+    </article>
+  `;
+}
+
 export async function renderMemberFriends(supabase, profile) {
-  const { data, error } = await supabase.rpc("community_list_friends");
-  if (error) {
-    console.error("Friends list load failed:", error.message);
+  const [outgoingResult, incomingResult] = await Promise.all([
+    supabase.rpc("community_list_friends"),
+    supabase.rpc("community_list_incoming_friends"),
+  ]);
+  if (outgoingResult.error) {
+    console.error("Friends list load failed:", outgoingResult.error.message);
     return `
       <section class="member-panel">
         <p class="member-error">Your friends list could not be loaded. Please check that migration 016 has been applied.</p>
@@ -75,11 +108,23 @@ export async function renderMemberFriends(supabase, profile) {
     `;
   }
 
-  const summary = data || {};
+  const summary = outgoingResult.data || {};
   const friends = summary.friends || [];
   const cards = await Promise.all(
     friends.map((friend) => renderFriendCard(supabase, friend)),
   );
+  let incomingCards = [];
+  let incomingError = "";
+  if (incomingResult.error) {
+    console.error("Incoming friends list load failed:", incomingResult.error.message);
+    incomingError = "People who have added you could not be loaded. Check that migration 028 has been applied.";
+  } else {
+    incomingCards = await Promise.all(
+      (incomingResult.data || []).map((friend) =>
+        renderIncomingFriendCard(supabase, friend),
+      ),
+    );
+  }
   const friendsUsed = Number(summary.friends_used) || 0;
   const friendLimit = Number(summary.friend_limit) || 0;
   const isAdmin = profile?.role === "admin";
@@ -107,6 +152,27 @@ export async function renderMemberFriends(supabase, profile) {
                <h2>Your friends list is ready</h2>
                <p>Visit a player's profile in Stats and choose <strong>Add friend</strong> to see them here.</p>
              </div>`}
+      </section>
+      <section class="friends-incoming-section" aria-labelledby="friends-incoming-title">
+        <div class="friends-incoming-heading">
+          <div>
+            <p class="member-eyebrow">YOUR COMMUNITY</p>
+            <h2 id="friends-incoming-title">People who have friended you</h2>
+            <p class="member-copy">Members who have added you to their friends list.</p>
+          </div>
+          <span class="stats-count">${incomingError ? "Unavailable" : `${incomingCards.length} ${incomingCards.length === 1 ? "person" : "people"}`}</span>
+        </div>
+        ${incomingError
+          ? `<p class="member-error friends-incoming-error">${escapeHtml(incomingError)}</p>`
+          : `<div class="friends-list member-panel" aria-label="People who have friended you">
+              ${incomingCards.length
+                ? incomingCards.join("")
+                : `<div class="friends-empty">
+                     <span class="stats-empty-mark" aria-hidden="true">♡</span>
+                     <h2>No one has added you yet</h2>
+                     <p>When another member adds you as a friend, they will appear here.</p>
+                   </div>`}
+            </div>`}
       </section>
       <p id="friends-action-status" class="member-note" role="status" aria-live="polite"></p>
     </section>

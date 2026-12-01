@@ -1,5 +1,6 @@
 import { importCompetitionData } from "./import.js";
 import { renderPlayerProfile } from "./player-profile.js";
+import { renderSitePointsPage } from "./points-formula.js";
 
 let activePlayerProfileKey = null;
 let showAllProfileShouts = false;
@@ -198,6 +199,7 @@ function renderHandicapTable(
 
               return `
                 <tr
+                  data-player-key="${escapeHtml(row.player_key || "")}"
                   ${columns
                     .map(
                       ([key, , type]) =>
@@ -323,7 +325,7 @@ function renderCompetitionRows(rows, isWednesdayHandicap = false) {
                     ${sortedRows
                       .map(
                         (row) => `
-                          <tr data-season="${escapeHtml(row.season)}" data-player="${escapeHtml(row.player_name.toLowerCase())}">
+                          <tr data-season="${escapeHtml(row.season)}" data-player="${escapeHtml(row.player_name.toLowerCase())}" data-player-key="${escapeHtml(row.player_key || "")}">
                             <td>${escapeHtml(row.season)}</td>
                             <td>${escapeHtml(row.details?.place || "—")}</td>
                             <td>${playerProfileLink(row.player_name, row.player_key)}</td>
@@ -381,6 +383,8 @@ function renderStatsActivity(activity, hasMore) {
                   (entry) => Number(entry.points_gained) > 0,
                 )
               : [];
+            const earnedPoints =
+              (Number.isFinite(gained) && gained > 0) || competitions.length > 0;
             if (competitions.length) {
               changes.push(
                 competitions.map((entry) =>
@@ -390,6 +394,7 @@ function renderStatsActivity(activity, hasMore) {
             }
             const rankChanged = item.previous_rank !== null && item.previous_rank !== undefined &&
               item.new_rank !== null && item.new_rank !== undefined &&
+              earnedPoints &&
               Number(item.new_rank) < Number(item.previous_rank);
             if (rankChanged) {
               changes.push(`Rank #${formatNumber(item.previous_rank)} → #${formatNumber(item.new_rank)}`);
@@ -532,6 +537,7 @@ async function renderLeaderboard(supabase) {
             <tbody>
               ${rows.map((row) => `
                 <tr
+                  data-player-key="${escapeHtml(row.player_key || "")}"
                   data-rank="${escapeHtml(row.rank ?? 999999)}"
                   data-player="${escapeHtml(String(row.player_name || "").toLowerCase())}"
                   data-level="${escapeHtml(row.level ?? 0)}"
@@ -687,6 +693,10 @@ export async function renderStatsPage(supabase, page) {
 
     if (page.id === "leaderboard") {
       return await renderLeaderboard(supabase);
+    }
+
+    if (page.id === "points") {
+      return renderSitePointsPage();
     }
 
     const rows = await loadView(supabase, "member_competition_stats");

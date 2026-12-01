@@ -872,6 +872,22 @@
   list-style: none;
 }
 
+.profile-activity-list {
+  position: relative;
+  gap: 14px;
+  padding-left: 4px;
+}
+
+.profile-activity-list::before {
+  position: absolute;
+  top: 20px;
+  bottom: 20px;
+  left: 17px;
+  width: 1px;
+  background: linear-gradient(rgba(57, 169, 255, 0.6), rgba(213, 255, 63, 0.12));
+  content: "";
+}
+
 .profile-activity-item,
 .points-history-item {
   display: grid;
@@ -882,6 +898,18 @@
   border: 1px solid rgba(77, 156, 222, 0.16);
   border-radius: 9px;
   background: rgba(7, 13, 21, 0.26);
+}
+
+.profile-activity-item {
+  position: relative;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 14px;
+  padding: 16px;
+  border-color: rgba(77, 156, 222, 0.22);
+  border-radius: 12px;
+  background:
+    radial-gradient(ellipse at 100% 0, rgba(50, 197, 255, 0.055), transparent 40%),
+    linear-gradient(145deg, rgba(16, 27, 41, 0.88), rgba(8, 15, 24, 0.7));
 }
 
 .profile-activity-mark,
@@ -898,11 +926,25 @@
   font-weight: 800;
 }
 
+.profile-activity-mark {
+  position: relative;
+  z-index: 1;
+  width: 30px;
+  height: 30px;
+  border-color: rgba(57, 169, 255, 0.42);
+  background: linear-gradient(145deg, rgba(22, 118, 198, 0.45), rgba(7, 13, 21, 0.95));
+  color: #8ed3ff;
+}
+
 .profile-activity-content,
 .points-history-item > div {
   display: grid;
   gap: 4px;
   min-width: 0;
+}
+
+.profile-activity-content {
+  gap: 9px;
 }
 
 .profile-activity-content strong,
@@ -911,22 +953,263 @@
   font-size: 11px;
 }
 
+.profile-feed-date {
+  color: #91a2ba;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+
+.profile-feed-competition {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-left: 2px solid #39a9ff;
+  border-radius: 0 8px 8px 0;
+  background: rgba(57, 169, 255, 0.07);
+}
+
+.profile-feed-event-label {
+  color: #eaf2ff !important;
+  font-size: 12px !important;
+}
+
+.profile-feed-event-label a {
+  color: #8ed3ff;
+  text-decoration-color: rgba(142, 211, 255, 0.45);
+  text-underline-offset: 3px;
+}
+
+.profile-feed-competition p,
+.profile-feed-site-points,
+.profile-feed-community-rank,
+.profile-feed-generic {
+  margin: 0;
+  color: #c9d6e5;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.profile-feed-competition p strong,
+.profile-feed-site-points strong {
+  color: #d5ff3f;
+  font-size: inherit;
+}
+
+.profile-feed-site-points {
+  padding-left: 12px;
+}
+
+.profile-feed-community-rank {
+  padding-left: 12px;
+}
+
+.profile-feed-community-rank a {
+  color: #8ed3ff;
+  font-weight: 800;
+  text-decoration-color: rgba(142, 211, 255, 0.45);
+  text-underline-offset: 3px;
+}
+
+.profile-feed-level-up {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  margin-top: 2px;
+  padding: 11px 14px;
+  border: 1px solid rgba(213, 255, 63, 0.34);
+  border-radius: 9px;
+  background:
+    radial-gradient(ellipse at 0 0, rgba(213, 255, 63, 0.12), transparent 65%),
+    rgba(213, 255, 63, 0.045);
+}
+
+.profile-activity-item-level-up {
+  border-color: rgba(213, 255, 63, 0.3);
+}
+
 .profile-activity-content span {
   color: #d4dfeb;
   font-size: 11px;
   line-height: 1.5;
 }
 
-.profile-activity-content .profile-activity-events,
 .points-history-event {
   color: #a9bad0;
   font-size: 10px;
   line-height: 1.5;
 }
 
+.profile-activity-content .profile-feed-season {
+  color: #91a2ba;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.profile-activity-content .profile-feed-level-up span {
+  color: #d5ff3f;
+  font-family: Manrope, sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.profile-activity-content .profile-feed-level-up strong {
+  color: #f0ffc0;
+  font-family: Manrope, sans-serif;
+  font-size: 18px;
+  font-weight: 850;
+  letter-spacing: -0.035em;
+}
+
 .profile-activity-history,
 .points-history-toggle {
   justify-self: start;
+}
+
+.profile-feed-site-points a {
+  color: #d5ff3f;
+  text-decoration-color: rgba(213, 255, 63, 0.45);
+  text-underline-offset: 3px;
+}
+
+.stats-highlight-row {
+  outline: 2px solid #d5ff3f;
+  outline-offset: -2px;
+  background: rgba(213, 255, 63, 0.12) !important;
+  animation: stats-row-highlight 2.4s ease-out;
+  scroll-margin-block: 35vh;
+}
+
+@keyframes stats-row-highlight {
+  0% {
+    background: rgba(213, 255, 63, 0.3);
+  }
+  100% {
+    background: rgba(213, 255, 63, 0.12);
+  }
+}
+
+.points-formula-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.points-formula-card {
+  display: grid;
+  align-content: start;
+  gap: 15px;
+  min-width: 0;
+  padding: 21px;
+  border: 1px solid rgba(77, 156, 222, 0.2);
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse at 100% 0, rgba(50, 197, 255, 0.06), transparent 38%),
+    linear-gradient(145deg, rgba(20, 29, 42, 0.96), rgba(14, 23, 35, 0.9));
+}
+
+.points-formula-card-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.points-formula-icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgba(213, 255, 63, 0.28);
+  border-radius: 9px 9px 9px 3px;
+  background: rgba(213, 255, 63, 0.07);
+  color: #d5ff3f;
+  font-family: Manrope, sans-serif;
+  font-size: 15px;
+  font-weight: 850;
+}
+
+.points-formula-card-heading h2 {
+  margin: 0;
+  color: #edf4ff;
+  font-family: Manrope, sans-serif;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+.points-formula-card-heading p {
+  margin: 4px 0 0;
+  color: #91a2ba;
+  font-size: 10px;
+}
+
+.points-formula-list {
+  margin: 0;
+  padding: 13px 14px;
+  border: 1px solid rgba(57, 169, 255, 0.16);
+  border-radius: 9px;
+  background: rgba(7, 13, 21, 0.42);
+}
+
+.points-formula-list h3 {
+  margin: 0 0 9px;
+  color: #d5ff3f;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.points-formula-list ul {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding-left: 18px;
+  color: #d3deeb;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.points-formula-list li::marker {
+  color: #39a9ff;
+}
+
+.points-formula-bonuses {
+  border-color: rgba(213, 255, 63, 0.2);
+}
+
+.points-formula-bonuses h3 {
+  color: #f0c56a;
+}
+
+.points-formula-note {
+  margin: 0;
+  color: #a9bad0;
+  font-size: 10px;
+  line-height: 1.65;
+}
+
+.points-formula-level-note {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 17px;
+  border: 1px solid rgba(57, 169, 255, 0.2);
+  border-radius: 12px;
+  background: rgba(57, 169, 255, 0.055);
+}
+
+.points-formula-level-note p {
+  flex: 1;
+  margin: 0;
+  color: #c4d2e2;
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+.points-formula-level-note .button {
+  flex: 0 0 auto;
 }
 
 .points-history-level-up {
@@ -974,6 +1257,35 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
   gap: 12px;
+}
+
+.friends-incoming-section {
+  display: grid;
+  gap: 14px;
+}
+
+.friends-incoming-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.friends-incoming-heading h2 {
+  margin: 0;
+  color: #edf4ff;
+  font-family: Manrope, sans-serif;
+  font-size: 19px;
+  font-weight: 850;
+  letter-spacing: -0.035em;
+}
+
+.friends-incoming-heading .member-copy {
+  margin: 6px 0 0;
+}
+
+.friends-incoming-error {
+  margin: 0;
 }
 
 .friends-card {
@@ -1041,6 +1353,13 @@ a.friends-card-name:focus-visible {
 .friends-card-points {
   color: #91a2ba;
   font-size: 9px;
+}
+
+.friends-card-added {
+  color: #d5ff3f;
+  font-size: 9px;
+  font-weight: 800;
+  white-space: nowrap;
 }
 
 .friends-card .button {
@@ -1882,6 +2201,23 @@ a.friends-card-name:focus-visible {
 }
 
 @media (max-width: 650px) {
+  .points-formula-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .points-formula-level-note {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .points-formula-level-note p {
+    flex-basis: calc(100% - 45px);
+  }
+
+  .points-formula-level-note .button {
+    margin-left: 43px;
+  }
+
   .member-panel {
     padding: 16px;
   }

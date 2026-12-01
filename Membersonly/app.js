@@ -40,6 +40,9 @@ let currentUser;
 let currentProfile;
 let activeSectionId = "members";
 let activePageId = "my-account";
+let activeStatsPageOverride = null;
+let pendingStatsHighlightPlayerKey = null;
+let pendingStatsHighlightSeason = null;
 let renderVersion = 0;
 
 function getActiveSection() {
@@ -94,8 +97,15 @@ function renderHeader() {
 async function renderContent() {
   const version = ++renderVersion;
   const section = getActiveSection();
-  const page = getActivePage();
-  elements.pageTabs.innerHTML = renderPageTabs(getVisiblePages(section), page.id);
+  const navigationPage = getActivePage();
+  const page =
+    section.id === "stats" && activeStatsPageOverride === "points"
+      ? { id: "points", label: "Site Points" }
+      : navigationPage;
+  elements.pageTabs.innerHTML = renderPageTabs(
+    getVisiblePages(section),
+    navigationPage.id,
+  );
   elements.pageContent.innerHTML =
     '<p class="member-loading" role="status">Loading this page…</p>';
 
@@ -171,6 +181,17 @@ async function renderContent() {
   }
   if (section.id === "stats" && page.id !== "stats-overview") {
     connectStatsFilters();
+  }
+  if (pendingStatsHighlightPlayerKey && section.id === "stats" && page.id !== "points") {
+    const targetKey = pendingStatsHighlightPlayerKey;
+    pendingStatsHighlightPlayerKey = null;
+    pendingStatsHighlightSeason = null;
+    const targetRow = [...elements.pageContent.querySelectorAll("tr[data-player-key]")]
+      .find((row) => row.dataset.playerKey === targetKey);
+    if (targetRow && !targetRow.hidden) {
+      targetRow.classList.add("stats-highlight-row");
+      targetRow.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
   }
 }
 
@@ -333,12 +354,22 @@ function connectStatsFilters() {
 
   seasonFilter?.addEventListener("change", applyFilters);
   playerFilter.addEventListener("input", applyFilters);
+  if (
+    pendingStatsHighlightSeason &&
+    seasonFilter &&
+    [...seasonFilter.options].some(
+      (option) => option.value === pendingStatsHighlightSeason,
+    )
+  ) {
+    seasonFilter.value = pendingStatsHighlightSeason;
+  }
   applyFilters();
 }
 
 document.addEventListener("click", async (event) => {
   const sectionButton = event.target.closest("[data-section-id]");
   const pageButton = event.target.closest("[data-page-id]");
+  const sitePointsLink = event.target.closest("[data-site-points-link]");
   const logoutButton = event.target.closest("#logout-button");
   const playerProfileLink = event.target.closest("[data-player-profile-key]");
   const profileBackButton = event.target.closest(".profile-back");
@@ -348,6 +379,7 @@ document.addEventListener("click", async (event) => {
     setActivePlayerProfile(playerProfileLink.dataset.playerProfileKey);
     activeSectionId = "stats";
     activePageId = "leaderboard";
+    activeStatsPageOverride = null;
     renderHeader();
     await renderContent();
     return;
@@ -357,6 +389,7 @@ document.addEventListener("click", async (event) => {
     setActivePlayerProfile(null);
     activeSectionId = "stats";
     activePageId = "leaderboard";
+    activeStatsPageOverride = null;
     renderHeader();
     await renderContent();
     return;
@@ -382,7 +415,13 @@ document.addEventListener("click", async (event) => {
     setActivePlayerProfile(null);
     activeSectionId = section.id;
     activePageId = getVisiblePages(section)[0].id;
+    activeStatsPageOverride = null;
     renderHeader();
+    await renderContent();
+  } else if (sitePointsLink) {
+    event.preventDefault();
+    activeSectionId = "stats";
+    activeStatsPageOverride = "points";
     await renderContent();
   } else if (pageButton) {
     const page = getVisiblePages(getActiveSection()).find(
@@ -395,8 +434,14 @@ document.addEventListener("click", async (event) => {
         !currentProfile?.player_key &&
         currentProfile?.role !== "admin")
     ) return;
+    event.preventDefault();
     setActivePlayerProfile(null);
     activePageId = page.id;
+    activeStatsPageOverride = null;
+    pendingStatsHighlightPlayerKey =
+      pageButton.dataset.highlightPlayerKey || null;
+    pendingStatsHighlightSeason =
+      pageButton.dataset.highlightSeason || null;
     await renderContent();
   }
 });
