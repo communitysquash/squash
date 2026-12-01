@@ -283,8 +283,8 @@ begin
   select
     request.request_id,
     request.guardian_user_id,
-    coalesce(profile.display_name, account.email),
-    account.email,
+    coalesce(profile.display_name, account.email::text)::text,
+    account.email::text,
     request.requested_junior_email,
     request.status,
     request.created_at
@@ -421,7 +421,8 @@ begin
 end;
 $$;
 
-create or replace function public.community_account_settings()
+drop function if exists public.community_account_settings();
+create function public.community_account_settings()
 returns table (
   member_level integer,
   can_upload_avatar boolean,
