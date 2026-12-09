@@ -1,3 +1,8 @@
+import {
+  competitionName,
+  competitionPointsLabel,
+} from "../competition-points.js";
+
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => {
     const entities = {
@@ -23,7 +28,7 @@ function renderPointsActivity(activity, error, showAllHistory) {
     return '<p class="member-error">Your progress history could not be loaded. Check that migration 020 has been applied.</p>';
   }
   if (!activity.length) {
-    return '<p class="member-copy">Your points history will appear here after the next competition results import that changes your points.</p>';
+    return '<p class="member-copy">Your Community Points history will appear here after an import adds points from your competition results.</p>';
   }
   return `
     <ol class="points-history-list">
@@ -35,7 +40,8 @@ function renderPointsActivity(activity, error, showAllHistory) {
           (item.activity_type === "level_up" ? item.new_value : null);
         const leveledUp = previousLevel !== null && newLevel !== null &&
           Number(newLevel) > Number(previousLevel);
-        const climbedRank = item.previous_rank !== null && item.previous_rank !== undefined &&
+        const climbedRank = gained > 0 &&
+          item.previous_rank !== null && item.previous_rank !== undefined &&
           item.new_rank !== null && item.new_rank !== undefined &&
           Number(item.new_rank) < Number(item.previous_rank);
         const competitions = Array.isArray(item.changed_competitions)
@@ -50,11 +56,17 @@ function renderPointsActivity(activity, error, showAllHistory) {
             <span class="points-history-mark" aria-hidden="true">${leveledUp ? "★" : climbedRank ? "↗" : "+"}</span>
             <div>
               ${leveledUp ? `<strong class="points-level-up-message">Congratulations! You are now level ${escapeHtml(newLevel)}.</strong>` : ""}
-              ${gained > 0 ? `<strong>+${formatPoints(gained)} points</strong>` : ""}
-              ${climbedRank ? `<strong>Leaderboard climb: #${formatPoints(item.previous_rank)} → #${formatPoints(item.new_rank)}</strong>` : ""}
+              ${gained > 0 ? `<strong>+${formatPoints(gained)} Community Points</strong>` : ""}
+              ${climbedRank && gained > 0 ? `<strong>Community leaderboard climb: #${formatPoints(item.previous_rank)} → #${formatPoints(item.new_rank)}</strong>` : ""}
               ${competitions.map((event) => `
                 <span class="points-history-event">
-                  ${escapeHtml(event.competition)}: ${Number(event.points_gained) > 0 ? "+" : ""}${formatPoints(event.points_gained)} points
+                  ${escapeHtml(competitionName(event.competition))}: +${formatPoints(event.points_gained)} ${escapeHtml(competitionPointsLabel(event.competition))}
+                  ${Number.isInteger(Number(event.previous_rank)) && Number.isInteger(Number(event.new_rank)) && Number(event.new_rank) > 0 && Number(event.new_rank) < Number(event.previous_rank)
+                    ? `· ${escapeHtml(event.season || "Season")} rank #${formatPoints(event.previous_rank)} → #${formatPoints(event.new_rank)}`
+                    : ""}
+                  ${Number.isInteger(Number(event.all_time_previous_rank)) && Number.isInteger(Number(event.all_time_new_rank)) && Number(event.all_time_new_rank) > 0 && Number(event.all_time_new_rank) < Number(event.all_time_previous_rank)
+                    ? `· All-time rank #${formatPoints(event.all_time_previous_rank)} → #${formatPoints(event.all_time_new_rank)}`
+                    : ""}
                 </span>
               `).join("")}
               <time datetime="${escapeHtml(item.created_at)}">${escapeHtml(dateLabel)}</time>
@@ -75,8 +87,8 @@ function renderCompetitionBreakdown(competitions) {
   if (!competitions.length) {
     return `
       <div class="points-empty">
-        <h3>No competition points yet</h3>
-        <p>Your competition points will appear here after results are imported for your linked player profile.</p>
+        <h3>No Community Points yet</h3>
+        <p>Your Community Points by competition will appear here after results are imported for your linked player profile.</p>
       </div>
     `;
   }
@@ -87,17 +99,17 @@ function renderCompetitionBreakdown(competitions) {
         <details class="points-competition">
           <summary>
             <span>${escapeHtml(competition.competition)}</span>
-            <strong>${formatPoints(competition.total_points)} points</strong>
+            <strong>${formatPoints(competition.total_points)} Community Points</strong>
           </summary>
           <div class="table-wrap">
             <table class="member-table points-season-table">
-              <thead><tr><th scope="col">Season</th><th scope="col">Points earned</th></tr></thead>
+              <thead><tr><th scope="col">Season</th><th scope="col">Community Points earned</th></tr></thead>
               <tbody>
                 ${(competition.seasons || []).map((season) => `
                   <tr><td>${escapeHtml(season.season)}</td><td>${formatPoints(season.points)}</td></tr>
                 `).join("")}
               </tbody>
-              <tfoot><tr><th scope="row">Competition total</th><th>${formatPoints(competition.total_points)}</th></tr></tfoot>
+              <tfoot><tr><th scope="row">Community Points from competition</th><th>${formatPoints(competition.total_points)}</th></tr></tfoot>
             </table>
           </div>
         </details>
@@ -136,7 +148,7 @@ export async function renderMemberPoints(supabase) {
           <div>
             <p class="member-eyebrow">YOUR PROGRESSION</p>
             <h1 id="points-title">Points</h1>
-            <p class="member-copy">Your total points, competition breakdown, next level, and unlocked powers.</p>
+            <p class="member-copy">Your Community Points, competition breakdown, next level, and unlocked powers.</p>
           </div>
         </header>
         <section class="member-panel">
@@ -178,7 +190,7 @@ export async function renderMemberPoints(supabase) {
           <div>
             <p class="member-eyebrow">YOUR PROGRESSION</p>
             <h1 id="points-title">Points</h1>
-            <p class="member-copy">Your total points, competition breakdown, next level, and unlocked powers.</p>
+            <p class="member-copy">Your Community Points, competition breakdown, next level, and unlocked powers.</p>
           </div>
         </header>
         <div class="stats-empty">
@@ -219,25 +231,25 @@ export async function renderMemberPoints(supabase) {
         <div>
           <p class="member-eyebrow">YOUR PROGRESSION</p>
           <h1 id="points-title">Points</h1>
-          <p class="member-copy">A breakdown of your website points, level progress, and powers already unlocked.</p>
+          <p class="member-copy">A breakdown of your Community Points, level progress, and powers already unlocked.</p>
         </div>
       </header>
 
       <div class="points-summary-grid">
-        <section class="member-panel points-total-panel" aria-label="Total points">
-          <span class="points-stat-label">TOTAL POINTS</span>
+        <section class="member-panel points-total-panel" aria-label="Community Points total">
+          <span class="points-stat-label">COMMUNITY POINTS</span>
           <strong class="points-total">${formatPoints(totalPoints)}</strong>
-          <span class="member-note">Across all imported competition results</span>
+          <span class="member-note">Combined across all competitions</span>
         </section>
         <section class="member-panel points-level-panel" aria-label="Current level">
           <span class="points-stat-label">CURRENT LEVEL</span>
           <strong class="points-level">${escapeHtml(summary.member_level)}</strong>
-          ${summary.member_rank === null || summary.member_rank === undefined ? "" : `<span class="member-note">Overall rank #${escapeHtml(summary.member_rank)}</span>`}
+          ${summary.member_rank === null || summary.member_rank === undefined ? "" : `          <span class="member-note">Community leaderboard rank #${escapeHtml(summary.member_rank)}</span>`}
         </section>
         <section class="member-panel points-next-panel" aria-label="Points to next level">
           <span class="points-stat-label">NEXT LEVEL</span>
           <strong class="points-total">${formatPoints(pointsToNext)}</strong>
-          <span class="member-note">points to level ${escapeHtml(Number(summary.member_level) + 1)}</span>
+          <span class="member-note">Community Points to level ${escapeHtml(Number(summary.member_level) + 1)}</span>
           <div class="points-progress" role="progressbar" aria-label="Progress towards next level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(progressPercent)}">
             <span style="width: ${progressPercent}%"></span>
           </div>
@@ -245,16 +257,16 @@ export async function renderMemberPoints(supabase) {
       </div>
 
       <section class="member-panel points-breakdown-panel" aria-labelledby="points-breakdown-title">
-        <div class="member-kicker">POINTS EARNED</div>
+        <div class="member-kicker">COMMUNITY POINTS</div>
         <h2 id="points-breakdown-title">Competition breakdown</h2>
-        <p class="member-copy">Open a competition to see the points earned in each season. The totals use the website points awarded for your imported results.</p>
+        <p class="member-copy">These totals are the Community Points contributed by each competition. Open a competition to see the Community Points awarded in each season.</p>
         ${renderCompetitionBreakdown(breakdown)}
       </section>
 
       <section class="member-panel points-history-panel" aria-labelledby="points-history-title">
         <div class="member-kicker">RECENT PROGRESS</div>
-        <h2 id="points-history-title">Points and level history</h2>
-        <p class="member-copy">Points changes are linked to the competitions that changed. Level-ups remain here as permanent events, with the date and time they were recorded.</p>
+        <h2 id="points-history-title">Community Points and level history</h2>
+        <p class="member-copy">Community Points changes are linked to the competition results that changed. Level-ups remain here as permanent events, with the date and time they were recorded.</p>
         ${renderPointsActivity(pointsActivity || [], pointsActivityError, showAllPointsHistory)}
       </section>
 

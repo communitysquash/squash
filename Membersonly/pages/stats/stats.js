@@ -1,6 +1,10 @@
 import { importCompetitionData } from "./import.js";
 import { renderPlayerProfile } from "./player-profile.js";
-import { renderSitePointsPage } from "./points-formula.js";
+import { renderCommunityPointsPage } from "./points-formula.js";
+import {
+  competitionName,
+  competitionPointsLabel,
+} from "../competition-points.js";
 
 let activePlayerProfileKey = null;
 let showAllProfileShouts = false;
@@ -100,9 +104,11 @@ function renderTable(rows, headings, rowValues, renderCells) {
   `;
 }
 
-function renderStatDetails(details) {
+function renderStatDetails(details, competitionId) {
   if (!details || typeof details !== "object") return "";
-  const entries = Object.entries(details).filter(([, value]) => value !== "");
+  const entries = Object.entries(details).filter(
+    ([key, value]) => key !== "place" && value !== "",
+  );
   if (!entries.length) return "";
   const labels = {
     eventsPlayed: "Events played",
@@ -114,6 +120,8 @@ function renderStatDetails(details) {
     weeks: "Weeks played",
     won: "Matches won",
   };
+  labels.score = competitionPointsLabel(competitionId);
+  labels.points = competitionPointsLabel(competitionId);
   return `
     <details class="stat-details">
       <summary>View result details</summary>
@@ -139,7 +147,7 @@ function renderHandicapTable(
 ) {
   const getValues = (row) => ({
     season: row.season,
-    place: row.details?.place,
+    place: row.season_rank,
     player: row.player_name,
     score: row.details?.score,
     points: row.details?.points,
@@ -200,6 +208,7 @@ function renderHandicapTable(
               return `
                 <tr
                   data-player-key="${escapeHtml(row.player_key || "")}"
+                  data-all-time-rank="${escapeHtml(row.all_time_rank ?? "")}"
                   ${columns
                     .map(
                       ([key, , type]) =>
@@ -233,8 +242,8 @@ function renderCompetitionRows(rows, isWednesdayHandicap = false) {
   const sortedRows = [...rows].sort(
     (left, right) =>
       right.season.localeCompare(left.season) ||
-      Number(left.details?.place || 9999) -
-        Number(right.details?.place || 9999) ||
+      Number(left.season_rank || 9999) -
+        Number(right.season_rank || 9999) ||
       String(left.player_name).localeCompare(String(right.player_name)),
   );
 
@@ -273,9 +282,9 @@ function renderCompetitionRows(rows, isWednesdayHandicap = false) {
             ? isWednesdayHandicap
               ? renderHandicapTable(rows, [
                   ["season", "Season", "text"],
-                  ["place", "Place", "number"],
+                  ["place", "Season rank", "number"],
                   ["player", "Player", "text"],
-                  ["score", "Score", "number"],
+                  ["score", "Handicap points", "number"],
                   ["games", "Games played", "number"],
                   ["wins", "Games won", "number"],
                   ["weeklyWins", "1st places", "number"],
@@ -286,12 +295,12 @@ function renderCompetitionRows(rows, isWednesdayHandicap = false) {
                 ? renderHandicapTable(
                     rows,
                     [
-                      ["place", "Place", "number"],
+                      ["place", "All-time rank", "number"],
                       ["player", "Player", "text"],
                       ["seasons", "Months played (seasons)", "number"],
                       ["played", "Matches played", "number"],
                       ["won", "Matches won", "number"],
-                      ["points", "Points", "number"],
+                      ["points", "Box League points", "number"],
                       ["highBox", "Highest box", "number"],
                       ["leagueChampions", "League championships", "number"],
                     ],
@@ -303,9 +312,9 @@ function renderCompetitionRows(rows, isWednesdayHandicap = false) {
                     rows,
                     [
                       ["season", "Season", "text"],
-                      ["place", "Place", "number"],
+                      ["place", "Season rank", "number"],
                       ["player", "Player", "text"],
-                      ["score", "Score", "number"],
+                      ["score", "Junior Handicap points", "number"],
                       ["weeks", "Weeks played", "number"],
                     ],
                     "place",
@@ -316,9 +325,11 @@ function renderCompetitionRows(rows, isWednesdayHandicap = false) {
                 <table id="competition-results-table" class="member-table">
                   <thead><tr>
                     <th scope="col">Season</th>
-                    <th scope="col">Place</th>
+                    <th scope="col">Season rank</th>
+                    <th scope="col">All-time rank</th>
                     <th scope="col">Player</th>
-                    <th scope="col">Website points</th>
+                    <th scope="col">${escapeHtml(competitionPointsLabel(rows[0]?.competition_id))}</th>
+                    <th scope="col">Community Points</th>
                     <th scope="col">Result details</th>
                   </tr></thead>
                   <tbody>
@@ -327,10 +338,12 @@ function renderCompetitionRows(rows, isWednesdayHandicap = false) {
                         (row) => `
                           <tr data-season="${escapeHtml(row.season)}" data-player="${escapeHtml(row.player_name.toLowerCase())}" data-player-key="${escapeHtml(row.player_key || "")}">
                             <td>${escapeHtml(row.season)}</td>
-                            <td>${escapeHtml(row.details?.place || "—")}</td>
+                            <td>${escapeHtml(row.season_rank ?? "—")}</td>
+                            <td>${escapeHtml(row.all_time_rank ?? "—")}</td>
                             <td>${playerProfileLink(row.player_name, row.player_key)}</td>
+                            <td>${formatPoints(row.details?.score ?? row.details?.points)}</td>
                             <td>${formatPoints(row.points)}</td>
-                            <td>${renderStatDetails(row.details)}</td>
+                            <td>${renderStatDetails(row.details, row.competition_id)}</td>
                           </tr>
                         `,
                       )
@@ -356,7 +369,7 @@ function renderStatsActivity(activity, hasMore) {
     return `
       <div class="stats-empty">
         <h3>No player changes recorded yet</h3>
-        <p>Points, leaderboard and level changes appear here after competition results are refreshed.</p>
+        <p>Community Points, rank improvements and level changes appear here after competition results are refreshed.</p>
       </div>
     `;
   }
@@ -375,29 +388,26 @@ function renderStatsActivity(activity, hasMore) {
           ${activity.map((item) => {
             const changes = [];
             const gained = Number(item.points_gained);
-            if (Number.isFinite(gained) && gained > 0) {
-              changes.push(`+${formatPoints(gained)} points`);
+            const gainedCommunityPoints = Number.isFinite(gained) && gained > 0;
+            if (gainedCommunityPoints) {
+              changes.push(`+${formatPoints(gained)} Community Points`);
             }
             const competitions = Array.isArray(item.changed_competitions)
               ? item.changed_competitions.filter(
                   (entry) => Number(entry.points_gained) > 0,
                 )
               : [];
-            const earnedPoints =
-              (Number.isFinite(gained) && gained > 0) || competitions.length > 0;
-            if (competitions.length) {
+            competitions.forEach((entry) => {
               changes.push(
-                competitions.map((entry) =>
-                  `${entry.competition} +${formatPoints(entry.points_gained)}`,
-                ).join(", "),
+                `${competitionName(entry.competition)}: +${formatPoints(entry.points_gained)} ${competitionPointsLabel(entry.competition)}`,
               );
-            }
+            });
             const rankChanged = item.previous_rank !== null && item.previous_rank !== undefined &&
               item.new_rank !== null && item.new_rank !== undefined &&
-              earnedPoints &&
+              gainedCommunityPoints &&
               Number(item.new_rank) < Number(item.previous_rank);
             if (rankChanged) {
-              changes.push(`Rank #${formatNumber(item.previous_rank)} → #${formatNumber(item.new_rank)}`);
+              changes.push(`Community rank #${formatNumber(item.previous_rank)} → #${formatNumber(item.new_rank)}`);
             }
             const leveledUp = item.previous_level !== null && item.previous_level !== undefined &&
               item.new_level !== null && item.new_level !== undefined &&
@@ -415,13 +425,41 @@ function renderStatsActivity(activity, hasMore) {
                 });
             return `
               <tr>
-                <td>${leveledUp ? "Level up" : rankChanged ? "Leaderboard climb" : "Points gained"}</td>
+                <td>${leveledUp ? "Level up" : rankChanged ? "Community rank climbed" : "Community Points gained"}</td>
                 <td>${playerProfileLink(item.player_name, item.player_key)}</td>
                 <td>${changes.map(escapeHtml).join(" · ")}</td>
                 <td>${competitions.length
-                  ? [...new Set(competitions.map((event) => String(event.competition || "").trim()).filter(Boolean))]
-                      .map(escapeHtml)
-                      .join(", ")
+                  ? competitions.map((entry) => {
+                      const eventName = competitionName(entry.competition);
+                      const eventChanges = [
+                        `+${formatPoints(entry.points_gained)} ${competitionPointsLabel(entry.competition)}`,
+                      ];
+                      const previousSeasonRank = Number(entry.previous_rank);
+                      const newSeasonRank = Number(entry.new_rank);
+                      if (
+                        Number.isInteger(previousSeasonRank) &&
+                        Number.isInteger(newSeasonRank) &&
+                        newSeasonRank > 0 &&
+                        newSeasonRank < previousSeasonRank
+                      ) {
+                        eventChanges.push(
+                          `${entry.season || "Season"} rank #${formatNumber(previousSeasonRank)} → #${formatNumber(newSeasonRank)}`,
+                        );
+                      }
+                      const previousAllTimeRank = Number(entry.all_time_previous_rank);
+                      const newAllTimeRank = Number(entry.all_time_new_rank);
+                      if (
+                        Number.isInteger(previousAllTimeRank) &&
+                        Number.isInteger(newAllTimeRank) &&
+                        newAllTimeRank > 0 &&
+                        newAllTimeRank < previousAllTimeRank
+                      ) {
+                        eventChanges.push(
+                          `All-time rank #${formatNumber(previousAllTimeRank)} → #${formatNumber(newAllTimeRank)}`,
+                        );
+                      }
+                      return `<div class="stats-activity-event"><strong>${escapeHtml(eventName)}</strong><span>${eventChanges.map(escapeHtml).join(" · ")}</span></div>`;
+                    }).join("")
                   : "—"}</td>
                 <td>${escapeHtml(recordedLabel)}</td>
               </tr>
@@ -465,12 +503,12 @@ function renderOverview(stats, leaderboard, activity, hasMoreActivity) {
         </article>
         <article class="member-panel stats-summary-card">
           <span>PLAYERS</span><strong>${leaderboard.length.toLocaleString()}</strong>
-          <small>On the points leaderboard</small>
+          <small>On the Community Points leaderboard</small>
         </article>
       </div>
       <div class="member-panel stats-table-panel">
         <div class="stats-section-heading"><h2>Player progress history</h2><span>${activity.length.toLocaleString()} updates</span></div>
-        <p class="member-copy">Points gained, leaderboard climbs and level-ups recorded when spreadsheet results are refreshed. Updates are shown newest first.</p>
+        <p class="member-copy">Community Points earned, related rank improvements and level-ups recorded when spreadsheet results are refreshed. Updates are shown newest first.</p>
         ${renderStatsActivity(activity, hasMoreActivity)}
       </div>
       <p class="member-note">
@@ -500,7 +538,7 @@ async function renderLeaderboard(supabase) {
         <div>
           <p class="member-eyebrow">COMMUNITY SCOREBOARD</p>
           <h1>Leaderboard</h1>
-          <p class="member-copy">Search for a player or sort by total points gained in the rolling 7-day or 30-day period. Recent gains are recorded when spreadsheet results are refreshed.</p>
+          <p class="member-copy">Search for a player or sort by Community Points gained in the rolling 7-day or 30-day period. Recent gains are recorded when spreadsheet results are refreshed.</p>
         </div>
         <span class="stats-count">${rows.length.toLocaleString()} players</span>
       </div>
@@ -520,12 +558,12 @@ async function renderLeaderboard(supabase) {
           >
             <thead><tr>
               ${[
-                ["rank", "Rank", "number", "asc"],
+                ["rank", "Community rank", "number", "asc"],
                 ["player", "Player", "text", "asc"],
                 ["level", "Level", "number", "desc"],
-                ["total", "Total points", "number", "desc"],
-                ["week", "Points gained (7 days)", "number", "desc"],
-                ["month", "Points gained (30 days)", "number", "desc"],
+                ["total", "Community Points", "number", "desc"],
+                ["week", "Community Points gained (7 days)", "number", "desc"],
+                ["month", "Community Points gained (30 days)", "number", "desc"],
               ].map(([key, label, type, direction]) => `
                 <th scope="col" data-sort-column="${key}" data-sort-type="${type}" aria-sort="${key === "rank" ? "ascending" : "none"}">
                   <button class="stats-sort-button" type="button" data-sort-key="${key}" data-sort-type="${type}" data-default-direction="${direction}" aria-label="Sort by ${label}">
@@ -593,7 +631,7 @@ async function renderProfiles(supabase) {
             <span class="profile-rank">#${escapeHtml(profile.rank ?? "—")}</span>
             <span class="profile-player">
               <strong>${playerProfileLink(profile.player_name, profile.player_key)}</strong>
-              <small>Level ${escapeHtml(profile.level)} · ${formatPoints(profile.total_points)} points</small>
+              <small>Level ${escapeHtml(profile.level)} · ${formatPoints(profile.total_points)} Community Points</small>
             </span>
             <span class="profile-open" aria-hidden="true">＋</span>
           </summary>
@@ -607,10 +645,11 @@ async function renderProfiles(supabase) {
                           <h3>${escapeHtml(competition)}</h3>
                           ${renderTable(
                             competitionResults,
-                            ["Season", "Place", "Points"],
+                            ["Season", "Season rank", "All-time rank", "Community Points"],
                             (result) => [
                               result.season,
-                              result.details?.place || "—",
+                              result.season_rank ?? "—",
+                              result.all_time_rank ?? "—",
                               formatPoints(result.points),
                             ],
                           )}
@@ -696,7 +735,7 @@ export async function renderStatsPage(supabase, page) {
     }
 
     if (page.id === "points") {
-      return renderSitePointsPage();
+      return renderCommunityPointsPage();
     }
 
     const rows = await loadView(supabase, "member_competition_stats");

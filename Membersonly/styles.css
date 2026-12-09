@@ -981,7 +981,7 @@
 }
 
 .profile-feed-competition p,
-.profile-feed-site-points,
+.profile-feed-community-points,
 .profile-feed-community-rank,
 .profile-feed-generic {
   margin: 0;
@@ -991,12 +991,12 @@
 }
 
 .profile-feed-competition p strong,
-.profile-feed-site-points strong {
+.profile-feed-community-points strong {
   color: #d5ff3f;
   font-size: inherit;
 }
 
-.profile-feed-site-points {
+.profile-feed-community-points {
   padding-left: 12px;
 }
 
@@ -1068,7 +1068,7 @@
   justify-self: start;
 }
 
-.profile-feed-site-points a {
+.profile-feed-community-points a {
   color: #d5ff3f;
   text-decoration-color: rgba(213, 255, 63, 0.45);
   text-underline-offset: 3px;
@@ -1080,6 +1080,21 @@
   background: rgba(213, 255, 63, 0.12) !important;
   animation: stats-row-highlight 2.4s ease-out;
   scroll-margin-block: 35vh;
+}
+
+.stats-activity-event {
+  display: grid;
+  gap: 3px;
+  margin: 3px 0;
+}
+
+.stats-activity-event > strong {
+  color: #edf4ff;
+}
+
+.stats-activity-event > span {
+  color: #91a2ba;
+  font-size: 0.9em;
 }
 
 @keyframes stats-row-highlight {
@@ -1748,6 +1763,11 @@ a.friends-card-name:focus-visible {
   font-family: Manrope, sans-serif;
   font-size: 23px;
   letter-spacing: -0.06em;
+}
+
+.my-competition-place small {
+  color: #91a5bd;
+  font-size: 10px;
 }
 
 .my-competition-score,

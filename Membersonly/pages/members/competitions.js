@@ -1,3 +1,5 @@
+import { competitionPointsLabel } from "../competition-points.js";
+
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => {
     const entities = {
@@ -24,13 +26,13 @@ function renderCompetitionCard(rows) {
     ownResult.details?.score !== undefined &&
     ownResult.details?.score !== null &&
     ownResult.details?.score !== ""
-      ? "Your score"
+      ? competitionPointsLabel(ownResult.competition_id)
       : ownResult.details?.points !== undefined &&
           ownResult.details?.points !== null &&
           ownResult.details?.points !== ""
-        ? "Your competition points"
-        : "Your website points";
-  const place = ownResult.place || ownResult.rank_position;
+        ? competitionPointsLabel(ownResult.competition_id)
+        : "Community Points";
+  const place = ownResult.rank_position;
 
   return `
     <article class="member-panel my-competition-card">
@@ -40,33 +42,36 @@ function renderCompetitionCard(rows) {
           <h2>${escapeHtml(ownResult.competition)}</h2>
         </div>
         <div class="my-competition-place">
-          <span>YOUR PLACE</span>
+          <span>YOUR SEASON RANK</span>
           <strong>#${escapeHtml(place)}</strong>
+          <small>All-time rank #${escapeHtml(ownResult.all_time_rank ?? "—")}</small>
         </div>
       </header>
       <p class="member-copy my-competition-score">
         ${escapeHtml(scoreLabel)}: <strong>${formatNumber(score ?? ownResult.points)}</strong>
-        <span>·</span> Website points: <strong>${formatNumber(ownResult.points)}</strong>
+        <span>·</span> Community Points: <strong>${formatNumber(ownResult.points)}</strong>
       </p>
-      <p class="member-note">Your place and the 10 ranked players on either side are shown where available.</p>
+      <p class="member-note">Your calculated season rank, all-time rank, and the 10 nearby ranked players are shown where available.</p>
       <div class="table-wrap">
         <table class="member-table my-competition-table">
           <thead>
             <tr>
-              <th scope="col">Place</th>
+              <th scope="col">Season rank</th>
+              <th scope="col">All-time rank</th>
               <th scope="col">Player</th>
-              <th scope="col">Score</th>
-              <th scope="col">Website points</th>
+              <th scope="col">${escapeHtml(competitionPointsLabel(ownResult.competition_id))}</th>
+              <th scope="col">Community Points</th>
             </tr>
           </thead>
           <tbody>
             ${rows
               .map((row) => {
                 const rowScore = row.details?.score ?? row.details?.points;
-                const rowPlace = row.place || row.rank_position;
+                const rowPlace = row.rank_position;
                 return `
                   <tr${row.is_your_result ? ' class="my-competition-own-row" aria-current="true"' : ""}>
                     <td>#${escapeHtml(rowPlace)}</td>
+                    <td>#${escapeHtml(row.all_time_rank ?? "—")}</td>
                     <td>${row.is_your_result ? "You" : escapeHtml(row.player_name)}</td>
                     <td>${formatNumber(rowScore)}</td>
                     <td>${formatNumber(row.points)}</td>

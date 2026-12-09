@@ -1,4 +1,5 @@
 import { getAvatarUrl } from "../members/avatars.js";
+import { competitionPointsLabel } from "../competition-points.js";
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => {
@@ -57,26 +58,30 @@ function renderCompetitionProgress(event, subject, playerKey) {
       : event.points_gained,
   );
   const hasPointsGained = Number.isFinite(pointsGained) && pointsGained > 0;
-  const pointsLabel = hasDetailedCompetitionPoints
-    ? event.competition === "boxleagues"
-      ? "league points"
-      : ["peteroberts", "juniorclubnight", "racketballclubnight"].includes(
-            event.competition,
-          )
-        ? "handicap points"
-        : "competition points"
-    : "competition points";
+  const pointsLabel = competitionPointsLabel(event.competition);
   const previousRank = Number(event.previous_rank);
   const newRank = Number(event.new_rank);
-  const movedUp =
+  const movedUpThisSeason =
     Number.isInteger(previousRank) &&
     Number.isInteger(newRank) &&
     newRank > 0 &&
-    newRank < previousRank;
+    newRank < previousRank &&
+    hasPointsGained;
+  const previousAllTimeRank = Number(event.all_time_previous_rank);
+  const newAllTimeRank = Number(event.all_time_new_rank);
+  const movedUpAllTime =
+    Number.isInteger(previousAllTimeRank) &&
+    Number.isInteger(newAllTimeRank) &&
+    newAllTimeRank > 0 &&
+    newAllTimeRank < previousAllTimeRank &&
+    hasPointsGained;
+  const allTimeStandingsLabel = page.page
+    ? `<a href="#page-${escapeHtml(page.page)}" data-page-id="${escapeHtml(page.page)}" data-highlight-player-key="${escapeHtml(playerKey || "")}" data-highlight-all-time="true">all-time standings</a>`
+    : "all-time standings";
   const season = event.season
     ? ` <span class="profile-feed-season">· ${escapeHtml(event.season)} season</span>`
     : "";
-  if (!hasPointsGained && !movedUp) return "";
+  if (!hasPointsGained && !movedUpThisSeason && !movedUpAllTime) return "";
 
   return `
     <div class="profile-feed-competition">
@@ -84,8 +89,11 @@ function renderCompetitionProgress(event, subject, playerKey) {
       ${hasPointsGained
         ? `<p>${subject} earned <strong>+${formatPoints(pointsGained)} ${pointsLabel}</strong>.</p>`
         : ""}
-      ${movedUp
-        ? `<p>${subject} moved up from ${ordinal(previousRank)} to ${ordinal(newRank)} position.</p>`
+      ${movedUpThisSeason
+        ? `<p>${subject} climbed the ${escapeHtml(event.season || "current")} season standings from ${ordinal(previousRank)} to ${ordinal(newRank)}.</p>`
+        : ""}
+      ${movedUpAllTime
+        ? `<p>${subject} climbed the ${allTimeStandingsLabel} from ${ordinal(previousAllTimeRank)} to ${ordinal(newAllTimeRank)}.</p>`
         : ""}
     </div>
   `;
@@ -108,10 +116,11 @@ function renderProfileActivity(activity, showAllHistory, isOwnProfile, playerNam
           .filter(Boolean)
           .join("");
         const pointsGained = Number(item.points_gained);
-        const gainedSitePoints = Number.isFinite(pointsGained) && pointsGained > 0;
+        const gainedCommunityPoints = Number.isFinite(pointsGained) && pointsGained > 0;
         const previousRank = Number(item.previous_rank);
         const newRank = Number(item.new_rank);
         const climbedCommunityRank =
+          gainedCommunityPoints &&
           Number.isInteger(previousRank) &&
           Number.isInteger(newRank) &&
           newRank > 0 &&
@@ -129,16 +138,16 @@ function renderProfileActivity(activity, showAllHistory, isOwnProfile, playerNam
             <div class="profile-activity-content">
               <time class="profile-feed-date" datetime="${escapeHtml(item.created_at)}">${escapeHtml(dateLabel)}</time>
               ${competitionProgress}
-              ${gainedSitePoints
-                  ? `<p class="profile-feed-site-points">${subject} earned <strong>+${formatPoints(pointsGained)} <a href="#page-points" data-page-id="points" data-site-points-link>Site Points</a></strong>.</p>`
+              ${gainedCommunityPoints
+                  ? `<p class="profile-feed-community-points">${subject} earned <strong>+${formatPoints(pointsGained)} <a href="#page-points" data-page-id="points" data-community-points-link>Community Points</a></strong>.</p>`
                 : ""}
               ${climbedCommunityRank
-                  ? `<p class="profile-feed-community-rank">${isOwnProfile ? "You are" : `${escapeHtml(playerName)} is`} now ranked <a href="#page-leaderboard" data-page-id="leaderboard" data-highlight-player-key="${escapeHtml(playerKey || "")}">${ordinal(newRank)}</a> in the community leaderboard (up from ${ordinal(previousRank)}).</p>`
+                  ? `<p class="profile-feed-community-rank">${isOwnProfile ? "You are" : `${escapeHtml(playerName)} is`} now ranked <a href="#page-leaderboard" data-page-id="leaderboard" data-highlight-player-key="${escapeHtml(playerKey || "")}">${ordinal(newRank)}</a> in the Community Points leaderboard (up from ${ordinal(previousRank)}).</p>`
                 : ""}
               ${leveledUp
                 ? `<div class="profile-feed-level-up"><span>${isOwnProfile ? "Congratulations!" : `Level-up achievement for ${escapeHtml(playerName)}`}</span><strong>${isOwnProfile ? "You are" : `${escapeHtml(playerName)} is`} now Level ${formatPoints(item.new_level)}</strong></div>`
                 : ""}
-              ${!competitionProgress && !gainedSitePoints && !climbedCommunityRank && !leveledUp
+              ${!competitionProgress && !gainedCommunityPoints && !climbedCommunityRank && !leveledUp
                 ? `<p class="profile-feed-generic">${possessiveSubject} competition progress was updated.</p>`
                 : ""}
             </div>
@@ -269,8 +278,8 @@ export async function renderPlayerProfile(
         </div>
         <div class="player-profile-stats">
           <div><span>LEVEL</span><strong>${escapeHtml(profile.member_level)}</strong></div>
-          <div><span>TOTAL POINTS</span><strong>${formatPoints(profile.total_points)}</strong></div>
-          ${profile.player_rank === null || profile.player_rank === undefined ? "" : `<div><span>RANK</span><strong>#${escapeHtml(profile.player_rank)}</strong></div>`}
+          <div><span>COMMUNITY POINTS</span><strong>${formatPoints(profile.total_points)}</strong></div>
+          ${profile.player_rank === null || profile.player_rank === undefined ? "" : `<div><span>COMMUNITY RANK</span><strong>#${escapeHtml(profile.player_rank)}</strong></div>`}
           ${profile.is_member ? `<div><span>FRIENDS</span><strong>${escapeHtml(profile.friend_count)} / ${escapeHtml(profileFriendLimit)}</strong></div>` : ""}
         </div>
         ${friendControl ? `<div class="player-profile-friend-action">${friendControl}</div>` : ""}
@@ -279,7 +288,7 @@ export async function renderPlayerProfile(
       <section class="member-panel profile-activity-panel" aria-labelledby="profile-activity-title">
         <div class="member-kicker">RECENT ACHIEVEMENTS</div>
         <h2 id="profile-activity-title">Player Feed</h2>
-        <p class="member-copy">Competition results, Site Points, leaderboard progress and level-ups, recorded when stats are updated.</p>
+        <p class="member-copy">Competition points, Community Points, rank improvements and level-ups recorded when stats are updated.</p>
         ${renderProfileActivity(activity, showAllActivity, isOwnPlayerProfile, profile.player_name, profile.player_key)}
       </section>
 

@@ -36,7 +36,7 @@ async function renderFriendCard(supabase, friend) {
     ? `<a class="friends-card-name" href="#player-profile" data-player-profile-key="${escapeHtml(friend.player_key)}">${escapeHtml(friend.friend_name)}</a>`
     : `<strong class="friends-card-name">${escapeHtml(friend.friend_name)}</strong>`;
   const profileHint = friend.profile_available
-    ? `Rank ${friend.member_rank ? `#${escapeHtml(friend.member_rank)}` : "not ranked"} · ${formatNumber(friend.total_points)} points`
+    ? `Community rank ${friend.member_rank ? `#${escapeHtml(friend.member_rank)}` : "not ranked"} · ${formatNumber(friend.total_points)} Community Points`
     : friend.friend_key
       ? "Player profile is private"
       : "No linked player profile";
@@ -72,7 +72,7 @@ async function renderIncomingFriendCard(supabase, friend) {
     ? `<a class="friends-card-name" href="#player-profile" data-player-profile-key="${escapeHtml(friend.player_key)}">${escapeHtml(friend.friend_name)}</a>`
     : `<strong class="friends-card-name">${escapeHtml(friend.friend_name)}</strong>`;
   const profileHint = friend.profile_available
-    ? `Rank ${friend.member_rank ? `#${escapeHtml(friend.member_rank)}` : "not ranked"} · ${formatNumber(friend.total_points)} points`
+    ? `Community rank ${friend.member_rank ? `#${escapeHtml(friend.member_rank)}` : "not ranked"} · ${formatNumber(friend.total_points)} Community Points`
     : friend.linked_player
       ? "Player profile is private"
       : "No linked player profile";

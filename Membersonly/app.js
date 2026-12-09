@@ -43,6 +43,7 @@ let activePageId = "my-account";
 let activeStatsPageOverride = null;
 let pendingStatsHighlightPlayerKey = null;
 let pendingStatsHighlightSeason = null;
+let pendingStatsHighlightAllTime = false;
 let renderVersion = 0;
 
 function getActiveSection() {
@@ -100,7 +101,7 @@ async function renderContent() {
   const navigationPage = getActivePage();
   const page =
     section.id === "stats" && activeStatsPageOverride === "points"
-      ? { id: "points", label: "Site Points" }
+      ? { id: "points", label: "Community Points" }
       : navigationPage;
   elements.pageTabs.innerHTML = renderPageTabs(
     getVisiblePages(section),
@@ -186,6 +187,7 @@ async function renderContent() {
     const targetKey = pendingStatsHighlightPlayerKey;
     pendingStatsHighlightPlayerKey = null;
     pendingStatsHighlightSeason = null;
+    pendingStatsHighlightAllTime = false;
     const targetRow = [...elements.pageContent.querySelectorAll("tr[data-player-key]")]
       .find((row) => row.dataset.playerKey === targetKey);
     if (targetRow && !targetRow.hidden) {
@@ -198,6 +200,8 @@ async function renderContent() {
 function connectStatsFilters() {
   const seasonFilter = document.querySelector("#stats-season-filter");
   const playerFilter = document.querySelector("#stats-player-filter");
+  const highlightAllTime = pendingStatsHighlightAllTime;
+  pendingStatsHighlightAllTime = false;
   if (!playerFilter) return;
 
   const table = document.querySelector("#competition-results-table");
@@ -281,8 +285,15 @@ function connectStatsFilters() {
   const applyFilters = () => {
     const season = seasonFilter?.value || "";
     const player = playerFilter.value.trim().toLowerCase();
+    const rankHeader = table?.querySelector('[data-sort-column="place"] .stats-sort-button');
+    if (rankHeader && seasonFilter) {
+      rankHeader.firstChild.textContent = season ? "Season rank" : "All-time rank";
+    }
     if (table?.dataset.aggregateAllSeasons === "true") {
       const body = table.tBodies[0];
+      if (highlightAllTime && seasonFilter) {
+        seasonFilter.value = "";
+      }
       let rowsToShow = originalRows.filter(
         (row) => !season || row.dataset.season === season,
       );
@@ -320,18 +331,28 @@ function connectStatsFilters() {
         const scoreColumn = table.querySelector('[data-sort-column="score"]');
         if (scoreColumn) {
           const scoreIndex = [...scoreColumn.parentElement.children].indexOf(scoreColumn);
-          const rankedRows = rowsToShow.sort(
-            (left, right) =>
-              Number(right.dataset.score || 0) - Number(left.dataset.score || 0),
-          );
+          const hasAllTimeRanks = rowsToShow.every((row) => {
+            const rank = Number(row.dataset.allTimeRank);
+            return Number.isInteger(rank) && rank > 0;
+          });
+          const rankedRows = hasAllTimeRanks
+            ? rowsToShow
+            : rowsToShow.sort(
+                (left, right) =>
+                  Number(right.dataset.score || 0) -
+                  Number(left.dataset.score || 0),
+              );
           let previousScore = null;
           let rank = 0;
           rankedRows.forEach((row, index) => {
             const score = Number(row.dataset.score || 0);
-            if (score !== previousScore) rank = index + 1;
+            if (!hasAllTimeRanks && score !== previousScore) rank = index + 1;
             previousScore = score;
-            row.dataset.place = String(rank);
-            row.cells[1].textContent = String(rank);
+            const displayedRank = hasAllTimeRanks
+              ? Number(row.dataset.allTimeRank)
+              : rank;
+            row.dataset.place = String(displayedRank);
+            row.cells[1].textContent = String(displayedRank);
             row.cells[scoreIndex].textContent = String(score);
           });
         }
@@ -369,7 +390,7 @@ function connectStatsFilters() {
 document.addEventListener("click", async (event) => {
   const sectionButton = event.target.closest("[data-section-id]");
   const pageButton = event.target.closest("[data-page-id]");
-  const sitePointsLink = event.target.closest("[data-site-points-link]");
+  const communityPointsLink = event.target.closest("[data-community-points-link]");
   const logoutButton = event.target.closest("#logout-button");
   const playerProfileLink = event.target.closest("[data-player-profile-key]");
   const profileBackButton = event.target.closest(".profile-back");
@@ -418,7 +439,7 @@ document.addEventListener("click", async (event) => {
     activeStatsPageOverride = null;
     renderHeader();
     await renderContent();
-  } else if (sitePointsLink) {
+  } else if (communityPointsLink) {
     event.preventDefault();
     activeSectionId = "stats";
     activeStatsPageOverride = "points";
@@ -442,6 +463,8 @@ document.addEventListener("click", async (event) => {
       pageButton.dataset.highlightPlayerKey || null;
     pendingStatsHighlightSeason =
       pageButton.dataset.highlightSeason || null;
+    pendingStatsHighlightAllTime =
+      pageButton.dataset.highlightAllTime === "true";
     await renderContent();
   }
 });
