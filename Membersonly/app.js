@@ -364,7 +364,9 @@ function connectStatsFilters() {
     const rows = [...document.querySelectorAll("#competition-results-table tbody tr")];
     let visibleRows = 0;
     rows.forEach((row) => {
-      const visible = !player || row.dataset.player.includes(player);
+      const visible =
+        (!season || row.dataset.season === season) &&
+        (!player || row.dataset.player.includes(player));
       row.hidden = !visible;
       if (visible) visibleRows += 1;
     });

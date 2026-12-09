@@ -146,6 +146,28 @@
   line-height: 1.55;
 }
 
+.admin-import-status {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(57, 169, 255, 0.35);
+  border-radius: 10px;
+  background: rgba(57, 169, 255, 0.08);
+  color: #d7e8f8;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.admin-import-status[data-state="success"] {
+  border-color: rgba(96, 220, 159, 0.45);
+  background: rgba(96, 220, 159, 0.08);
+}
+
+.admin-import-status[data-state="warning"],
+.admin-import-status[data-state="error"] {
+  border-color: rgba(255, 139, 118, 0.5);
+  background: rgba(255, 139, 118, 0.08);
+}
+
 .member-error {
   margin: 0;
   color: #ff8b76;
@@ -603,6 +625,41 @@
 
 .member-table td {
   color: #d4dfeb;
+}
+
+.team-win-rate {
+  display: inline-block;
+  min-width: 4.2em;
+  color: #d4dfeb;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.team-win-rate-perfect {
+  padding: 3px 7px;
+  border: 1px solid rgba(213, 255, 63, 0.42);
+  border-radius: 999px;
+  background: rgba(213, 255, 63, 0.14);
+  color: #e6ff91;
+  font-weight: 800;
+  box-shadow: 0 0 12px rgba(213, 255, 63, 0.12);
+}
+
+.team-highest-team {
+  display: inline-block;
+  min-width: 4.2em;
+  color: #d4dfeb;
+  text-align: center;
+}
+
+.team-highest-team-first {
+  padding: 3px 7px;
+  border: 1px solid rgba(213, 255, 63, 0.42);
+  border-radius: 999px;
+  background: rgba(213, 255, 63, 0.14);
+  color: #e6ff91;
+  font-weight: 800;
+  box-shadow: 0 0 12px rgba(213, 255, 63, 0.12);
 }
 
 .stats-player-link {

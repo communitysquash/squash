@@ -23,6 +23,7 @@ const pageCompetitionIds = {
   "racketball-handicap": "racketballclubnight",
   "squash-levels-team-challenge": "sltc",
   "wednesday-handicap": "peteroberts",
+  teams: "teams",
 };
 
 function escapeHtml(value) {
@@ -43,8 +44,35 @@ function formatNumber(value) {
   return Number.isFinite(number) ? number.toLocaleString() : "—";
 }
 
+function formatOrdinal(value) {
+  const number = Number(value);
+  if (!Number.isInteger(number) || number < 1) return "—";
+  const suffix =
+    number % 100 >= 11 && number % 100 <= 13
+      ? "th"
+      : ({ 1: "st", 2: "nd", 3: "rd" }[number % 10] || "th");
+  return `${formatNumber(number)}${suffix}`;
+}
+
 function formatPoints(value) {
   return formatNumber(value);
+}
+
+function formatTeamMatchActivity(match) {
+  const date = new Date(`${match.played_on}T00:00:00`);
+  const dateLabel = Number.isNaN(date.getTime())
+    ? String(match.played_on || "Date unavailable")
+    : date.toLocaleDateString([], { dateStyle: "medium" });
+  const gameScore =
+    match.games_won !== null && match.games_won !== undefined &&
+    match.games_lost !== null && match.games_lost !== undefined
+      ? ` · ${formatNumber(match.games_won)}–${formatNumber(match.games_lost)}`
+      : "";
+  const result = match.result ? `${match.result}${gameScore}` : "Result pending";
+  const division = match.division_name || (
+    match.division_number ? `Division ${match.division_number}` : "Division unavailable"
+  );
+  return `${dateLabel} · ${match.team_name || `Team ${match.team_number}`} vs ${match.opponent_team_name || "opponents"} · ${match.opponent_name || "Opponent unavailable"} · ${division} · String ${formatNumber(match.string_position)} · ${result}`;
 }
 
 function playerProfileLink(name, playerKey) {
@@ -364,6 +392,122 @@ function renderCompetitionRows(rows, isWednesdayHandicap = false) {
   `;
 }
 
+async function renderTeamsPage(supabase) {
+  const rows = await loadView(supabase, "member_team_stats");
+  const seasons = [...new Set(rows.map((row) => row.season))]
+    .filter(Boolean)
+    .sort((left, right) => right.localeCompare(left));
+  const currentSeason = seasons[0] || "";
+  const winRateFor = (row) => {
+    const matchesPlayed = Number(row.matches_played) || 0;
+    return matchesPlayed > 0
+      ? ((Number(row.matches_won) || 0) / matchesPlayed) * 100
+      : null;
+  };
+  const columns = [
+    ["season", "Season", "text"],
+    ["player", "Player", "text"],
+    ["matchesPlayed", "Matches played", "number"],
+    ["gamesWon", "Games won", "number"],
+    ["matchesWon", "Matches won", "number"],
+    ["winRate", "Win rate", "number"],
+    ["highestTeam", "Highest team", "number"],
+  ];
+
+  return `
+    <section class="stats-results">
+      <div class="stats-page-heading">
+        <div>
+          <p class="member-eyebrow">MEMBER STATS</p>
+          <h1>Teams</h1>
+          <p class="member-copy">
+            League match results for each season. Sort by any column to compare players.
+          </p>
+        </div>
+        <span class="stats-count">${rows.length.toLocaleString()} players</span>
+      </div>
+      <div class="member-panel competition-panel">
+        <div class="stats-controls">
+          <label>
+            <span>Season</span>
+            <select id="stats-season-filter">
+              <option value="">All seasons</option>
+              ${seasons.map((season) => `<option value="${escapeHtml(season)}" ${season === currentSeason ? "selected" : ""}>${escapeHtml(season)}</option>`).join("")}
+            </select>
+          </label>
+          <label class="stats-search">
+            <span>Find a player</span>
+            <input id="stats-player-filter" type="search" placeholder="Type a name" autocomplete="off" />
+          </label>
+        </div>
+        ${rows.length
+          ? `<div class="table-wrap">
+              <table
+                id="competition-results-table"
+                class="member-table"
+                data-default-sort="matchesWon"
+                data-default-direction="desc"
+              >
+                <thead><tr>
+                  ${columns.map(([key, label, type]) => `
+                    <th scope="col" data-sort-column="${key}" data-sort-type="${type}" aria-sort="${key === "matchesWon" ? "descending" : "none"}">
+                      <button
+                        class="stats-sort-button"
+                        type="button"
+                        data-sort-key="${key}"
+                        data-sort-type="${type}"
+                        data-default-direction="${type === "number" ? "desc" : "asc"}"
+                        aria-label="Sort by ${label}"
+                      >${label}<span aria-hidden="true">${key === "matchesWon" ? " ↓" : ""}</span></button>
+                    </th>
+                  `).join("")}
+                </tr></thead>
+                <tbody>
+                  ${rows.map((row) => `
+                    <tr
+                      data-season="${escapeHtml(row.season)}"
+                      data-player="${escapeHtml(row.player_name.toLowerCase())}"
+                      data-player-key="${escapeHtml(row.player_key || "")}"
+                      data-matches-played="${Number(row.matches_played) || 0}"
+                      data-games-won="${Number(row.games_won) || 0}"
+                      data-matches-won="${Number(row.matches_won) || 0}"
+                      data-win-rate="${winRateFor(row) ?? 0}"
+                      data-highest-team="${Number(row.highest_team) || 0}"
+                    >
+                      <td>${escapeHtml(row.season)}</td>
+                      <td>${playerProfileLink(row.player_name, row.player_key)}</td>
+                      <td>${formatNumber(row.matches_played)}</td>
+                      <td>${formatNumber(row.games_won)}</td>
+                      <td>${formatNumber(row.matches_won)}</td>
+                      <td>${winRateFor(row) === null
+                        ? "—"
+                        : `<span class="team-win-rate${winRateFor(row) === 100 ? " team-win-rate-perfect" : ""}">${winRateFor(row).toFixed(1)}%</span>`}</td>
+                      <td>${row.highest_team
+                        ? `<span class="team-highest-team${Number(row.highest_team) === 1 ? " team-highest-team-first" : ""}">${formatOrdinal(row.highest_team)} team</span>`
+                        : "—"}</td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>`
+          : `<div class="stats-empty">
+               <h2>Team results are not available yet</h2>
+               <p>An administrator can refresh the current season’s team results from Members → Admin → Update from spreadsheets.</p>
+             </div>`}
+        <p id="stats-filter-empty" class="member-copy" hidden>No results match these filters.</p>
+      </div>
+      <p class="member-note">
+        Win rate is matches won divided by matches played; players with no matches have
+        no rate. A perfect 100% rate is highlighted. Match totals combine all
+        Lee-On-Solent teams played for. Highest team means the strongest team (the
+        lowest team number) the player appeared for during the season, regardless of
+        how many matches they played for it. Team results refresh with the spreadsheet
+        import.
+      </p>
+    </section>
+  `;
+}
+
 function renderStatsActivity(activity, hasMore) {
   if (!activity.length) {
     return `
@@ -394,14 +538,24 @@ function renderStatsActivity(activity, hasMore) {
             }
             const competitions = Array.isArray(item.changed_competitions)
               ? item.changed_competitions.filter(
-                  (entry) => Number(entry.points_gained) > 0,
+                  (entry) =>
+                    Number(entry.points_gained) > 0 ||
+                    (Array.isArray(entry.team_matches) && entry.team_matches.length > 0),
                 )
               : [];
             competitions.forEach((entry) => {
+              if (Array.isArray(entry.team_matches)) return;
               changes.push(
                 `${competitionName(entry.competition)}: +${formatPoints(entry.points_gained)} ${competitionPointsLabel(entry.competition)}`,
               );
             });
+            competitions
+              .filter((entry) => Array.isArray(entry.team_matches))
+              .forEach((entry) => {
+                changes.push(
+                  `${entry.team_matches.length} team match ${entry.team_matches.length === 1 ? "result" : "results"} added or updated`,
+                );
+              });
             const rankChanged = item.previous_rank !== null && item.previous_rank !== undefined &&
               item.new_rank !== null && item.new_rank !== undefined &&
               gainedCommunityPoints &&
@@ -425,11 +579,20 @@ function renderStatsActivity(activity, hasMore) {
                 });
             return `
               <tr>
-                <td>${leveledUp ? "Level up" : rankChanged ? "Community rank climbed" : "Community Points gained"}</td>
+                <td>${competitions.some((entry) => Array.isArray(entry.team_matches))
+                  ? "Team results updated"
+                  : leveledUp
+                    ? "Level up"
+                    : rankChanged
+                      ? "Community rank climbed"
+                      : "Community Points gained"}</td>
                 <td>${playerProfileLink(item.player_name, item.player_key)}</td>
                 <td>${changes.map(escapeHtml).join(" · ")}</td>
                 <td>${competitions.length
                   ? competitions.map((entry) => {
+                      if (Array.isArray(entry.team_matches)) {
+                        return `<div class="stats-activity-event"><strong>Team results · ${escapeHtml(entry.season || "Season")}</strong><ul>${entry.team_matches.map((match) => `<li>${escapeHtml(formatTeamMatchActivity(match))}</li>`).join("")}</ul></div>`;
+                      }
                       const eventName = competitionName(entry.competition);
                       const eventChanges = [
                         `+${formatPoints(entry.points_gained)} ${competitionPointsLabel(entry.competition)}`,
@@ -737,6 +900,9 @@ export async function renderStatsPage(supabase, page) {
     if (page.id === "points") {
       return renderCommunityPointsPage();
     }
+    if (page.id === "teams") {
+      return await renderTeamsPage(supabase);
+    }
 
     const rows = await loadView(supabase, "member_competition_stats");
     const competitionRows = rows.filter(
@@ -820,25 +986,98 @@ export function setPlayerProfileActivityExpanded(expanded) {
 
 export function connectStatsPageControls(supabase, onImportCompleted) {
   const importButton = document.querySelector("#import-stats-button");
-  if (!importButton) return;
+  const status = document.querySelector("#import-stats-status");
+  if (!importButton || !status) return;
+
+  const setStatus = (message, state = "progress") => {
+    status.textContent = message;
+    status.dataset.state = state;
+    status.hidden = !message;
+  };
 
   importButton.addEventListener("click", async () => {
-    const status = document.querySelector("#import-stats-status");
     importButton.disabled = true;
+    const originalButtonLabel = importButton.textContent.trim();
+    importButton.textContent = "Reading spreadsheets…";
+    setStatus(
+      "Step 1 of 3: Reading the competition spreadsheets. After they are saved, the site will separately scrape LeagueMaster for this season's player and match results.",
+    );
     try {
       const result = await importCompetitionData(supabase, (message) => {
-        status.textContent = message;
+        importButton.textContent = "Saving spreadsheets…";
+        setStatus(`Step 1 of 3: ${message}`);
       });
+      let teamRefreshMessage;
+      try {
+        importButton.textContent = "Scraping LeagueMaster…";
+        setStatus(
+          "Step 2 of 3: Spreadsheet results are saved. Scraping the current-season player pages and match fixtures from LeagueMaster. This may take a few minutes; previous Teams data stays in place until the complete scrape succeeds.",
+        );
+        const { data: teamResult, error: teamError } =
+          await supabase.functions.invoke("refresh-team-stats");
+        if (teamError || !teamResult?.season || !teamResult?.playerCount) {
+          if (teamError) {
+            console.error("Team stats refresh failed:", teamError.message);
+            let detail = teamError.message;
+            if (teamError.context instanceof Response) {
+              const errorBody = await teamError.context
+                .clone()
+                .json()
+                .catch(() => null);
+              if (typeof errorBody?.error === "string") {
+                detail = errorBody.error;
+              } else if (typeof errorBody?.message === "string") {
+                detail = errorBody.message;
+              }
+            }
+            teamRefreshMessage =
+              `LeagueMaster scrape failed: ${detail}. Check that the latest refresh-team-stats Edge Function is deployed and migrations 032 and 033 are applied. The last saved team results have been kept.`;
+          } else {
+            console.error("Team stats refresh returned incomplete data:", teamResult);
+            teamRefreshMessage =
+              `LeagueMaster scrape returned incomplete data (${JSON.stringify(teamResult)}). Check the deployed refresh-team-stats Edge Function; the last saved team results have been kept.`;
+          }
+        } else {
+          teamRefreshMessage =
+            `Teams refreshed for ${teamResult.season} (${Number(teamResult.playerCount).toLocaleString()} players, ${Number(teamResult.matchCount || 0).toLocaleString()} match records).`;
+        }
+      } catch (error) {
+        console.error("Team stats refresh failed:", error);
+        teamRefreshMessage =
+          `LeagueMaster scrape could not complete: ${error instanceof Error ? error.message : String(error)}. Check the deployed refresh-team-stats Edge Function and migrations 032 and 033; the last saved team results have been kept.`;
+      }
       const completionMessage =
         `Updated ${result.resultCount.toLocaleString()} results for ${result.playerCount.toLocaleString()} players from ${result.sheetCount} spreadsheet tabs.`;
+      overviewActivityRows = null;
+      overviewActivityHasMore = false;
+      overviewActivityError = "";
+      importButton.textContent = "Refreshing page data…";
+      setStatus(`Step 3 of 3: ${completionMessage} ${teamRefreshMessage}`);
       await onImportCompleted();
       const refreshedStatus = document.querySelector("#import-stats-status");
-      if (refreshedStatus) refreshedStatus.textContent = completionMessage;
+      if (refreshedStatus) {
+        refreshedStatus.textContent = `${completionMessage} ${teamRefreshMessage}`;
+        refreshedStatus.dataset.state =
+          teamRefreshMessage.startsWith("Teams refreshed") ? "success" : "warning";
+        refreshedStatus.hidden = false;
+      }
     } catch (error) {
-      status.textContent = error.message;
+      setStatus(
+        `Spreadsheet update failed: ${error instanceof Error ? error.message : String(error)}`,
+        "error",
+      );
       console.error("Competition data update failed:", error);
     } finally {
       importButton.disabled = false;
+      if (importButton.isConnected) {
+        importButton.textContent = originalButtonLabel;
+      } else {
+        const currentButton = document.querySelector("#import-stats-button");
+        if (currentButton) {
+          currentButton.disabled = false;
+          currentButton.textContent = originalButtonLabel;
+        }
+      }
     }
   });
 }

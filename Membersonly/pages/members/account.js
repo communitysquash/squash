@@ -408,12 +408,12 @@ export async function renderAdminPage(supabase, profile) {
       <section class="member-panel admin-panel" aria-labelledby="import-title">
         <div class="member-kicker">COMPETITION DATA</div>
         <h2 id="import-title">Update stats from spreadsheets</h2>
-        <p class="member-copy">Read the latest results from the existing spreadsheets and refresh the member-site copy in Supabase.</p>
+        <p class="member-copy">This first imports your spreadsheets, then separately scrapes the current season's player and match pages from Hampshire Squash LeagueMaster. The Teams summary and match records update only after the complete scrape succeeds. The refresh status below reports the player and match counts or explains why scraping failed; the scraper must be deployed separately from the database migrations.</p>
         <div>
           <button id="import-stats-button" class="button button-outline" type="button">
             Update from spreadsheets <span aria-hidden="true">↻</span>
           </button>
-          <p id="import-stats-status" class="member-note" role="status" aria-live="polite"></p>
+          <p id="import-stats-status" class="admin-import-status" role="status" aria-live="polite" hidden></p>
         </div>
       </section>
 
