@@ -40,3 +40,11 @@ Supabase's built-in email sender is only for testing and has restrictions. Befor
 The source files can be tested locally first. Publishing and connecting these screens to the GitHub Pages repository are later steps.
 
 The current links assume `Public`, `loginsystem`, and `membersonly` are sibling folders during local development. The original `squash` pages and data are retained separately as a reference and are not linked into the new site.
+
+## Team match stats
+
+The [031 team stats migration](./supabase/migrations/031_team_match_stats.sql) adds the protected Teams summary. The [032 match details migration](./supabase/migrations/032_team_player_match_details.sql) adds each player's date, opponent, teams, division name and number when available, string position, and match result. Since migration 031 is already applied, apply migration 032 next.
+
+The [033 team results activity migration](./supabase/migrations/033_team_results_activity_feed.sql) adds new or changed LeagueMaster matches to the Stats overview and player feeds. Apply it after migration 032.
+
+The [refresh-team-stats Edge Function](./supabase/functions/refresh-team-stats/index.ts) and its [shared LeagueMaster parser](./supabase/functions/_shared/team-stats-parser.js) must also be deployed from this folder with `supabase functions deploy refresh-team-stats`. Applying a database migration does not deploy this function. The Admin spreadsheet refresh invokes it; if it is missing or LeagueMaster is unavailable, the spreadsheet import still succeeds and the previous Teams snapshot remains unchanged. The function only saves after the complete scrape succeeds. The Admin status reports player and match counts on success or the scrape error and setup checks on failure.
