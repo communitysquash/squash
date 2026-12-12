@@ -53,6 +53,60 @@ export function parseTeamPlayerList(html) {
   return { season, players: [...players.values()] };
 }
 
+export function parseTeamNominations(html, expectedCompetition) {
+  const title = textContent(
+    html.match(/class=["']title["'][^>]*>([\s\S]*?)<\/td>/i)?.[1] || "",
+  );
+  const titleMatch = title.match(
+    /Nominations in\s+(.+?)\s+(\d{4}\/\d{2,4})/i,
+  );
+  if (!titleMatch) {
+    throw new Error("The LeagueMaster nominations page did not identify its competition and season.");
+  }
+  const [, competitionName, season] = titleMatch;
+  if (competitionName.trim().toLowerCase() !== expectedCompetition.toLowerCase()) {
+    throw new Error(
+      `The LeagueMaster nominations page is for ${competitionName.trim()}, not ${expectedCompetition}.`,
+    );
+  }
+
+  const players = new Map();
+  for (const row of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const cells = [...row[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)];
+    const playerLink = row[1].match(
+      /<a\b[^>]*href=["']([^"']*showplayer\?[^"']*)["'][^>]*>([\s\S]*?)<\/a>/i,
+    );
+    if (!playerLink || cells.length < 2) continue;
+
+    const url = new URL(
+      decodeHtml(playerLink[1]),
+      "https://hampshiresquash.leaguemaster.co.uk",
+    );
+    const playerId = url.searchParams.get("playerid");
+    const competitionId = url.searchParams.get("compid");
+    const playerName = textContent(playerLink[2]);
+    const matchesPlayed = textContent(cells[cells.length - 1][1]).replace(/,/g, "");
+    if (
+      !playerId ||
+      !/^\d+$/.test(playerId) ||
+      !playerName ||
+      !/^\d+$/.test(matchesPlayed) ||
+      Number(matchesPlayed) < 1
+    ) {
+      continue;
+    }
+
+    players.set(playerId, {
+      source_player_id: playerId,
+      competition_id: competitionId || "1",
+      player_name: playerName,
+      player_key: playerName.toLowerCase(),
+    });
+  }
+
+  return { season, players: [...players.values()] };
+}
+
 export function parseTeamPlayerStats(html, player) {
   const totals = html.match(
     /Played:\s*(\d+)[\s\S]*?Won:\s*(\d+)[\s\S]*?Lost:\s*(\d+)[\s\S]*?Draw:\s*(\d+)/i,
@@ -152,10 +206,10 @@ export function parseTeamMatchTeams(html) {
         "i",
       ),
     )?.[1];
-    const match = textContent(teamName || "").match(
-      /^Lee-On-Solent\s+(\d+)\b/i,
-    );
-    return match ? Number(match[1]) : null;
+    const name = textContent(teamName || "");
+    if (!/^Lee-On-Solent\b/i.test(name)) return null;
+    const match = name.match(/^Lee-On-Solent\s+(\d+)\b/i);
+    return match ? Number(match[1]) : 1;
   };
   const homeTeam = readTeamNumber("Home Team");
   const awayTeam = readTeamNumber("Away Team");

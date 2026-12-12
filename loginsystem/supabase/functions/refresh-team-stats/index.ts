@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   parseTeamMatchTeams,
+  parseTeamNominations,
   parseTeamPlayerList,
   parseTeamPlayerStats,
 } from "../_shared/team-stats-parser.js";
@@ -14,6 +15,9 @@ const corsHeaders = {
 const leagueMasterBase =
   "https://hampshiresquash.leaguemaster.co.uk/cgi-county/icounty.exe/";
 const playerListUrl = `${leagueMasterBase}showplayerslist?clubid=4&st=1`;
+const ladiesNominationsUrl =
+  `${leagueMasterBase}showclubnoms?clubid=4&compid=4&nomperiod=1`;
+const leagueMasterHomeUrl = `${leagueMasterBase}showhome?`;
 const playerRequestConcurrency = 5;
 
 function jsonResponse(body: unknown, status = 200) {
@@ -23,23 +27,76 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
-async function fetchLeagueMasterPage(url: string) {
-  const response = await fetch(url, {
-    headers: { "User-Agent": "TheSquashCommunityStats/1.0" },
-    signal: AbortSignal.timeout(20000),
-  });
-  if (!response.ok) {
-    throw new Error(`LeagueMaster returned HTTP ${response.status}.`);
+class LeagueMasterSession {
+  private readonly cookies = new Map<string, string>();
+
+  private saveCookies(response: Response) {
+    const cookieHeaders = response.headers.getSetCookie();
+    for (const cookie of cookieHeaders) {
+      const [pair, ...attributes] = cookie.split(";");
+      const separator = pair.indexOf("=");
+      if (separator < 1) continue;
+      const name = pair.slice(0, separator).trim();
+      const value = pair.slice(separator + 1).trim();
+      const maxAge = attributes.find((attribute) =>
+        attribute.trim().toLowerCase().startsWith("max-age=")
+      );
+      if (!value || maxAge?.trim().toLowerCase() === "max-age=0") {
+        this.cookies.delete(name);
+      } else {
+        this.cookies.set(name, value);
+      }
+    }
   }
 
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.length > 5_000_000) {
-    throw new Error("LeagueMaster returned a page larger than the allowed limit.");
+  async fetchPage(url: string) {
+    let requestUrl = new URL(url);
+    for (let redirectCount = 0; redirectCount <= 5; redirectCount += 1) {
+      const headers = new Headers({
+        "User-Agent": "TheSquashCommunityStats/1.0",
+      });
+      if (requestUrl.origin === new URL(leagueMasterBase).origin && this.cookies.size) {
+        headers.set(
+          "Cookie",
+          [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; "),
+        );
+      }
+      const response = await fetch(requestUrl, {
+        headers,
+        redirect: "manual",
+        signal: AbortSignal.timeout(20000),
+      });
+      this.saveCookies(response);
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get("location");
+        if (!location) {
+          throw new Error("LeagueMaster redirected without providing a destination.");
+        }
+        requestUrl = new URL(location, requestUrl);
+        continue;
+      }
+      if (!response.ok) {
+        throw new Error(`LeagueMaster returned HTTP ${response.status}.`);
+      }
+
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (bytes.length > 5_000_000) {
+        throw new Error("LeagueMaster returned a page larger than the allowed limit.");
+      }
+      return new TextDecoder("windows-1252").decode(bytes);
+    }
+    throw new Error("LeagueMaster redirected too many times.");
   }
-  return new TextDecoder("windows-1252").decode(bytes);
+
+  async selectCompetition(competitionId: number) {
+    await this.fetchPage(leagueMasterHomeUrl);
+    await this.fetchPage(
+      `${leagueMasterBase}changecompetition?compid=${competitionId}`,
+    );
+  }
 }
 
-async function loadPlayerStats(player: {
+async function loadPlayerStats(session: LeagueMasterSession, player: {
   source_player_id: string;
   competition_id: string;
   player_name: string;
@@ -48,21 +105,28 @@ async function loadPlayerStats(player: {
   const url = new URL("showplayer", leagueMasterBase);
   url.searchParams.set("playerid", player.source_player_id);
   url.searchParams.set("compid", player.competition_id);
-  const html = await fetchLeagueMasterPage(url.href);
+  const html = await session.fetchPage(url.href);
   return parseTeamPlayerStats(html, player);
 }
 
-async function loadFixtureTeams(fixtureId: string) {
+async function loadFixtureTeams(session: LeagueMasterSession, fixtureId: string) {
   const url = new URL("showmatch", leagueMasterBase);
   url.searchParams.set("fixtureid", fixtureId);
   url.searchParams.set("playerid", "0");
-  const html = await fetchLeagueMasterPage(url.href);
+  const html = await session.fetchPage(url.href);
   return parseTeamMatchTeams(html);
 }
 
-async function scrapeCurrentSeason() {
-  const playerListHtml = await fetchLeagueMasterPage(playerListUrl);
-  const { season, players } = parseTeamPlayerList(playerListHtml);
+async function scrapeCompetition(
+  competition: "main" | "ladies",
+  playerSourceUrl: string,
+) {
+  const session = new LeagueMasterSession();
+  await session.selectCompetition(competition === "main" ? 1 : 4);
+  const playerSourceHtml = await session.fetchPage(playerSourceUrl);
+  const { season, players } = competition === "main"
+    ? parseTeamPlayerList(playerSourceHtml)
+    : parseTeamNominations(playerSourceHtml, "Ladies");
   const results: ReturnType<typeof parseTeamPlayerStats>[] = new Array(
     players.length,
   );
@@ -73,7 +137,7 @@ async function scrapeCurrentSeason() {
       while (nextPlayer < players.length) {
         const index = nextPlayer;
         nextPlayer += 1;
-        results[index] = await loadPlayerStats(players[index]);
+        results[index] = await loadPlayerStats(session, players[index]);
       }
     },
   );
@@ -89,7 +153,7 @@ async function scrapeCurrentSeason() {
         const index = nextFixture;
         nextFixture += 1;
         const fixtureId = fixtureIds[index];
-        fixtures.set(fixtureId, await loadFixtureTeams(fixtureId));
+        fixtures.set(fixtureId, await loadFixtureTeams(session, fixtureId));
       }
     },
   );
@@ -143,7 +207,38 @@ async function scrapeCurrentSeason() {
     teamRows.push({ ...teamRow, highest_team: highestTeam });
   }
 
-  return { season, results: teamRows, matchRows };
+  return {
+    competition,
+    season,
+    results: teamRows,
+    matchRows,
+  };
+}
+
+async function scrapeCurrentSeason() {
+  const competitionRequests = [
+    { competition: "main" as const, promise: scrapeCompetition("main", playerListUrl) },
+    { competition: "ladies" as const, promise: scrapeCompetition("ladies", ladiesNominationsUrl) },
+  ];
+  const attempts = await Promise.allSettled(
+    competitionRequests.map((request) => request.promise),
+  );
+  const scraped: Awaited<ReturnType<typeof scrapeCompetition>>[] = [];
+  const failures: { competition: "main" | "ladies"; message: string }[] = [];
+  attempts.forEach((attempt, index) => {
+    if (attempt.status === "fulfilled") {
+      scraped.push(attempt.value);
+      return;
+    }
+    const message = attempt.reason instanceof Error
+      ? attempt.reason.message
+      : String(attempt.reason);
+    failures.push({
+      competition: competitionRequests[index].competition,
+      message,
+    });
+  });
+  return { scraped, failures };
 }
 
 Deno.serve(async (request) => {
@@ -194,31 +289,82 @@ Deno.serve(async (request) => {
   }
 
   try {
-    const { season, results, matchRows } = await scrapeCurrentSeason();
-    const { data: savedCount, error: saveError } = await userClient.rpc(
-      "admin_replace_team_stats",
-      {
-        target_season: season,
-        team_rows: results,
-        match_rows: matchRows,
-      },
-    );
-    if (saveError) {
-      console.error("Team stats database update failed:", saveError.message);
+    const { scraped: competitions, failures: scrapeFailures } =
+      await scrapeCurrentSeason();
+    if (competitions.length === 0) {
       return jsonResponse(
         {
-          error: `Scrape succeeded, but Supabase could not save the team results: ${saveError.message}`,
-          code: saveError.code,
+          error: scrapeFailures
+            .map((failure) => `${failure.competition}: ${failure.message}`)
+            .join("; "),
+          saved: [],
+        },
+        502,
+      );
+    }
+    const saved = [];
+    for (const result of competitions) {
+      const { data: savedCount, error: saveError } = await userClient.rpc(
+        "admin_replace_team_stats_for_competition",
+        {
+          target_competition: result.competition,
+          target_season: result.season,
+          team_rows: result.results,
+          match_rows: result.matchRows,
+        },
+      );
+      if (saveError) {
+        console.error(
+          `${result.competition} team stats database update failed:`,
+          saveError.message,
+        );
+        return jsonResponse(
+          {
+            error: `${result.competition} scrape succeeded, but Supabase could not save the team results: ${saveError.message}`,
+            code: saveError.code,
+            saved,
+          },
+          500,
+        );
+      }
+      saved.push({
+        competition: result.competition,
+        season: result.season,
+        playerCount: savedCount,
+        matchCount: result.matchRows.length,
+      });
+    }
+
+    const { error: pointsError } = await userClient.rpc(
+      "admin_recalculate_community_points",
+    );
+    if (pointsError) {
+      console.error(
+        "Community Points recalculation after team refresh failed:",
+        pointsError.message,
+      );
+      return jsonResponse(
+        {
+          error: `Team results were saved, but Community Points could not be recalculated: ${pointsError.message}`,
+          code: pointsError.code,
+          saved,
         },
         500,
       );
     }
 
-    return jsonResponse({
-      season,
-      playerCount: savedCount,
-      matchCount: matchRows.length,
-    });
+    if (scrapeFailures.length > 0) {
+      return jsonResponse(
+        {
+          error: scrapeFailures
+            .map((failure) => `${failure.competition}: ${failure.message}`)
+            .join("; "),
+          saved,
+        },
+        502,
+      );
+    }
+    return jsonResponse({ competitions: saved });
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "The LeagueMaster scrape failed.";
