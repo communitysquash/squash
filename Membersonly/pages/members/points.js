@@ -2,6 +2,7 @@ import {
   competitionName,
   competitionPointsLabel,
 } from "../competition-points.js";
+import { mergeDuplicateTitleActivity } from "../stats/player-profile/utils.js";
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => {
@@ -27,12 +28,13 @@ function renderPointsActivity(activity, error, showAllHistory) {
   if (error) {
     return '<p class="member-error">Your progress history could not be loaded. Check that migration 020 has been applied.</p>';
   }
-  if (!activity.length) {
+  const displayActivity = mergeDuplicateTitleActivity(activity);
+  if (!displayActivity.length) {
     return '<p class="member-copy">Your Community Points history will appear here after an import adds points from your competition results.</p>';
   }
   return `
     <ol class="points-history-list">
-      ${activity.map((item) => {
+      ${displayActivity.map((item) => {
         const gained = Number(item.points_gained);
         const previousLevel = item.previous_level ??
           (item.activity_type === "level_up" ? item.previous_value : null);

@@ -1,4 +1,5 @@
 import { renderPlayerProfile } from "./player-profile.js";
+import { mergeDuplicateTitleActivity } from "./player-profile/utils.js";
 import { renderCommunityPointsPage } from "./points-formula.js";
 import {
   competitionName,
@@ -540,7 +541,8 @@ async function renderTeamsPage(supabase) {
 }
 
 function renderStatsActivity(activity, hasMore) {
-  if (!activity.length) {
+  const displayActivity = mergeDuplicateTitleActivity(activity);
+  if (!displayActivity.length) {
     return `
       <div class="stats-empty">
         <h3>No player changes recorded yet</h3>
@@ -560,7 +562,7 @@ function renderStatsActivity(activity, hasMore) {
           <th scope="col">Recorded</th>
         </tr></thead>
         <tbody>
-          ${activity.map((item) => {
+          ${displayActivity.map((item) => {
             const changes = [];
             const gained = Number(item.points_gained);
             const gainedCommunityPoints = Number.isFinite(gained) && gained > 0;

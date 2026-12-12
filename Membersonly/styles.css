@@ -1717,11 +1717,24 @@ a.profile-friends-item:focus-visible {
 }
 
 .community-title-unlock-points,
+.community-title-unlock-rank,
 .community-title-unlock-next {
   margin: 0;
   color: #c9d6e5;
   font-size: 11px;
   line-height: 1.6;
+}
+
+.community-title-unlock-rank {
+  padding-top: 5px;
+  border-top: 1px solid rgba(142, 211, 255, 0.18);
+}
+
+.community-title-unlock-rank a {
+  color: #8ed3ff;
+  font-weight: 800;
+  text-decoration-color: rgba(142, 211, 255, 0.45);
+  text-underline-offset: 3px;
 }
 
 .community-title-unlock-points strong {

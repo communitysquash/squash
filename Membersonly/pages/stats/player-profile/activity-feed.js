@@ -2,6 +2,7 @@ import { competitionPointsLabel } from "../../competition-points.js";
 import {
   escapeHtml,
   formatPoints,
+  mergeDuplicateTitleActivity,
   ordinal,
   renderCommunityTitleUnlockAnnouncement,
 } from "./utils.js";
@@ -123,32 +124,18 @@ export function renderProfileActivityPanel(
 ) {
   const subject = isOwnProfile ? "You" : escapeHtml(playerName);
   const possessiveSubject = isOwnProfile ? "your" : `${escapeHtml(playerName)}’s`;
-  const feedBody = !activity.length
+  const displayActivity = mergeDuplicateTitleActivity(activity, playerKey);
+  const feedBody = !displayActivity.length
     ? `<p class="member-copy">${possessiveSubject} feed will show competition results and progress after new stats are imported.</p>`
     : `
       <ol class="profile-activity-list">
-        ${activity.map((item) => {
+        ${displayActivity.map((item) => {
           const competitions = Array.isArray(item.changed_competitions)
             ? item.changed_competitions
             : [];
           const titleUnlocks = competitions.filter(
             (event) => event.competition === "titles" && event.title,
           );
-          const competitionProgress = competitions
-            .filter((event) => event.competition !== "titles")
-            .map((event) => renderCompetitionProgress(event, subject, playerKey))
-            .filter(Boolean)
-            .join("");
-          const titleUnlockMessages = titleUnlocks.map((titleUnlock) =>
-            renderCommunityTitleUnlockAnnouncement({
-              title: titleUnlock.title,
-              rank: titleUnlock.rank,
-              communityPoints: titleUnlock.points_gained,
-              playerName,
-              isOwnProfile,
-              showAccountPrompt: true,
-            }),
-          ).join("");
           const pointsGained = Number(item.points_gained);
           const gainedCommunityPoints = Number.isFinite(pointsGained) && pointsGained > 0;
           const previousRank = Number(item.previous_rank);
@@ -159,6 +146,26 @@ export function renderProfileActivityPanel(
             Number.isInteger(newRank) &&
             newRank > 0 &&
             newRank < previousRank;
+          const competitionProgress = competitions
+            .filter((event) => event.competition !== "titles")
+            .map((event) => renderCompetitionProgress(event, subject, playerKey))
+            .filter(Boolean)
+            .join("");
+          const titleUnlockMessages = titleUnlocks.map((titleUnlock, index) =>
+            renderCommunityTitleUnlockAnnouncement({
+              title: titleUnlock.title,
+              rank: titleUnlock.rank,
+              communityPoints: titleUnlock.points_gained,
+              playerName,
+              isOwnProfile,
+              showAccountPrompt: true,
+              communityRankChange:
+                climbedCommunityRank && index === 0
+                  ? { previousRank, newRank }
+                  : null,
+              playerKey,
+            }),
+          ).join("");
           const leveledUp = item.previous_level !== null &&
             item.new_level !== null &&
             Number(item.new_level) > Number(item.previous_level);
@@ -176,7 +183,7 @@ export function renderProfileActivityPanel(
                 ${gainedCommunityPoints && !titleUnlocks.length
                   ? `<p class="profile-feed-community-points">${subject} earned <strong>+${formatPoints(pointsGained)} <a href="#page-points" data-page-id="points" data-community-points-link>Community Points</a></strong>.</p>`
                   : ""}
-                ${climbedCommunityRank
+                ${climbedCommunityRank && !titleUnlocks.length
                   ? `<p class="profile-feed-community-rank">${isOwnProfile ? "You are" : `${escapeHtml(playerName)} is`} now ranked <a href="#page-leaderboard" data-page-id="leaderboard" data-highlight-player-key="${escapeHtml(playerKey || "")}">${ordinal(newRank)}</a> in the Community Points leaderboard (up from ${ordinal(previousRank)}).</p>`
                   : ""}
                 ${leveledUp
