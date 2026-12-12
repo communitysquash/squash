@@ -25,13 +25,13 @@ The public guest book stores messages in Supabase and displays new messages imme
 
 ## View the website
 
-Because this site uses JavaScript modules, open it through a local web server rather than directly as a file. If Node.js is installed, open a terminal in this folder and run:
+Because this site uses JavaScript modules and loads sign-in and guest-book configuration from the sibling `loginsystem/` folder, serve the project root rather than this folder by itself. In VS Code, open the repository root and use Live Server on its root `index.html`; it redirects to `Public/index.html`. If Node.js is installed, open a terminal in this folder and run:
 
 ```text
 node preview.js
 ```
 
-Then visit `http://localhost:8000` in your browser. The preview server uses only Node.js built-in features; it does not install packages. If Python is installed instead, `python -m http.server 8000` also works.
+Then visit `http://localhost:8000` in your browser. The preview server serves the repository root and uses only Node.js built-in features; it does not install packages. If Python is installed instead, run `python -m http.server 8000` from the repository root.
 
 The published public site is `https://communitysquash.github.io/squash/Public/index.html`. The repository root redirects to this page.
 

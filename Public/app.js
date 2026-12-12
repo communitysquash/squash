@@ -1,6 +1,4 @@
-import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 import { enabledElements, memberAreaPath, sections } from "./config.js";
-import { supabaseConfig } from "../loginsystem/config.js";
 import { renderTitle } from "./elements/title/title.js";
 import { renderLogin } from "./elements/login/login.js";
 import { renderSignup } from "./elements/signup/signup.js";
@@ -19,7 +17,6 @@ const elements = {
 
 let activeSectionId = "squash";
 let activePageId = sections[0].pages[0].id;
-const supabase = createClient(supabaseConfig.url, supabaseConfig.publishableKey);
 
 function getActiveSection() {
   return sections.find((section) => section.id === activeSectionId);
@@ -70,7 +67,31 @@ function render() {
     activeSectionId === "squash" &&
     activePageId === "about"
   ) {
-    connectGuestbook(supabase);
+    void initializeGuestbook();
+  }
+}
+
+async function initializeGuestbook() {
+  try {
+    const [{ createClient }, { supabaseConfig }] = await Promise.all([
+      import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm"),
+      import("../loginsystem/config.js"),
+    ]);
+    connectGuestbook(createClient(supabaseConfig.url, supabaseConfig.publishableKey));
+  } catch (error) {
+    console.error("Guest book could not be initialized:", error);
+    const status = document.querySelector("#guestbook-status");
+    if (status) {
+      status.textContent =
+        "The guest book is unavailable. Please open the site from the project root and try again.";
+    }
+    const submitButton = document.querySelector("#guestbook-form [type='submit']");
+    if (submitButton) submitButton.disabled = true;
+    const entries = document.querySelector("#guestbook-entries");
+    if (entries) {
+      entries.innerHTML =
+        '<p class="guestbook-error">Guest-book messages are unavailable until the site is served from the project root.</p>';
+    }
   }
 }
 
