@@ -1,0 +1,847 @@
+import { renderTitleConcepts } from "../Public/elements/title/title.js";
+import { getAvatarUrl } from "../Membersonly/pages/members/avatars.js";
+import {
+  importCompetitionData,
+  syncCommunityRulesFromSpreadsheet,
+} from "../Membersonly/pages/stats/import.js";
+import { resetOverviewActivity } from "../Membersonly/pages/stats/stats.js";
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => {
+    const entities = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+    return entities[character];
+  });
+}
+
+function nameParts(name) {
+  const parts = String(name || "").toLowerCase().replace(/[^a-z\s-]/g, "")
+    .split(/[\s-]+/).filter(Boolean);
+  return {
+    first: parts[0] || "",
+    last: parts[parts.length - 1] || "",
+  };
+}
+
+function editDistance(first, second) {
+  const previous = Array.from({ length: second.length + 1 }, (_, index) => index);
+  for (let firstIndex = 1; firstIndex <= first.length; firstIndex += 1) {
+    const current = [firstIndex];
+    for (let secondIndex = 1; secondIndex <= second.length; secondIndex += 1) {
+      current[secondIndex] = Math.min(
+        current[secondIndex - 1] + 1,
+        previous[secondIndex] + 1,
+        previous[secondIndex - 1] +
+          (first[firstIndex - 1] === second[secondIndex - 1] ? 0 : 1),
+      );
+    }
+    previous.splice(0, previous.length, ...current);
+  }
+  return previous[second.length];
+}
+
+function similarPlayerPairs(players) {
+  const pairs = [];
+  for (let firstIndex = 0; firstIndex < players.length; firstIndex += 1) {
+    for (let secondIndex = firstIndex + 1; secondIndex < players.length; secondIndex += 1) {
+      const firstPlayer = players[firstIndex];
+      const secondPlayer = players[secondIndex];
+      const firstParts = nameParts(firstPlayer.player_name);
+      const secondParts = nameParts(secondPlayer.player_name);
+      const sameSurname = firstParts.last === secondParts.last;
+      const shorterName = Math.min(firstParts.first.length, secondParts.first.length);
+      const firstNamesArePrefixes =
+        firstParts.first.startsWith(secondParts.first) ||
+        secondParts.first.startsWith(firstParts.first);
+      const closeFirstNames =
+        firstParts.first[0] === secondParts.first[0] &&
+        editDistance(firstParts.first, secondParts.first) <= Math.max(1, Math.floor(shorterName / 3));
+      const fullNameDistance = editDistance(
+        firstPlayer.player_name.toLowerCase(),
+        secondPlayer.player_name.toLowerCase(),
+      );
+      const fullNameLength = Math.max(
+        firstPlayer.player_name.length,
+        secondPlayer.player_name.length,
+      );
+      if (
+        (sameSurname && (firstNamesArePrefixes || closeFirstNames)) ||
+        fullNameDistance / fullNameLength <= 0.18
+      ) {
+        const preferred = firstPlayer.player_name.length >= secondPlayer.player_name.length
+          ? firstPlayer
+          : secondPlayer;
+        const source = preferred === firstPlayer ? secondPlayer : firstPlayer;
+        pairs.push({
+          keep: preferred,
+          source,
+          score: fullNameDistance / fullNameLength,
+        });
+      }
+    }
+  }
+  return pairs
+    .sort((first, second) => first.score - second.score)
+    .slice(0, 40);
+}
+
+async function loadPlayerMergeControls(supabase) {
+  const [playersResult, exclusionsResult, historyResult] = await Promise.all([
+    supabase.rpc("admin_list_player_merge_candidates"),
+    supabase.rpc("admin_list_player_merge_exclusions"),
+    supabase.rpc("admin_list_player_merge_history"),
+  ]);
+  if (playersResult.error || exclusionsResult.error || historyResult.error) {
+    const error = playersResult.error || exclusionsResult.error || historyResult.error;
+    console.error("Player merge tools load failed:", error.message);
+    return `<p class="member-error">Player merge tools could not load: ${escapeHtml(error.message)}</p>`;
+  }
+  const mergePlayers = playersResult.data || [];
+  const options = mergePlayers.map((player) =>
+    `<option value="${escapeHtml(player.player_key)}">${escapeHtml(player.player_name)} (${escapeHtml(player.player_key)})</option>`,
+  ).join("");
+  const exclusions = exclusionsResult.data || [];
+  const excludedPairs = new Set(exclusions.map(
+    ({ first_player_key, second_player_key }) =>
+      [first_player_key, second_player_key].sort().join("\u0000"),
+  ));
+  const suggestions = similarPlayerPairs(mergePlayers).filter(
+    ({ keep, source }) =>
+      !excludedPairs.has([keep.player_key, source.player_key].sort().join("\u0000")),
+  );
+  const history = historyResult.data || [];
+  return `
+    <p class="member-copy">Similar names are suggested below, but you choose which results profile to keep. A merge combines old results and routes future imports of the merged name to the profile you keep.</p>
+    ${suggestions.length
+      ? `<div class="player-merge-suggestions">
+          <h3>Possible name matches</h3>
+          <ul>${suggestions.map(({ keep, source }) => `
+            <li>
+              <span>${escapeHtml(keep.player_name)} <span aria-hidden="true">↔</span> ${escapeHtml(source.player_name)}</span>
+              <button class="button button-outline player-merge-pair" type="button" data-keep-key="${escapeHtml(keep.player_key)}" data-source-key="${escapeHtml(source.player_key)}">Choose these</button>
+              <button class="button button-outline player-merge-exclude" type="button" data-first-key="${escapeHtml(keep.player_key)}" data-second-key="${escapeHtml(source.player_key)}">Not the same person</button>
+              <span class="player-merge-action-status member-note" role="status" aria-live="polite"></span>
+            </li>
+          `).join("")}</ul>
+        </div>`
+      : '<p class="member-copy">No close name matches were found. You can still select profiles manually below.</p>'}
+    <form id="player-merge-form" class="account-form">
+      <label><span>Profile to merge</span><select name="source_player_key" required><option value="">Choose a profile</option>${options}</select></label>
+      <label><span>Profile to keep</span><select name="keep_player_key" required><option value="">Choose the profile to keep</option>${options}</select></label>
+      <button class="button button-primary" type="submit">Merge player results</button>
+      <p id="player-merge-status" class="account-form-status member-note" role="status" aria-live="polite"></p>
+    </form>
+    <div class="player-merge-history">
+      <h3>Recent merges</h3>
+      <ul>${history.map((merge) => `
+        <li>
+          <span>${escapeHtml(merge.merged_player_name)} · ${new Date(merge.merged_at).toLocaleDateString()}</span>
+          ${merge.undone_at
+            ? `<span>Undone ${new Date(merge.undone_at).toLocaleDateString()}</span>`
+            : merge.can_unmerge
+              ? `<button class="button button-outline player-merge-undo" type="button" data-merge-id="${escapeHtml(merge.merge_id)}">Undo merge</button>`
+              : '<span>Undo later merges first</span>'}
+        </li>
+      `).join("") || "<li>No merges have been recorded.</li>"}</ul>
+      <p id="player-merge-history-status" class="member-note" role="status" aria-live="polite"></p>
+    </div>
+    ${exclusions.length
+      ? `<div class="player-merge-exclusions">
+          <h3>Names marked as different people</h3>
+          <ul>${exclusions.map((exclusion) => `
+            <li>
+              <span>${escapeHtml(mergePlayers.find((player) => player.player_key === exclusion.first_player_key)?.player_name || exclusion.first_player_key)} ↔ ${escapeHtml(mergePlayers.find((player) => player.player_key === exclusion.second_player_key)?.player_name || exclusion.second_player_key)}</span>
+              <button class="button button-outline player-merge-include" type="button" data-first-key="${escapeHtml(exclusion.first_player_key)}" data-second-key="${escapeHtml(exclusion.second_player_key)}">Allow suggestion</button>
+            </li>
+          `).join("")}</ul>
+        </div>`
+      : ""}
+  `;
+}
+
+async function loadMemberLinkControls(supabase) {
+  const [membersResult, playersResult] = await Promise.all([
+    supabase.rpc("admin_list_members"),
+    supabase.rpc("admin_list_player_keys"),
+  ]);
+  if (membersResult.error || playersResult.error) {
+    const error = membersResult.error || playersResult.error;
+    console.error("Admin data load failed:", error);
+    return '<p class="member-error" role="status">Admin tools could not load. Check the database setup.</p>';
+  }
+  const members = membersResult.data || [];
+  const unmatchedMembers = members.filter((member) => !member.player_key);
+  const linkedPlayerKeys = new Set(
+    members.map((member) => member.player_key).filter(Boolean),
+  );
+  const playerOptions = (playersResult.data || [])
+    .filter((player) => !linkedPlayerKeys.has(player.player_key))
+    .map((player) =>
+      `<option value="${escapeHtml(player.player_key)}">${escapeHtml(player.player_name)} (${escapeHtml(player.player_key)})</option>`,
+    )
+    .join("");
+  const memberRows = unmatchedMembers.map((member) => `
+    <tr>
+      <td>${escapeHtml(member.email)}</td>
+      <td>${member.share_competition_stats ? "Name shown" : "Anonymised"}</td>
+      <td>Not linked</td>
+      <td>
+        <select class="member-player-select" data-user-id="${escapeHtml(member.user_id)}" aria-label="Choose player for ${escapeHtml(member.email)}">
+          <option value="">Choose a player</option>${playerOptions}
+        </select>
+        <button class="button button-outline save-member-match" data-user-id="${escapeHtml(member.user_id)}" type="button">Save match</button>
+      </td>
+    </tr>
+  `).join("");
+  return `
+    <div class="table-wrap">
+      <table class="member-table">
+        <thead><tr><th scope="col">Member email</th><th scope="col">Sharing choice</th><th scope="col">Linked player</th><th scope="col">Match player</th></tr></thead>
+        <tbody>${memberRows || `<tr><td colspan="4">${members.length ? "All member accounts are linked to player profiles." : "No member accounts are waiting to be linked."}</td></tr>`}</tbody>
+      </table>
+    </div>
+    <p id="admin-message" class="member-note" role="status" aria-live="polite"></p>
+  `;
+}
+
+async function loadCommunityTitleControls(supabase) {
+  const [titlesResult, playersResult] = await Promise.all([
+    supabase.rpc("admin_list_community_titles"),
+    supabase.rpc("admin_list_player_keys"),
+  ]);
+  if (titlesResult.error || playersResult.error) {
+    const error = titlesResult.error || playersResult.error;
+    console.error("Community title tools load failed:", error.message);
+    return `<p class="member-error">Community titles could not load: ${escapeHtml(error.message)}. Check that migrations 041 and 042 have been applied.</p>`;
+  }
+  const titles = titlesResult.data || [];
+  const players = playersResult.data || [];
+  return `
+    <p class="member-copy">The spreadsheet is the source of truth for available titles, ranks and Community Points. Use this form to award a title to a player; their award and points are saved in the database.</p>
+    <h3 class="account-subheading">Manually award a title</h3>
+    ${
+      players.length && titles.length
+        ? `<form id="community-title-award-form" class="account-form">
+            <label><span>Player</span><select name="player_key" required><option value="">Choose a player</option>${players.map((player) => `<option value="${escapeHtml(player.player_key)}">${escapeHtml(player.player_name)}</option>`).join("")}</select></label>
+            <label><span>Title</span><select name="title_id" required><option value="">Choose a title</option>${titles.map((title) => `<option value="${escapeHtml(title.title_id)}">${escapeHtml(title.title)} · Rank ${escapeHtml(title.rank)} · ${Number(title.community_points).toLocaleString()} CP</option>`).join("")}</select></label>
+            <label><span>Reason or evidence (optional)</span><input name="award_reason" maxlength="500" /></label>
+            <button class="button button-outline" type="submit">Award title</button>
+            <p class="account-form-status member-note" role="status" aria-live="polite"></p>
+          </form>`
+        : '<p class="member-note">A player profile and at least one configured title are required to award a title.</p>'
+    }
+  `;
+}
+
+async function loadGuardianRequests(supabase) {
+  const { data: requests, error } = await supabase.rpc("admin_list_guardian_link_requests");
+  const { data: members, error: membersError } = await supabase.rpc("admin_list_members");
+  if (error || membersError) {
+    if (error) console.error("Guardian link request RPC failed:", error);
+    if (membersError) console.error("Admin member list RPC failed:", membersError);
+    const errors = [
+      error && `Guardian request function: ${error.message} (${error.code || "no code"})`,
+      membersError && `Member list function: ${membersError.message} (${membersError.code || "no code"})`,
+    ].filter(Boolean);
+    return `<p class="member-error">Guardian link requests could not be loaded. The guardian tools require migration 009_account_guardians_avatars.sql and an administrator account. Database response: ${escapeHtml(errors.join(" · "))}</p>`;
+  }
+  const rows = (requests || []).map((request) => {
+    const matches = (members || []).filter(
+      (member) => member.email?.toLowerCase() === request.requested_junior_email.toLowerCase(),
+    );
+    const options = matches.map((member) =>
+      `<option value="${escapeHtml(member.user_id)}">${escapeHtml(member.display_name)} (${escapeHtml(member.email)})</option>`,
+    ).join("");
+    return `
+      <tr>
+        <td>${escapeHtml(request.guardian_name)}<br><span class="member-note">${escapeHtml(request.guardian_email)}</span></td>
+        <td>${escapeHtml(request.requested_junior_email)}</td>
+        <td>
+          ${matches.length
+            ? `<select class="guardian-account-select" data-request-id="${escapeHtml(request.request_id)}" aria-label="Junior account for request from ${escapeHtml(request.guardian_name)}"><option value="">Choose matching account</option>${options}</select>
+               <button class="button button-outline guardian-request-approve" type="button" data-request-id="${escapeHtml(request.request_id)}">Link accounts</button>`
+            : "No exact email match yet"}
+          <button class="button button-outline guardian-request-decline" type="button" data-request-id="${escapeHtml(request.request_id)}">Decline</button>
+        </td>
+      </tr>
+    `;
+  }).join("");
+  return `
+    <div class="table-wrap">
+      <table class="member-table">
+        <thead><tr><th scope="col">Parent account</th><th scope="col">Junior email</th><th scope="col">Admin action</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="3">There are no pending guardian link requests.</td></tr>'}</tbody>
+      </table>
+    </div>
+    <p id="guardian-admin-message" class="member-note" role="status" aria-live="polite"></p>
+  `;
+}
+
+async function loadCommunityModeratorControls(supabase) {
+  const { data: members, error } = await supabase.rpc("admin_list_community_members");
+  if (error) {
+    console.error("Community moderator list failed:", error.message);
+    return '<p class="member-error" role="status">Community moderator controls could not load. Check that the community moderation database update has been applied.</p>';
+  }
+  const rows = (members || []).map((member) => `
+    <tr>
+      <td>${escapeHtml(member.player_name)}</td>
+      <td>Level ${escapeHtml(member.member_level)}</td>
+      <td>${member.is_admin ? "Admin" : member.is_moderator ? "Moderator" : "Member"}</td>
+      <td>${member.is_admin
+        ? "Administrators already have moderator powers."
+        : `<button class="button button-outline community-moderator-toggle" data-user-id="${escapeHtml(member.user_id)}" data-make-moderator="${member.is_moderator ? "false" : "true"}" type="button">${member.is_moderator ? "Remove moderator" : "Make moderator"}</button>`}</td>
+    </tr>
+  `).join("");
+  return `
+    <div class="table-wrap">
+      <table class="member-table">
+        <thead><tr><th scope="col">Linked player</th><th scope="col">Site level</th><th scope="col">Forum role</th><th scope="col">Change role</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="4">No linked member accounts are available yet.</td></tr>'}</tbody>
+      </table>
+    </div>
+    <p id="community-moderator-message" class="member-note" role="status" aria-live="polite"></p>
+  `;
+}
+
+export async function renderAvatarReviewPanel(supabase) {
+  const { data: avatars, error } = await supabase.rpc("community_list_pending_avatars");
+  if (error) {
+    console.error("Pending avatar review queue failed:", error.message);
+    return `
+      <section id="avatar-review-panel" class="member-panel admin-panel">
+        <h2>Avatar review queue</h2>
+        <p class="member-error">The avatar review queue could not load. Check that the account database update has been applied.</p>
+      </section>
+    `;
+  }
+  const items = await Promise.all((avatars || []).map(async (avatar) => ({
+    ...avatar,
+    imageUrl: await getAvatarUrl(supabase, avatar.object_path),
+  })));
+  return `
+    <section id="avatar-review-panel" class="member-panel admin-panel" aria-labelledby="avatar-review-title">
+      <div class="member-kicker">COMMUNITY PROFILE</div>
+      <h2 id="avatar-review-title">Avatar review queue</h2>
+      <p class="member-copy">Avatars are private until approved. Approving a replacement leaves the current approved image visible until this review is complete.</p>
+      <div class="avatar-review-list">
+        ${items.map((avatar) => `
+          <article class="avatar-review-item">
+            ${avatar.imageUrl ? `<img src="${escapeHtml(avatar.imageUrl)}" alt="Avatar submitted by ${escapeHtml(avatar.member_name)}" />` : '<div class="avatar-review-placeholder">Image preview unavailable</div>'}
+            <div><strong>${escapeHtml(avatar.member_name)}</strong><p class="member-note">Submitted ${escapeHtml(new Date(avatar.submitted_at).toLocaleString())}</p></div>
+            <div class="avatar-review-actions">
+              <button class="button button-primary avatar-review-action" type="button" data-avatar-id="${escapeHtml(avatar.avatar_id)}" data-approve-avatar="true">Approve</button>
+              <button class="button button-outline avatar-review-action" type="button" data-avatar-id="${escapeHtml(avatar.avatar_id)}" data-approve-avatar="false">Decline</button>
+            </div>
+          </article>
+        `).join("") || '<p class="member-copy">There are no avatars waiting for review.</p>'}
+      </div>
+      <p id="avatar-review-message" class="member-note" role="status" aria-live="polite"></p>
+    </section>
+  `;
+}
+
+export async function renderAdminPage(supabase, profile) {
+  if (profile.role !== "admin") {
+    return '<section class="member-panel"><p class="member-error">You do not have permission to view this page.</p></section>';
+  }
+  return `
+    <section id="admin-page" class="member-page" aria-labelledby="admin-title">
+      <header class="member-heading">
+        <div>
+          <p class="member-eyebrow">ACCOUNT ADMINISTRATION</p>
+          <h1 id="admin-title">Admin</h1>
+          <p class="member-copy">This tab is only shown to administrator accounts. Ordinary members can access the other tabs in Members and Stats.</p>
+        </div>
+      </header>
+      <section class="member-panel admin-panel" aria-labelledby="member-link-title">
+        <div class="member-kicker">MEMBER ACCOUNTS</div>
+        <h2 id="member-link-title">Link accounts to player profiles</h2>
+        <p class="member-copy">Connect a verified member account to their existing competition record.</p>
+        ${await loadMemberLinkControls(supabase)}
+      </section>
+      <section class="member-panel admin-panel" aria-labelledby="player-merge-title">
+        <div class="member-kicker">PLAYER DATA</div>
+        <h2 id="player-merge-title">Merge duplicate player profiles</h2>
+        ${await loadPlayerMergeControls(supabase)}
+      </section>
+      <section class="member-panel admin-panel" aria-labelledby="community-titles-title">
+        <div class="member-kicker">COMMUNITY TITLES</div>
+        <h2 id="community-titles-title">Title awards</h2>
+        ${await loadCommunityTitleControls(supabase)}
+      </section>
+      <section class="member-panel admin-panel" aria-labelledby="community-moderators-title">
+        <div class="member-kicker">COMMUNITY FORUM</div>
+        <h2 id="community-moderators-title">Manage moderators</h2>
+        <p class="member-copy">Only linked player accounts can be moderators. Moderators can remove posts, lock topics, and sticky topics.</p>
+        ${await loadCommunityModeratorControls(supabase)}
+      </section>
+      <section class="member-panel admin-panel" aria-labelledby="guardian-requests-title">
+        <div class="member-kicker">JUNIOR ACCOUNT OVERSIGHT</div>
+        <h2 id="guardian-requests-title">Review parent link requests</h2>
+        <p class="member-copy">Verify the requested email and select the matching junior member account to link it to the parent.</p>
+        ${await loadGuardianRequests(supabase)}
+      </section>
+      ${await renderAvatarReviewPanel(supabase)}
+      <section class="member-panel admin-panel" aria-labelledby="import-title">
+        <div class="member-kicker">COMPETITION DATA</div>
+        <h2 id="import-title">Update stats from spreadsheets</h2>
+        <p class="member-copy">Update competition results and team data with the first button. Use the rules button to sync the Community Points and titles tabs without importing results or scraping teams; do this after changing the rules spreadsheet. Each team's summary and match records update only after its complete scrape succeeds. Apply <a href="../loginsystem/supabase/migrations/034_team_competitions.sql" target="_blank" rel="noopener">migration 034</a> and deploy the scraper separately.</p>
+        <div>
+          <div class="admin-import-actions">
+            <button id="import-stats-button" class="button button-outline" type="button">Update stats and team data <span aria-hidden="true">↻</span></button>
+            <button id="sync-community-rules-button" class="button button-outline" type="button">Update rules spreadsheet</button>
+          </div>
+          <p id="import-stats-status" class="admin-import-status" role="status" aria-live="polite" hidden></p>
+          <p id="sync-community-rules-status" class="admin-import-status" role="status" aria-live="polite" hidden></p>
+        </div>
+      </section>
+      <section class="member-panel admin-panel design-tests-panel" aria-labelledby="design-tests-title">
+        <div class="member-kicker">BRAND EXPLORATION</div>
+        <h2 id="design-tests-title">Design tests</h2>
+        <p class="member-copy">Four Club wordmark variations plus the previous title design at position 3. The live title is the lime-accent Club design.</p>
+        ${renderTitleConcepts()}
+      </section>
+    </section>
+  `;
+}
+
+export function connectAvatarReviewControls(supabase, onChange) {
+  const panel = document.querySelector("#avatar-review-panel");
+  if (!panel) return;
+  panel.addEventListener("click", async (event) => {
+    const button = event.target.closest(".avatar-review-action");
+    if (!button) return;
+    button.disabled = true;
+    let error;
+    try {
+      ({ error } = await supabase.rpc("community_review_avatar", {
+        target_avatar_id: button.dataset.avatarId,
+        approve_avatar: button.dataset.approveAvatar === "true",
+      }));
+    } catch (requestError) {
+      console.error("Avatar review action failed:", requestError);
+      const status = panel.querySelector("#avatar-review-message");
+      if (status) status.textContent = "The avatar review could not be saved. Check your connection and try again.";
+      button.disabled = false;
+      return;
+    }
+    if (error) {
+      console.error("Avatar review action failed:", error.message);
+      const status = panel.querySelector("#avatar-review-message");
+      if (status) status.textContent = "The avatar review could not be saved. Please try again.";
+      button.disabled = false;
+      return;
+    }
+    await onChange();
+  });
+}
+
+export function connectAdminControls(supabase, onChange = () => {}) {
+  document.querySelector("#community-title-award-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('[type="submit"]');
+    const status = form.querySelector(".account-form-status");
+    button.disabled = true;
+    status.textContent = "Awarding title and updating Community Points…";
+    status.classList.remove("member-error");
+    let result;
+    try {
+      result = await supabase.rpc("admin_award_community_title", {
+        target_player_key: form.elements.player_key.value,
+        target_title_id: form.elements.title_id.value,
+        award_reason: form.elements.award_reason.value || null,
+      });
+    } catch (requestError) {
+      console.error("Community title award failed:", requestError);
+      status.textContent = "The title could not be awarded. Check your connection and try again.";
+      status.classList.add("member-error");
+      button.disabled = false;
+      return;
+    }
+    if (result.error) {
+      console.error("Community title award failed:", result.error.message);
+      status.textContent = `The title could not be awarded: ${result.error.message}`;
+      status.classList.add("member-error");
+      button.disabled = false;
+      return;
+    }
+    window.dispatchEvent(new CustomEvent("member-profile-updated"));
+    await onChange();
+  });
+
+  document.querySelectorAll(".player-merge-exclude, .player-merge-include").forEach((button) => {
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      const excluding = button.matches(".player-merge-exclude");
+      const status = button.closest("li")?.querySelector(".player-merge-action-status");
+      if (status) {
+        status.textContent = excluding
+          ? "Saving this name-match preference…"
+          : "Restoring this name-match suggestion…";
+        status.classList.remove("member-error");
+      }
+      let result;
+      try {
+        result = await supabase.rpc(
+          excluding ? "admin_mark_player_names_not_same" : "admin_unmark_player_names_not_same",
+          {
+            first_player_key: button.dataset.firstKey,
+            second_player_key: button.dataset.secondKey,
+          },
+        );
+      } catch (requestError) {
+        console.error("Player name suggestion update failed:", requestError);
+        if (status) {
+          status.textContent = "The name-match preference could not be saved. Check your connection and try again.";
+          status.classList.add("member-error");
+        }
+        button.disabled = false;
+        return;
+      }
+      if (result.error) {
+        console.error("Player name suggestion update failed:", result.error.message);
+        if (status) {
+          const migrationMissing = result.error.code === "PGRST202" ||
+            result.error.code === "42883";
+          status.textContent = migrationMissing
+            ? "This database function is not available. Apply migrations 038 and 039, then reload the page."
+            : `The name-match preference could not be saved: ${result.error.message}`;
+          status.classList.add("member-error");
+        }
+        button.disabled = false;
+        return;
+      }
+      if (excluding) button.closest("li")?.remove();
+      await onChange();
+    });
+  });
+
+  document.querySelectorAll(".player-merge-undo").forEach((button) => {
+    button.addEventListener("click", async () => {
+      if (!window.confirm("Undo this merge and restore the separate player profiles?")) return;
+      button.disabled = true;
+      const status = document.querySelector("#player-merge-history-status");
+      let result;
+      try {
+        result = await supabase.rpc("admin_unmerge_player_profiles", {
+          target_merge_id: button.dataset.mergeId,
+        });
+      } catch (requestError) {
+        console.error("Player profile unmerge failed:", requestError);
+        if (status) status.textContent = "The merge could not be undone. Check your connection and try again.";
+        button.disabled = false;
+        return;
+      }
+      if (result.error) {
+        console.error("Player profile unmerge failed:", result.error.message);
+        if (status) status.textContent = `The merge could not be undone: ${result.error.message}`;
+        button.disabled = false;
+        return;
+      }
+      window.dispatchEvent(new CustomEvent("member-profile-updated"));
+      await onChange();
+    });
+  });
+
+  document.querySelectorAll(".player-merge-pair").forEach((button) => {
+    button.addEventListener("click", () => {
+      const form = document.querySelector("#player-merge-form");
+      if (!form) return;
+      form.elements.source_player_key.value = button.dataset.sourceKey;
+      form.elements.keep_player_key.value = button.dataset.keepKey;
+      form.elements.keep_player_key.focus();
+    });
+  });
+
+  document.querySelector("#player-merge-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const sourceKey = form.elements.source_player_key.value;
+    const keepKey = form.elements.keep_player_key.value;
+    const status = form.querySelector("#player-merge-status");
+    const button = form.querySelector('[type="submit"]');
+    if (!sourceKey || !keepKey || sourceKey === keepKey) {
+      status.textContent = "Choose two different player profiles.";
+      status.classList.add("member-error");
+      return;
+    }
+    if (!window.confirm("Merge all results from the selected profile into the profile to keep? Administrators can undo this from the merge history.")) return;
+    button.disabled = true;
+    status.textContent = "Merging player results…";
+    status.classList.remove("member-error");
+    let result;
+    try {
+      result = await supabase.rpc("admin_merge_player_profiles", {
+        source_player_key: sourceKey,
+        keep_player_key: keepKey,
+      });
+    } catch (requestError) {
+      console.error("Player profile merge failed:", requestError);
+      status.textContent = "The player profiles could not be merged. Check your connection and try again.";
+      status.classList.add("member-error");
+      button.disabled = false;
+      return;
+    }
+    if (result.error) {
+      console.error("Player profile merge failed:", result.error.message);
+      status.textContent = `The player profiles could not be merged: ${result.error.message}`;
+      status.classList.add("member-error");
+      button.disabled = false;
+      return;
+    }
+    status.textContent = "Player results were merged. Future imports will use the profile you kept.";
+    window.dispatchEvent(new CustomEvent("member-profile-updated"));
+    await onChange();
+  });
+
+  document.querySelectorAll(".save-member-match").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const targetUserId = button.dataset.userId;
+      const select = [...document.querySelectorAll(".member-player-select")]
+        .find((item) => item.dataset.userId === targetUserId);
+      const status = document.querySelector("#admin-message");
+      if (!select?.value) {
+        if (status) status.textContent = "Choose an available player before saving the match.";
+        return;
+      }
+      const { error } = await supabase.rpc("admin_link_member", {
+        target_user_id: targetUserId,
+        target_player_key: select.value,
+      });
+      if (error) {
+        if (status) status.textContent = `Could not save that match: ${error.message}`;
+        console.error("Member profile match failed:", error.message);
+        return;
+      }
+      if (status) status.textContent = "Player match saved. Community Member has been unlocked.";
+      window.dispatchEvent(new CustomEvent("member-profile-updated"));
+    });
+  });
+
+  document.querySelectorAll(".community-moderator-toggle").forEach((button) => {
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      const { error } = await supabase.rpc("admin_set_community_moderator", {
+        target_user_id: button.dataset.userId,
+        make_moderator: button.dataset.makeModerator === "true",
+      });
+      const status = document.querySelector("#community-moderator-message");
+      if (error) {
+        console.error("Community moderator update failed:", error.message);
+        if (status) status.textContent = "The moderator role could not be updated. Please try again.";
+        button.disabled = false;
+        return;
+      }
+      if (status) status.textContent = "Forum role updated.";
+      window.dispatchEvent(new CustomEvent("member-profile-updated"));
+    });
+  });
+
+  document.querySelectorAll(".guardian-request-approve, .guardian-request-decline").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const requestId = button.dataset.requestId;
+      const approve = button.matches(".guardian-request-approve");
+      const select = [...document.querySelectorAll(".guardian-account-select")]
+        .find((item) => item.dataset.requestId === requestId);
+      const status = document.querySelector("#guardian-admin-message");
+      if (approve && !select?.value) {
+        if (status) status.textContent = "Choose the matching junior account before linking.";
+        return;
+      }
+      button.disabled = true;
+      let error;
+      try {
+        ({ error } = await supabase.rpc("admin_resolve_guardian_link_request", {
+          target_request_id: requestId,
+          target_junior_user_id: approve ? select.value : null,
+          approve_request: approve,
+        }));
+      } catch (requestError) {
+        console.error("Guardian link request resolution failed:", requestError);
+        if (status) status.textContent = "The guardian request could not be resolved. Check your connection and try again.";
+        button.disabled = false;
+        return;
+      }
+      if (error) {
+        console.error("Guardian link request resolution failed:", error.message);
+        if (status) status.textContent = "The guardian request could not be resolved. Please verify the account and try again.";
+        button.disabled = false;
+        return;
+      }
+      if (status) {
+        status.textContent = approve
+          ? "Guardian and junior accounts linked."
+          : "Guardian link request declined.";
+      }
+      window.dispatchEvent(new CustomEvent("member-profile-updated"));
+    });
+  });
+}
+
+export function connectStatsPageControls(supabase, onImportCompleted) {
+  const importButton = document.querySelector("#import-stats-button");
+  const status = document.querySelector("#import-stats-status");
+  const rulesButton = document.querySelector("#sync-community-rules-button");
+  const rulesStatus = document.querySelector("#sync-community-rules-status");
+  if (!importButton || !status) return;
+  const setStatus = (message, state = "progress") => {
+    status.textContent = message;
+    status.dataset.state = state;
+    status.hidden = !message;
+  };
+  const setRulesStatus = (message, state = "progress") => {
+    if (!rulesStatus) return;
+    rulesStatus.textContent = message;
+    rulesStatus.dataset.state = state;
+    rulesStatus.hidden = !message;
+  };
+  rulesButton?.addEventListener("click", async () => {
+    const originalLabel = rulesButton.textContent.trim();
+    rulesButton.disabled = true;
+    importButton.disabled = true;
+    rulesButton.textContent = "Updating rules…";
+    setRulesStatus("Reading the points rules and title catalogue from the spreadsheet.");
+    try {
+      const result = await syncCommunityRulesFromSpreadsheet(supabase, (message) => {
+        setRulesStatus(message);
+      });
+      resetOverviewActivity();
+      const completionMessage = `Synced Community Points rules and ${result.titleCount.toLocaleString()} titles; recalculated Community Points for ${result.playerCount.toLocaleString()} players.`;
+      await onImportCompleted();
+      const refreshedStatus = document.querySelector("#sync-community-rules-status");
+      if (refreshedStatus) {
+        refreshedStatus.textContent = completionMessage;
+        refreshedStatus.dataset.state = "success";
+        refreshedStatus.hidden = false;
+      }
+    } catch (error) {
+      setRulesStatus(
+        `Rules spreadsheet update failed: ${error instanceof Error ? error.message : String(error)}`,
+        "error",
+      );
+      console.error("Community rules spreadsheet sync failed:", error);
+    } finally {
+      if (rulesButton.isConnected) {
+        rulesButton.disabled = false;
+        rulesButton.textContent = originalLabel;
+      } else {
+        const currentRulesButton = document.querySelector("#sync-community-rules-button");
+        if (currentRulesButton) {
+          currentRulesButton.disabled = false;
+          currentRulesButton.textContent = originalLabel;
+        }
+      }
+      if (importButton.isConnected) {
+        importButton.disabled = false;
+      } else {
+        const currentImportButton = document.querySelector("#import-stats-button");
+        if (currentImportButton) currentImportButton.disabled = false;
+      }
+    }
+  });
+  importButton.addEventListener("click", async () => {
+    importButton.disabled = true;
+    if (rulesButton) rulesButton.disabled = true;
+    const originalButtonLabel = importButton.textContent.trim();
+    importButton.textContent = "Reading spreadsheets…";
+    setStatus("Step 1 of 3: Reading the competition spreadsheets. After they are saved, the site will separately scrape LeagueMaster for this season's player and match results.");
+    try {
+      const result = await importCompetitionData(supabase, (message) => {
+        importButton.textContent = "Saving spreadsheets…";
+        setStatus(`Step 1 of 3: ${message}`);
+      });
+      let teamRefreshMessage;
+      try {
+        importButton.textContent = "Scraping LeagueMaster…";
+        setStatus("Step 2 of 3: Spreadsheet results are saved. Scraping Main and Ladies player results and match fixtures from LeagueMaster. This may take a few minutes; each competition is saved only after its complete scrape succeeds.");
+        const { data: teamResult, error: teamError } =
+          await supabase.functions.invoke("refresh-team-stats");
+        const competitionResults = teamResult?.competitions;
+        const requiredTeamCompetitions = ["main", "ladies"];
+        const hasCompleteTeamResults =
+          Array.isArray(competitionResults) &&
+          requiredTeamCompetitions.every((competition) =>
+            competitionResults.some((result) =>
+              result.competition === competition &&
+              typeof result.season === "string" &&
+              Number.isFinite(Number(result.playerCount)) &&
+              Number.isFinite(Number(result.matchCount))
+            )
+          );
+        if (teamError || !hasCompleteTeamResults) {
+          if (teamError) {
+            console.error("Team stats refresh failed:", teamError.message);
+            let detail = teamError.message;
+            if (teamError.context instanceof Response) {
+              const errorBody = await teamError.context.clone().json().catch(() => null);
+              if (typeof errorBody?.error === "string") {
+                detail = errorBody.error;
+                if (Array.isArray(errorBody.saved) && errorBody.saved.length) {
+                  const savedLabel = errorBody.saved.map((item) =>
+                    `${item.competition}: ${Number(item.playerCount).toLocaleString()} players`,
+                  ).join(", ");
+                  detail += ` Previously completed saves in this refresh: ${savedLabel}.`;
+                }
+              } else if (typeof errorBody?.message === "string") {
+                detail = errorBody.message;
+              }
+            }
+            teamRefreshMessage = `LeagueMaster scrape failed: ${detail}. Check that migration 034 is applied and the latest refresh-team-stats Edge Function is deployed.`;
+          } else {
+            console.error("Team stats refresh returned incomplete data:", teamResult);
+            teamRefreshMessage = `LeagueMaster scrape returned incomplete data (${JSON.stringify(teamResult)}). Check that migration 034 is applied and the latest refresh-team-stats Edge Function is deployed.`;
+          }
+        } else {
+          const labels = { main: "Main", ladies: "Ladies" };
+          teamRefreshMessage = `Teams refreshed: ${competitionResults
+            .map((item) =>
+              `${labels[item.competition] || item.competition} ${item.season} (${Number(item.playerCount).toLocaleString()} players, ${Number(item.matchCount).toLocaleString()} match records)`,
+            )
+            .join("; ")}.`;
+        }
+      } catch (error) {
+        console.error("Team stats refresh failed:", error);
+        teamRefreshMessage = `LeagueMaster scrape could not complete: ${error instanceof Error ? error.message : String(error)}. Check that migration 034 is applied and the latest refresh-team-stats Edge Function is deployed.`;
+      }
+      const completionMessage = `Updated ${result.resultCount.toLocaleString()} results for ${result.playerCount.toLocaleString()} players from ${result.sheetCount} spreadsheet tabs.`;
+      resetOverviewActivity();
+      importButton.textContent = "Refreshing page data…";
+      setStatus(`Step 3 of 3: ${completionMessage} ${teamRefreshMessage}`);
+      await onImportCompleted();
+      const refreshedStatus = document.querySelector("#import-stats-status");
+      if (refreshedStatus) {
+        refreshedStatus.textContent = `${completionMessage} ${teamRefreshMessage}`;
+        refreshedStatus.dataset.state =
+          teamRefreshMessage.startsWith("Teams refreshed:") ? "success" : "warning";
+        refreshedStatus.hidden = false;
+      }
+    } catch (error) {
+      setStatus(`Spreadsheet update failed: ${error instanceof Error ? error.message : String(error)}`, "error");
+      console.error("Competition data update failed:", error);
+    } finally {
+      importButton.disabled = false;
+      if (importButton.isConnected) {
+        importButton.textContent = originalButtonLabel;
+      } else {
+        const currentButton = document.querySelector("#import-stats-button");
+        if (currentButton) {
+          currentButton.disabled = false;
+          currentButton.textContent = originalButtonLabel;
+        }
+      }
+      if (rulesButton?.isConnected) {
+        rulesButton.disabled = false;
+      } else {
+        const currentRulesButton = document.querySelector("#sync-community-rules-button");
+        if (currentRulesButton) currentRulesButton.disabled = false;
+      }
+    }
+  });
+}
