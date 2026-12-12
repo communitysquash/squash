@@ -1,4 +1,5 @@
-import { getAvatarUrl, renderAvatarReviewPanel } from "./avatars.js";
+import { renderAvatarReviewPanel } from "../../../Admin/admin.js";
+import { getAvatarUrl } from "./avatars.js";
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => {

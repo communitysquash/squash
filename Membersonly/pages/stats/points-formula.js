@@ -1,21 +1,47 @@
-function renderFormulaCard(title, subtitle, scoring, placingBonuses = [], note = "") {
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => {
+    const entities = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+    return entities[character];
+  });
+}
+
+function formatPoints(value) {
+  const points = Number(value);
+  return Number.isFinite(points) ? points.toLocaleString() : "0";
+}
+
+function ordinal(value) {
+  const place = Number(value);
+  const suffix = place % 100 >= 11 && place % 100 <= 13
+    ? "th"
+    : ({ 1: "st", 2: "nd", 3: "rd" }[place % 10] || "th");
+  return `${formatPoints(place)}${suffix}`;
+}
+
+function renderFormulaCard(title, subtitle, scoring, bonuses = [], note = "") {
   return `
     <article class="points-formula-card">
       <div class="points-formula-card-heading">
         <span class="points-formula-icon" aria-hidden="true">+</span>
         <div>
-          <h2>${title}</h2>
-          <p>${subtitle}</p>
+          <h2>${escapeHtml(title)}</h2>
+          <p>${escapeHtml(subtitle)}</p>
         </div>
       </div>
       <div class="points-formula-list">
         <h3>Community Points earned through this competition</h3>
         <ul>${scoring.map((line) => `<li>${line}</li>`).join("")}</ul>
       </div>
-      ${placingBonuses.length
+      ${bonuses.length
         ? `<div class="points-formula-list points-formula-bonuses">
             <h3>End-of-season placing bonuses</h3>
-            <ul>${placingBonuses.map((line) => `<li>${line}</li>`).join("")}</ul>
+            <ul>${bonuses.map((line) => `<li>${line}</li>`).join("")}</ul>
           </div>`
         : ""}
       ${note ? `<p class="points-formula-note">${note}</p>` : ""}
@@ -23,14 +49,47 @@ function renderFormulaCard(title, subtitle, scoring, placingBonuses = [], note =
   `;
 }
 
-const commonPlacingBonuses = [
-  "1st place: 100 Community Points",
-  "2nd place: 80 Community Points",
-  "3rd place: 60 Community Points",
-  "4th place: 50 Community Points",
-];
+function placementLines(placements = {}) {
+  return Object.entries(placements)
+    .sort(([first], [second]) => Number(first) - Number(second))
+    .map(([place, points]) =>
+      `${ordinal(place)} place: ${formatPoints(points)} Community Points`,
+    );
+}
 
-export function renderCommunityPointsPage() {
+function rangeLines(ranges = []) {
+  return ranges.map(({ minimum, maximum, points }) =>
+    `${formatPoints(minimum)}–${formatPoints(maximum)} place: ${formatPoints(points)} Community Points`,
+  );
+}
+
+function renderBonuses(placements = {}, ranges = []) {
+  return [...placementLines(placements), ...rangeLines(ranges)];
+}
+
+export function renderCommunityPointsPage(rules) {
+  if (!rules?.competitions) {
+    throw new Error("Community Points rules are not available.");
+  }
+  const competitions = rules.competitions;
+  const wednesday = competitions.peteroberts || {};
+  const junior = competitions.juniorclubnight || {};
+  const sltc = competitions.sltc || {};
+  const teams = competitions.teams || {};
+  const racketball = competitions.racketballclubnight || {};
+  const box = competitions.boxleagues || {};
+  const generationCup = competitions.generationcup || {};
+  const boxBonuses = Object.entries(box.highest_league_bonus || {})
+    .sort(([first], [second]) => Number(first) - Number(second))
+    .map(([league, points]) =>
+      `Highest league reached: Box ${formatPoints(league)} — ${formatPoints(points)} Community Points`,
+    );
+  const teamMultipliers = Object.entries(teams.team_multipliers || {})
+    .sort(([first], [second]) => Number(first) - Number(second))
+    .map(([team, multiplier]) =>
+      `${ordinal(team)} team multiplier: ×${formatPoints(multiplier)}`,
+    );
+
   return `
     <section class="stats-results points-formula-page">
       <header class="stats-page-heading">
@@ -51,57 +110,62 @@ export function renderCommunityPointsPage() {
           "Wednesday Handicap",
           "Weekly handicap competition",
           [
-            "Win a match: 5 Community Points",
-            "Win the weekly competition: 10 Community Points",
-            "Finish runner-up in a week: 20 Community Points",
-            "Play in a week: 2 Community Points",
+            `Win a match: ${formatPoints(wednesday.win_match)} Community Points`,
+            `Win the weekly competition: ${formatPoints(wednesday.weekly_wins)} Community Points`,
+            `Finish runner-up in a week: ${formatPoints(wednesday.weekly_runner_up)} Community Points`,
+            `Play in a week: ${formatPoints(wednesday.weeks_played)} Community Points`,
           ],
-          [
-            "1st place: 250 Community Points",
-            "2nd place: 100 Community Points",
-            "3rd place: 75 Community Points",
-            "4th place: 60 Community Points",
-            "5th place: 50 Community Points",
-            "6th–10th place: 25 Community Points",
-            "11th–25th place: 10 Community Points",
-            "26th–50th place: 5 Community Points",
-          ],
+          renderBonuses(wednesday.season_placements, wednesday.season_ranges),
         )}
         ${renderFormulaCard(
           "Junior Handicap",
           "Junior clubnight",
-          ["Each point in your Junior Handicap score: 1 Community Point"],
-          commonPlacingBonuses,
+          [
+            `Each week played: ${formatPoints(junior.each_week_played)} Community Points`,
+            `Each point scored: ${formatPoints(junior.each_point)} Community Points`,
+          ],
+          placementLines(junior.season_placements),
         )}
         ${renderFormulaCard(
           "Racketball Handicap",
           "Racketball clubnight",
-          ["Each point in your Racketball Handicap score: 3 Community Points"],
-          commonPlacingBonuses,
+          [`Each point scored: ${formatPoints(racketball.each_point)} Community Points`],
+          placementLines(racketball.season_placements),
         )}
         ${renderFormulaCard(
           "Generation Cup",
           "Junior competition",
-          ["Each point in your Generation Cup score: 3 Community Points"],
-          commonPlacingBonuses,
+          [`Each point scored: ${formatPoints(generationCup.each_point)} Community Points`],
+          placementLines(generationCup.season_placements),
         )}
         ${renderFormulaCard(
           "Squash Levels Team Challenge",
           "Team competition",
-          ["Each imported score point: 3 Community Points"],
-          commonPlacingBonuses,
-          "The existing importer reads a column named “Score”, while the spreadsheet labels this column “Points”. This mismatch may mean the score-based points are not counted; the historic calculation is preserved.",
+          [`Each imported point: ${formatPoints(sltc.each_point)} Community Points`],
+          placementLines(sltc.season_placements),
+        )}
+        ${renderFormulaCard(
+          "Teams",
+          "Main, Ladies and Racketball team match appearances",
+          [
+            `Each match played: ${formatPoints(teams.matches_played)} base Community Points`,
+            `Each game won: ${formatPoints(teams.games_won)} base Community Points`,
+            `Each match won: ${formatPoints(teams.matches_won)} base Community Points`,
+            ...teamMultipliers,
+          ],
+          [],
+          "The base points for each match are multiplied by that match’s team. A player’s matches for different teams are calculated separately.",
         )}
         ${renderFormulaCard(
           "Box Leagues",
           "All-time league results",
           [
-            "Each season played: 3 Community Points",
-            "Each match played: 1 Community Point",
-            "Each match won: 3 Community Points",
-            "Each league point: 5 Community Points",
-            "Each league championship: 100 Community Points",
-            "Highest-box bonus: 50 Community Points for box 1, reduced by 5 Community Points for each lower box, to a minimum of 0",
+            `Each season played: ${formatPoints(box.seasons_played)} Community Points`,
+            `Each match played: ${formatPoints(box.matches_played)} Community Points`,
+            `Each match won: ${formatPoints(box.matches_won)} Community Points`,
+            `Each league point: ${formatPoints(box.league_points)} Community Points`,
+            `Each league championship: ${formatPoints(box.league_championships)} Community Points`,
+            ...boxBonuses,
           ],
           [],
           "Box Leagues do not have a separate placing bonus.",
@@ -111,10 +175,8 @@ export function renderCommunityPointsPage() {
       <section class="points-formula-level-note" aria-label="Levels and leaderboard">
         <span class="points-formula-icon" aria-hidden="true">↗</span>
         <p>
-          Your combined Community Points total is used to calculate your level
-          and your place on the community leaderboard. Competition points
-          shown in individual results are different from the Community Points
-          added to your combined total.
+          Community Points are rounded down to whole numbers. Your combined
+          total determines your level and place on the community leaderboard.
         </p>
         <a class="button button-outline" href="#page-leaderboard" data-page-id="leaderboard">View leaderboard</a>
       </section>

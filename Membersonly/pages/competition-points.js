@@ -5,6 +5,10 @@ const competitionPointsLabels = {
   peteroberts: "Handicap points",
   racketballclubnight: "Racketball Handicap points",
   sltc: "Squash Levels Team Challenge points",
+  titles: "Community Points",
+  teams: "Community Points",
+  ladies_teams: "Community Points",
+  racketball_teams: "Community Points",
 };
 
 const competitionNames = {
@@ -14,6 +18,10 @@ const competitionNames = {
   peteroberts: "Wednesday Handicap",
   racketballclubnight: "Racketball Handicap",
   sltc: "Squash Levels Team Challenge",
+  titles: "Titles",
+  teams: "Main teams",
+  ladies_teams: "Ladies teams",
+  racketball_teams: "Racketball teams",
 };
 
 export function competitionPointsLabel(competitionId) {

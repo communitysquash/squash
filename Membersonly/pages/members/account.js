@@ -1,5 +1,4 @@
-import { renderTitleConcepts } from "../../../Public/elements/title/title.js";
-import { getAvatarUrl, renderAvatarReviewPanel } from "./avatars.js";
+import { getAvatarUrl } from "./avatars.js";
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => {
@@ -14,226 +13,61 @@ function escapeHtml(value) {
   });
 }
 
-async function loadAdminControls(supabase) {
-  const [membersResult, playersResult] = await Promise.all([
-    supabase.rpc("admin_list_members"),
-    supabase.rpc("admin_list_player_keys"),
-  ]);
-
-  if (membersResult.error || playersResult.error) {
-    console.error(
-      "Admin data load failed:",
-      membersResult.error || playersResult.error,
-    );
-    return `
-      <p class="member-error" role="status">
-        Admin tools could not load. Check the database setup.
-      </p>
-    `;
-  }
-
-  const unmatchedMembers = membersResult.data.filter((member) => !member.player_key);
-  const linkedPlayerKeys = new Set(
-    membersResult.data
-      .map((member) => member.player_key)
-      .filter(Boolean),
-  );
-  const availablePlayers = playersResult.data.filter(
-    (player) => !linkedPlayerKeys.has(player.player_key),
-  );
-  const playerOptions = availablePlayers
-    .map(
-      (player) => `
-        <option value="${escapeHtml(player.player_key)}">
-          ${escapeHtml(player.player_name)} (${escapeHtml(player.player_key)})
-        </option>
-      `,
-    )
-    .join("");
-
-  const memberRows = unmatchedMembers
-    .map((member) => {
-      return `
-        <tr>
-          <td>${escapeHtml(member.email)}</td>
-          <td>${member.share_competition_stats ? "Name shown" : "Anonymised"}</td>
-          <td>Not linked</td>
-          <td>
-            <select
-              class="member-player-select"
-              data-user-id="${escapeHtml(member.user_id)}"
-              aria-label="Choose player for ${escapeHtml(member.email)}"
-            >
-              <option value="">Choose a player</option>
-              ${playerOptions}
-            </select>
-            <button
-              class="button button-outline save-member-match"
-              data-user-id="${escapeHtml(member.user_id)}"
-              type="button"
-            >Save match</button>
-          </td>
-        </tr>
-      `;
-    })
-    .join("");
-
-  return `
-    <div class="table-wrap">
-      <table class="member-table">
-        <thead>
-          <tr>
-            <th scope="col">Member email</th>
-            <th scope="col">Sharing choice</th>
-            <th scope="col">Linked player</th>
-            <th scope="col">Match player</th>
-          </tr>
-        </thead>
-        <tbody>${memberRows || `<tr><td colspan="4">${membersResult.data.length ? "All member accounts are linked to player profiles." : "No member accounts are waiting to be linked."}</td></tr>`}</tbody>
-      </table>
-    </div>
-    <p id="admin-message" class="member-note" role="status" aria-live="polite"></p>
-  `;
-}
-
-async function loadGuardianRequests(supabase) {
-  const { data: requests, error } = await supabase.rpc(
-    "admin_list_guardian_link_requests",
-  );
-  const { data: members, error: membersError } = await supabase.rpc(
-    "admin_list_members",
-  );
-  if (error || membersError) {
-    if (error) {
-      console.error("Guardian link request RPC failed:", error);
-    }
-    if (membersError) {
-      console.error("Admin member list RPC failed:", membersError);
-    }
-    const errors = [
-      error && `Guardian request function: ${error.message} (${error.code || "no code"})`,
-      membersError && `Member list function: ${membersError.message} (${membersError.code || "no code"})`,
-    ].filter(Boolean);
-    return `
-      <p class="member-error">
-        Guardian link requests could not be loaded. The guardian tools require migration
-        009_account_guardians_avatars.sql and an administrator account. Database response:
-        ${escapeHtml(errors.join(" · "))}
-      </p>
-    `;
-  }
-
-  const rows = (requests || []).map((request) => {
-    const matches = (members || []).filter(
-      (member) =>
-        member.email?.toLowerCase() === request.requested_junior_email.toLowerCase(),
-    );
-    const options = matches
-      .map(
-        (member) =>
-          `<option value="${escapeHtml(member.user_id)}">${escapeHtml(member.display_name)} (${escapeHtml(member.email)})</option>`,
-      )
-      .join("");
-    return `
-      <tr>
-        <td>${escapeHtml(request.guardian_name)}<br><span class="member-note">${escapeHtml(request.guardian_email)}</span></td>
-        <td>${escapeHtml(request.requested_junior_email)}</td>
-        <td>
-          ${
-            matches.length
-              ? `<select class="guardian-account-select" data-request-id="${escapeHtml(request.request_id)}" aria-label="Junior account for request from ${escapeHtml(request.guardian_name)}">
-                   <option value="">Choose matching account</option>${options}
-                 </select>
-                 <button class="button button-outline guardian-request-approve" type="button" data-request-id="${escapeHtml(request.request_id)}">Link accounts</button>`
-              : "No exact email match yet"
-          }
-          <button class="button button-outline guardian-request-decline" type="button" data-request-id="${escapeHtml(request.request_id)}">Decline</button>
-        </td>
-      </tr>
-    `;
-  });
-  return `
-    <div class="table-wrap">
-      <table class="member-table">
-        <thead><tr><th scope="col">Parent account</th><th scope="col">Junior email</th><th scope="col">Admin action</th></tr></thead>
-        <tbody>${rows.join("") || '<tr><td colspan="3">There are no pending guardian link requests.</td></tr>'}</tbody>
-      </table>
-    </div>
-    <p id="guardian-admin-message" class="member-note" role="status" aria-live="polite"></p>
-  `;
-}
-
-async function loadCommunityModeratorControls(supabase) {
-  const { data: members, error } = await supabase.rpc(
-    "admin_list_community_members",
+async function renderPreferredPlayerName(supabase) {
+  const { data: names, error } = await supabase.rpc(
+    "community_list_player_profile_names",
   );
   if (error) {
-    console.error("Community moderator list failed:", error.message);
-    return `
-      <p class="member-error" role="status">
-        Community moderator controls could not load. Check that the community moderation database update has been applied.
-      </p>
-    `;
+    console.error("Merged player names load failed:", error.message);
+    return {
+      html: `<p class="member-error">Your merged player names could not be loaded: ${escapeHtml(error.message)}</p>`,
+      error: true,
+    };
   }
-
-  const rows = (members || [])
-    .map(
-      (member) => `
-        <tr>
-          <td>${escapeHtml(member.player_name)}</td>
-          <td>Level ${escapeHtml(member.member_level)}</td>
-          <td>${member.is_admin ? "Admin" : member.is_moderator ? "Moderator" : "Member"}</td>
-          <td>
-            ${
-              member.is_admin
-                ? "Administrators already have moderator powers."
-                : `<button
-                    class="button button-outline community-moderator-toggle"
-                    data-user-id="${escapeHtml(member.user_id)}"
-                    data-make-moderator="${member.is_moderator ? "false" : "true"}"
-                    type="button"
-                  >${member.is_moderator ? "Remove moderator" : "Make moderator"}</button>`
-            }
-          </td>
-        </tr>
-      `,
-    )
-    .join("");
-
-  return `
-    <div class="table-wrap">
-      <table class="member-table">
-        <thead>
-          <tr>
-            <th scope="col">Linked player</th>
-            <th scope="col">Site level</th>
-            <th scope="col">Forum role</th>
-            <th scope="col">Change role</th>
-          </tr>
-        </thead>
-        <tbody>${rows || '<tr><td colspan="4">No linked member accounts are available yet.</td></tr>'}</tbody>
-      </table>
-    </div>
-    <p id="community-moderator-message" class="member-note" role="status" aria-live="polite"></p>
-  `;
+  if (!names || names.length < 2) return { html: "", error: false };
+  return {
+    html: `
+      <form id="preferred-player-name-form" class="account-form">
+        <label><span>Preferred name on your merged player profile</span>
+          <select name="player_key">${names.map((name) =>
+            `<option value="${escapeHtml(name.player_key)}" ${name.is_preferred ? "selected" : ""}>${escapeHtml(name.player_name)}${name.is_preferred ? " (current)" : ""}</option>`,
+          ).join("")}</select>
+        </label>
+        <button class="button button-outline" type="submit">Save preferred name</button>
+        <p class="account-form-status member-note" role="status" aria-live="polite"></p>
+      </form>
+    `,
+    error: false,
+  };
 }
 
 export async function renderMemberAccount(supabase, user, profile) {
-  const [settingsResult, requestsResult, childrenResult] = await Promise.all([
+  const [settingsResult, requestsResult, childrenResult, titlesResult] = await Promise.all([
     supabase.rpc("community_account_settings"),
     supabase.rpc("community_list_guardian_requests"),
     supabase.rpc("community_list_guardian_children"),
+    supabase.rpc("community_my_titles"),
   ]);
   for (const [label, result] of [
     ["Account settings", settingsResult],
     ["Guardian requests", requestsResult],
     ["Guardian children", childrenResult],
+    ["Community titles", titlesResult],
   ]) {
     if (result.error) console.error(`${label} load failed:`, result.error.message);
   }
   const settings = settingsResult.data?.[0];
+  const preferredName = profile.player_key
+    ? await renderPreferredPlayerName(supabase)
+    : { html: "", error: false };
   const guardianRequests = requestsResult.data || [];
   const children = childrenResult.data || [];
+  const titles = titlesResult.data || [];
+  const selectedTitle = titles.find((title) => title.is_selected);
+  const titlesPoints = titles.reduce(
+    (total, title) => total + (title.awarded_at ? Number(title.community_points || 0) : 0),
+    0,
+  );
   const ownAvatarUrl = settings?.approved_avatar_path
     ? await getAvatarUrl(supabase, settings.approved_avatar_path)
     : null;
@@ -265,6 +99,7 @@ export async function renderMemberAccount(supabase, user, profile) {
           <h2 id="profile-title">Profile and privacy</h2>
           <p class="member-copy">Signed in as <strong>${escapeHtml(user.email)}</strong></p>
           <p class="member-copy">${profile.player_key ? "Your account is linked to your player profile." : "An administrator can link your account to your player profile."}</p>
+          ${preferredName.html}
           <label class="sharing-choice profile-sharing">
             <input id="hide-name-setting" type="checkbox" ${profile.share_competition_stats ? "" : "checked"} />
             <span>Hide my name in competition stats shown to other members</span>
@@ -287,6 +122,34 @@ export async function renderMemberAccount(supabase, user, profile) {
             <button class="button button-primary" type="submit">Update password</button>
             <p class="account-form-status member-note" role="status" aria-live="polite"></p>
           </form>
+        </section>
+
+        <section class="member-panel account-titles-panel" aria-labelledby="account-titles-title">
+          <div class="member-kicker">PLAYER PROFILE</div>
+          <h2 id="account-titles-title">Your titles</h2>
+          ${
+            titlesResult.error
+              ? '<p class="member-error">Your titles could not be loaded. Please check that migrations 041 and 042 have been applied.</p>'
+              : profile.player_key || profile.role === "admin"
+                ? `
+                  <p class="member-copy">Titles are earned through your achievements and good deeds within the Squash community.</p>
+                  <p class="member-note">Title Community Points: <strong>${escapeHtml(titlesPoints.toLocaleString())}</strong></p>
+                  <form id="member-title-selection-form" class="account-form">
+                    <label><span>Title shown on your player profile</span>
+                      <select name="title_id">
+                        <option value="">No title selected</option>
+                        ${titles.map((title) => `<option value="${escapeHtml(title.title_id)}" ${selectedTitle?.title_id === title.title_id ? "selected" : ""}>${escapeHtml(title.title)} · Rank ${escapeHtml(title.rank)}</option>`).join("")}
+                      </select>
+                    </label>
+                    <button class="button button-outline" type="submit" ${titles.length ? "" : "disabled"}>Save title</button>
+                    <p class="account-form-status member-note" role="status" aria-live="polite"></p>
+                  </form>
+                  ${titles.length
+                    ? `<ul class="account-request-list">${titles.map((title) => `<li><span><strong>${escapeHtml(title.title)}</strong><small>${title.awarded_at ? `Rank ${escapeHtml(title.rank)} · Unlocked ${escapeHtml(new Date(title.awarded_at).toLocaleDateString())}` : `Rank ${escapeHtml(title.rank)} · Unlocked for administrators`}</small></span><strong>${title.awarded_at ? `${escapeHtml(Number(title.community_points).toLocaleString())} CP` : "Admin access"}</strong></li>`).join("")}</ul>`
+                    : ""}
+                `
+                : '<p class="member-note">A linked player profile is required to unlock and select titles.</p>'
+          }
         </section>
 
         <section class="member-panel" aria-labelledby="avatar-title">
@@ -363,70 +226,6 @@ export async function renderMemberAccount(supabase, user, profile) {
   `;
 }
 
-export async function renderAdminPage(supabase, profile) {
-  if (profile.role !== "admin") {
-    return `
-      <section class="member-panel">
-        <p class="member-error">You do not have permission to view this page.</p>
-      </section>
-    `;
-  }
-
-  return `
-    <section class="member-page" aria-labelledby="admin-title">
-      <header class="member-heading">
-        <div>
-          <p class="member-eyebrow">ACCOUNT ADMINISTRATION</p>
-          <h1 id="admin-title">Admin</h1>
-          <p class="member-copy">This tab is only shown to administrator accounts. Ordinary members can access the other tabs in Members and Stats.</p>
-        </div>
-      </header>
-
-      <section class="member-panel admin-panel" aria-labelledby="member-link-title">
-        <div class="member-kicker">MEMBER ACCOUNTS</div>
-        <h2 id="member-link-title">Link accounts to player profiles</h2>
-        <p class="member-copy">Connect a verified member account to their existing competition record.</p>
-        ${await loadAdminControls(supabase)}
-      </section>
-
-      <section class="member-panel admin-panel" aria-labelledby="community-moderators-title">
-        <div class="member-kicker">COMMUNITY FORUM</div>
-        <h2 id="community-moderators-title">Manage moderators</h2>
-        <p class="member-copy">Only linked player accounts can be moderators. Moderators can remove posts, lock topics, and sticky topics.</p>
-        ${await loadCommunityModeratorControls(supabase)}
-      </section>
-
-      <section class="member-panel admin-panel" aria-labelledby="guardian-requests-title">
-        <div class="member-kicker">JUNIOR ACCOUNT OVERSIGHT</div>
-        <h2 id="guardian-requests-title">Review parent link requests</h2>
-        <p class="member-copy">Verify the requested email and select the matching junior member account to link it to the parent.</p>
-        ${await loadGuardianRequests(supabase)}
-      </section>
-
-      ${await renderAvatarReviewPanel(supabase)}
-
-      <section class="member-panel admin-panel" aria-labelledby="import-title">
-        <div class="member-kicker">COMPETITION DATA</div>
-        <h2 id="import-title">Update stats from spreadsheets</h2>
-        <p class="member-copy">This first imports your spreadsheets, then separately scrapes the current season's player and match pages from Hampshire Squash LeagueMaster. The Teams summary and match records update only after the complete scrape succeeds. The refresh status below reports the player and match counts or explains why scraping failed; the scraper must be deployed separately from the database migrations.</p>
-        <div>
-          <button id="import-stats-button" class="button button-outline" type="button">
-            Update from spreadsheets <span aria-hidden="true">↻</span>
-          </button>
-          <p id="import-stats-status" class="admin-import-status" role="status" aria-live="polite" hidden></p>
-        </div>
-      </section>
-
-      <section class="member-panel admin-panel design-tests-panel" aria-labelledby="design-tests-title">
-        <div class="member-kicker">BRAND EXPLORATION</div>
-        <h2 id="design-tests-title">Design tests</h2>
-        <p class="member-copy">Four Club wordmark variations plus the previous title design at position 3. The live title is the lime-accent Club design.</p>
-        ${renderTitleConcepts()}
-      </section>
-    </section>
-  `;
-}
-
 export function connectMemberAccountControls(supabase, user) {
   const setFormMessage = (form, message, isError = false) => {
     const status = form.querySelector(".account-form-status");
@@ -435,6 +234,58 @@ export function connectMemberAccountControls(supabase, user) {
     status.classList.toggle("member-error", isError);
   };
   const sharingSetting = document.querySelector("#hide-name-setting");
+  document.querySelector("#preferred-player-name-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    setFormMessage(form, "Updating your preferred name…");
+    let result;
+    try {
+      result = await supabase.rpc("community_set_preferred_player_name", {
+        target_key: form.elements.player_key.value,
+      });
+    } catch (requestError) {
+      console.error("Preferred player name update failed:", requestError);
+      setFormMessage(form, "Your preferred name could not be updated. Check your connection and try again.", true);
+      button.disabled = false;
+      return;
+    }
+    if (result.error) {
+      console.error("Preferred player name update failed:", result.error.message);
+      setFormMessage(form, `Your preferred name could not be updated: ${result.error.message}`, true);
+      button.disabled = false;
+      return;
+    }
+    setFormMessage(form, "Your preferred player name has been saved.");
+    window.dispatchEvent(new CustomEvent("member-profile-updated"));
+  });
+  document.querySelector("#member-title-selection-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    setFormMessage(form, "Saving your selected title…");
+    let result;
+    try {
+      result = await supabase.rpc("community_set_selected_title", {
+        target_title_id: form.elements.title_id.value || null,
+      });
+    } catch (requestError) {
+      console.error("Selected title update failed:", requestError);
+      setFormMessage(form, "Your selected title could not be saved. Check your connection and try again.", true);
+      button.disabled = false;
+      return;
+    }
+    if (result.error) {
+      console.error("Selected title update failed:", result.error.message);
+      setFormMessage(form, `Your selected title could not be saved: ${result.error.message}`, true);
+      button.disabled = false;
+      return;
+    }
+    setFormMessage(form, "Your selected title has been saved.");
+    window.dispatchEvent(new CustomEvent("member-profile-updated"));
+  });
   sharingSetting?.addEventListener("change", async (event) => {
     const checkbox = event.currentTarget;
     const { error } = await supabase
@@ -608,95 +459,3 @@ export function connectMemberAccountControls(supabase, user) {
   });
 }
 
-export function connectAdminControls(supabase) {
-  document.querySelectorAll(".save-member-match").forEach((button) => {
-    button.addEventListener("click", async () => {
-      const targetUserId = button.dataset.userId;
-      const select = [...document.querySelectorAll(".member-player-select")].find(
-        (item) => item.dataset.userId === targetUserId,
-      );
-      if (!select?.value) {
-        document.querySelector("#admin-message").textContent =
-          "Choose an available player before saving the match.";
-        return;
-      }
-      const { error } = await supabase.rpc("admin_link_member", {
-        target_user_id: targetUserId,
-        target_player_key: select.value,
-      });
-
-      if (error) {
-        document.querySelector("#admin-message").textContent =
-          "Could not save that match. Please try again.";
-        console.error("Member profile match failed:", error.message);
-        return;
-      }
-
-      document.querySelector("#admin-message").textContent =
-        "Player match saved.";
-      window.dispatchEvent(new CustomEvent("member-profile-updated"));
-    });
-  });
-
-  document.querySelectorAll(".community-moderator-toggle").forEach((button) => {
-    button.addEventListener("click", async () => {
-      button.disabled = true;
-      const { error } = await supabase.rpc("admin_set_community_moderator", {
-        target_user_id: button.dataset.userId,
-        make_moderator: button.dataset.makeModerator === "true",
-      });
-
-      const status = document.querySelector("#community-moderator-message");
-      if (error) {
-        console.error("Community moderator update failed:", error.message);
-        if (status) status.textContent = "The moderator role could not be updated. Please try again.";
-        button.disabled = false;
-        return;
-      }
-
-      if (status) status.textContent = "Forum role updated.";
-      window.dispatchEvent(new CustomEvent("member-profile-updated"));
-    });
-  });
-
-  document.querySelectorAll(".guardian-request-approve, .guardian-request-decline").forEach((button) => {
-    button.addEventListener("click", async () => {
-      const requestId = button.dataset.requestId;
-      const approve = button.matches(".guardian-request-approve");
-      const select = [...document.querySelectorAll(".guardian-account-select")].find(
-        (item) => item.dataset.requestId === requestId,
-      );
-      if (approve && !select?.value) {
-        document.querySelector("#guardian-admin-message").textContent =
-          "Choose the matching junior account before linking.";
-        return;
-      }
-      button.disabled = true;
-      let error;
-      try {
-        ({ error } = await supabase.rpc("admin_resolve_guardian_link_request", {
-          target_request_id: requestId,
-          target_junior_user_id: approve ? select.value : null,
-          approve_request: approve,
-        }));
-      } catch (requestError) {
-        console.error("Guardian link request resolution failed:", requestError);
-        document.querySelector("#guardian-admin-message").textContent =
-          "The guardian request could not be resolved. Check your connection and try again.";
-        button.disabled = false;
-        return;
-      }
-      if (error) {
-        console.error("Guardian link request resolution failed:", error.message);
-        document.querySelector("#guardian-admin-message").textContent =
-          "The guardian request could not be resolved. Please verify the account and try again.";
-        button.disabled = false;
-        return;
-      }
-      document.querySelector("#guardian-admin-message").textContent = approve
-        ? "Guardian and junior accounts linked."
-        : "Guardian link request declined.";
-      window.dispatchEvent(new CustomEvent("member-profile-updated"));
-    });
-  });
-}

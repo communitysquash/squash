@@ -12,18 +12,20 @@ import {
   renderMemberPage,
 } from "./pages/page-content.js";
 import {
-  connectAdminControls,
   connectMemberAccountControls,
 } from "./pages/members/account.js";
 import {
-  connectStatsActivityControls,
+  connectAdminControls,
+  connectAvatarReviewControls,
   connectStatsPageControls,
+} from "../Admin/admin.js";
+import {
+  connectStatsActivityControls,
   setActivePlayerProfile,
   setPlayerProfileActivityExpanded,
   setPlayerProfileShoutsExpanded,
 } from "./pages/stats/stats.js";
 import { connectPlayerProfileControls } from "./pages/stats/player-profile.js";
-import { connectAvatarReviewControls } from "./pages/members/avatars.js";
 
 const elements = {
   title: document.querySelector("#site-title"),
@@ -167,6 +169,10 @@ async function renderContent() {
         setPlayerProfileActivityExpanded(expanded);
         await renderContent();
       },
+      async (keptPlayerKey) => {
+        setActivePlayerProfile(keptPlayerKey);
+        await renderContent();
+      },
     );
   }
   if (section.id === "stats" && page.id === "stats-overview") {
@@ -175,7 +181,9 @@ async function renderContent() {
     });
   }
   if (section.id === "members" && page.id === "admin" && currentProfile?.role === "admin") {
-    connectAdminControls(supabase);
+    connectAdminControls(supabase, async () => {
+      await renderContent();
+    });
     connectStatsPageControls(supabase, async () => {
       await renderContent();
     });
@@ -199,16 +207,39 @@ async function renderContent() {
 
 function connectStatsFilters() {
   const seasonFilter = document.querySelector("#stats-season-filter");
+  const personalisationFilter = document.querySelector("#stats-personalisation-filter");
   const playerFilter = document.querySelector("#stats-player-filter");
+  const teamPlayerCount = document.querySelector("#teams-player-count");
+  const teamCompetitionTabs = [
+    ...document.querySelectorAll("[data-team-competition]"),
+  ];
   const highlightAllTime = pendingStatsHighlightAllTime;
   pendingStatsHighlightAllTime = false;
   if (!playerFilter) return;
+
+  let cachedFriendKeys = null;
+  const loadFriendKeys = async () => {
+    if (cachedFriendKeys) return cachedFriendKeys;
+    const { data, error } = await supabase.rpc("community_list_friends");
+    if (error) {
+      console.error("Friends filter load failed:", error.message);
+      return new Set();
+    }
+    const friends = data?.friends || [];
+    cachedFriendKeys = new Set(
+      friends
+        .filter((friend) => friend.profile_available && friend.player_key)
+        .map((friend) => friend.player_key),
+    );
+    return cachedFriendKeys;
+  };
 
   const table = document.querySelector("#competition-results-table");
   const sortButtons = [...document.querySelectorAll(".stats-sort-button")];
   const originalRows = table ? [...table.tBodies[0].rows] : [];
   let sortKey = table?.dataset.defaultSort || "";
   let sortDirection = table?.dataset.defaultDirection || "asc";
+  let selectedTeamCompetition = table?.dataset.teamCompetition || "main";
 
   const sortRows = () => {
     if (!table || !sortKey) return;
@@ -282,9 +313,11 @@ function connectStatsFilters() {
 
   if (sortButtons.length) sortRows();
 
-  const applyFilters = () => {
+  const applyFilters = async () => {
     const season = seasonFilter?.value || "";
+    const personalisation = personalisationFilter?.value || "";
     const player = playerFilter.value.trim().toLowerCase();
+    const friendKeys = personalisation === "friends" ? await loadFriendKeys() : null;
     const rankHeader = table?.querySelector('[data-sort-column="place"] .stats-sort-button');
     if (rankHeader && seasonFilter) {
       rankHeader.firstChild.textContent = season ? "Season rank" : "All-time rank";
@@ -362,20 +395,162 @@ function connectStatsFilters() {
     }
 
     const rows = [...document.querySelectorAll("#competition-results-table tbody tr")];
+    const placeHeader = table?.querySelector('[data-sort-column="place"]');
+    const placeColumnIndex = placeHeader
+      ? [...placeHeader.parentElement.children].indexOf(placeHeader)
+      : -1;
+
+    if (placeColumnIndex !== -1) {
+      rows.forEach((row) => {
+        if (table?.dataset.aggregateAllSeasons === "true" && !season) {
+          row.dataset.originalPlace = row.dataset.place || "";
+        } else if (row.dataset.originalPlace === undefined) {
+          row.dataset.originalPlace = row.dataset.place || "";
+        }
+      });
+
+      if (friendKeys) {
+        const friendRows = rows
+          .filter(
+            (row) =>
+              (!table?.dataset.teamCompetition ||
+                row.dataset.competition === selectedTeamCompetition) &&
+              (!season || row.dataset.season === season) &&
+              row.dataset.playerKey &&
+              friendKeys.has(row.dataset.playerKey),
+          )
+          .sort(
+            (left, right) =>
+              (Number(left.dataset.originalPlace) || 999999) -
+                (Number(right.dataset.originalPlace) || 999999) ||
+              (Number(right.dataset.score ?? right.dataset.points ?? 0) -
+                Number(left.dataset.score ?? left.dataset.points ?? 0)),
+          );
+        let prevOrigPlace = null;
+        let friendRank = 0;
+        friendRows.forEach((row, index) => {
+          const origPlace = Number(row.dataset.originalPlace) || 999999;
+          if (origPlace !== prevOrigPlace) friendRank = index + 1;
+          prevOrigPlace = origPlace;
+          row.dataset.place = String(friendRank);
+          row.cells[placeColumnIndex].textContent = String(friendRank);
+        });
+      } else {
+        rows.forEach((row) => {
+          const orig = row.dataset.originalPlace ?? "";
+          row.dataset.place = orig;
+          row.cells[placeColumnIndex].textContent = orig || "—";
+        });
+      }
+    } else if (rows[0]?.dataset.seasonRank !== undefined) {
+      if (friendKeys) {
+        const friendRows = rows.filter(
+          (row) =>
+            (!season || row.dataset.season === season) &&
+            row.dataset.playerKey &&
+            friendKeys.has(row.dataset.playerKey),
+        );
+        const bySeason = new Map();
+        friendRows.forEach((row) => {
+          const key = row.dataset.season || "";
+          if (!bySeason.has(key)) bySeason.set(key, []);
+          bySeason.get(key).push(row);
+        });
+        bySeason.forEach((seasonRows) => {
+          seasonRows.sort(
+            (left, right) =>
+              (Number(left.dataset.seasonRank) || 999999) -
+              (Number(right.dataset.seasonRank) || 999999),
+          );
+          let prev = null;
+          let rank = 0;
+          seasonRows.forEach((row, index) => {
+            const orig = Number(row.dataset.seasonRank) || 999999;
+            if (orig !== prev) rank = index + 1;
+            prev = orig;
+            row.cells[1].textContent = String(rank);
+          });
+        });
+
+        const allTimeByPlayer = new Map();
+        friendRows.forEach((row) => {
+          const key = row.dataset.playerKey;
+          if (!allTimeByPlayer.has(key)) {
+            allTimeByPlayer.set(key, Number(row.dataset.allTimeRank) || 999999);
+          }
+        });
+        const sortedAllTimeKeys = [...allTimeByPlayer.entries()].sort(
+          (left, right) => left[1] - right[1],
+        );
+        const allTimeRankMap = new Map();
+        let prevAllTime = null;
+        let allTimeRank = 0;
+        sortedAllTimeKeys.forEach(([key, orig], index) => {
+          if (orig !== prevAllTime) allTimeRank = index + 1;
+          prevAllTime = orig;
+          allTimeRankMap.set(key, allTimeRank);
+        });
+        friendRows.forEach((row) => {
+          row.cells[2].textContent = String(
+            allTimeRankMap.get(row.dataset.playerKey) ?? "—",
+          );
+        });
+      } else {
+        rows.forEach((row) => {
+          row.cells[1].textContent = row.dataset.seasonRank || "—";
+          row.cells[2].textContent = row.dataset.allTimeRank || "—";
+        });
+      }
+    }
+
     let visibleRows = 0;
     rows.forEach((row) => {
       const visible =
+        (!table?.dataset.teamCompetition ||
+          row.dataset.competition === selectedTeamCompetition) &&
         (!season || row.dataset.season === season) &&
+        (!friendKeys || (row.dataset.playerKey && friendKeys.has(row.dataset.playerKey))) &&
         (!player || row.dataset.player.includes(player));
       row.hidden = !visible;
       if (visible) visibleRows += 1;
     });
     const emptyMessage = document.querySelector("#stats-filter-empty");
-    if (emptyMessage) emptyMessage.hidden = visibleRows !== 0;
+    if (emptyMessage) {
+      emptyMessage.hidden = visibleRows !== 0;
+      if (visibleRows === 0 && personalisation === "friends") {
+        emptyMessage.textContent = "None of your friends have results for these filters.";
+      } else if (visibleRows === 0 && table?.dataset.teamCompetition) {
+        emptyMessage.textContent = selectedTeamCompetition === "racketball"
+          ? "Racketball results are not available yet."
+          : `There are no ${selectedTeamCompetition === "ladies" ? "Ladies" : "Main"} team results for these filters.`;
+      } else {
+        emptyMessage.textContent = "No results match these filters.";
+      }
+    }
     sortRows();
   };
 
+  teamCompetitionTabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      selectedTeamCompetition = tab.dataset.teamCompetition;
+      if (table) table.dataset.teamCompetition = selectedTeamCompetition;
+      teamCompetitionTabs.forEach((item) => {
+        item.setAttribute(
+          "aria-selected",
+          String(item === tab),
+        );
+      });
+      if (teamPlayerCount) {
+        const categoryCount = originalRows.filter(
+          (row) => row.dataset.competition === selectedTeamCompetition,
+        ).length;
+        teamPlayerCount.textContent = `${categoryCount.toLocaleString()} players`;
+      }
+      applyFilters();
+    });
+  });
   seasonFilter?.addEventListener("change", applyFilters);
+  personalisationFilter?.addEventListener("change", applyFilters);
   playerFilter.addEventListener("input", applyFilters);
   if (
     pendingStatsHighlightSeason &&

@@ -1,5 +1,6 @@
 import { renderPageContent as renderPublicPageContent } from "../../Public/pages/page-content.js";
-import { renderAdminPage, renderMemberAccount } from "./members/account.js";
+import { renderAdminPage } from "../../Admin/admin.js";
+import { renderMemberAccount } from "./members/account.js";
 import {
   connectCommunityControls,
   renderCommunityPage,

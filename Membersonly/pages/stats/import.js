@@ -1,11 +1,18 @@
 import { CONFIGURATION } from "../../../squash/scripts/configuration.js";
 
-const seasonFinishPoints = {
-  1: 100,
-  2: 80,
-  3: 60,
-  4: 50,
-};
+const communityPointsSpreadsheetId =
+  "1CkhufvaGOceBBE_hIp4XrIP--Ts8k3ZAgA2SKRiElRU";
+const communityPointsSpreadsheetGid = "0";
+const communityTitlesSpreadsheetGid = "993718739";
+const sectionHeadings = [
+  "Wednesday Handicap",
+  "Junior Handicap",
+  "SLTC",
+  "Teams",
+  "Racketball Handicap",
+  "Box Leagues",
+  "Generation cup",
+];
 
 function parseCsv(text) {
   const rows = [];
@@ -51,76 +58,291 @@ function columnIndex(column) {
   return column.toUpperCase().charCodeAt(0) - 65;
 }
 
-function numericValue(value) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : 0;
+function normalizeLabel(value) {
+  return String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-function placeBonus(place, bonuses = seasonFinishPoints) {
-  if (place >= 1 && place <= 4) return bonuses[place];
-  return 0;
+function sectionBounds(rows, column, sectionName) {
+  const start = rows.findIndex(
+    (row) =>
+      normalizeLabel(row[column]) === normalizeLabel(sectionName) ||
+      (
+        sectionName === "Wednesday Handicap" &&
+        normalizeLabel(row[column]).includes(normalizeLabel(sectionName))
+      ),
+  );
+  if (start < 0) {
+    throw new Error(`The Community Points sheet is missing the "${sectionName}" section.`);
+  }
+
+  const end = rows.findIndex(
+    (row, index) =>
+      index > start &&
+      sectionHeadings.some(
+        (heading) => normalizeLabel(row[column]) === normalizeLabel(heading),
+      ),
+  );
+  return { start, end: end < 0 ? rows.length : end };
 }
 
-function calculateCompetitionPoints(competitionId, record) {
-  if (competitionId === "peteroberts") {
-    const place = numericValue(record.place);
-    const placePoints =
-      place === 1
-        ? 250
-        : place === 2
-          ? 100
-          : place === 3
-            ? 75
-            : place === 4
-              ? 60
-              : place === 5
-                ? 50
-                : place <= 10 && place > 0
-                  ? 25
-                  : place <= 25 && place > 0
-                    ? 10
-                    : place <= 50 && place > 0
-                      ? 5
-                      : 0;
-    return (
-      numericValue(record.wins) * 5 +
-      numericValue(record.weeklyWins) * 10 +
-      numericValue(record.runnersUp) * 20 +
-      numericValue(record.weeks) * 2 +
-      placePoints
+function sectionValue(rows, column, section, label) {
+  const { start, end } = sectionBounds(rows, column, section);
+  const index = rows.findIndex(
+    (row, rowIndex) =>
+      rowIndex > start &&
+      rowIndex < end &&
+      (
+        normalizeLabel(row[column]) === normalizeLabel(label) ||
+        normalizeLabel(row[column]) === normalizeLabel(`${label} place`)
+      ),
+  );
+  if (index < 0) {
+    throw new Error(`The Community Points sheet is missing "${label}" under "${section}".`);
+  }
+  const value = Number(rows[index][column + 1]);
+  if (!Number.isFinite(value) || value < 0) {
+    throw new Error(`The Community Points value for "${label}" under "${section}" is invalid.`);
+  }
+  return value;
+}
+
+function placementValues(rows, column, section, labels) {
+  const { start, end } = sectionBounds(rows, column, section);
+  return Object.fromEntries(
+    labels.map((label) => [
+      label.replace(/\D/g, ""),
+      sectionValueInBounds(rows, column, start, end, label, section),
+    ]),
+  );
+}
+
+function sectionValueInBounds(rows, column, start, end, label, section) {
+  const index = rows.findIndex(
+    (row, rowIndex) =>
+      rowIndex > start &&
+      rowIndex < end &&
+      (
+        normalizeLabel(row[column]) === normalizeLabel(label) ||
+        normalizeLabel(row[column]) === normalizeLabel(`${label} place`)
+      ),
+  );
+  if (index < 0) {
+    throw new Error(`The Community Points sheet is missing "${label}" under "${section}".`);
+  }
+  const value = Number(rows[index][column + 1]);
+  if (!Number.isFinite(value) || value < 0) {
+    throw new Error(`The Community Points value for "${label}" under "${section}" is invalid.`);
+  }
+  return value;
+}
+
+function placementRanges(rows, column, section, labels) {
+  const { start, end } = sectionBounds(rows, column, section);
+  return labels.map((label) => {
+    const points = sectionValueInBounds(rows, column, start, end, label, section);
+    const [minimum, maximum] = label.split("-").map(Number);
+    return { minimum, maximum, points };
+  });
+}
+
+function numericRowsAfter(rows, column, section, label) {
+  const { start, end } = sectionBounds(rows, column, section);
+  const headingIndex = rows.findIndex(
+    (row, index) =>
+      index > start &&
+      index < end &&
+      normalizeLabel(row[column]) === normalizeLabel(label),
+  );
+  if (headingIndex < 0) {
+    throw new Error(`The Community Points sheet is missing "${label}" under "${section}".`);
+  }
+  const entries = {};
+  for (let index = headingIndex + 1; index < end; index += 1) {
+    const key = String(rows[index][column] || "").trim().replace(/\D/g, "");
+    const value = Number(rows[index][column + 1]);
+    if (!key || !Number.isFinite(value) || value < 0) break;
+    entries[key] = value;
+  }
+  if (!Object.keys(entries).length) {
+    throw new Error(`The Community Points sheet has no values under "${label}".`);
+  }
+  return entries;
+}
+
+export async function fetchCommunityPointsRules() {
+  const url = new URL(
+    `https://docs.google.com/spreadsheets/d/${communityPointsSpreadsheetId}/gviz/tq`,
+  );
+  url.searchParams.set("tqx", "out:csv");
+  url.searchParams.set("gid", communityPointsSpreadsheetGid);
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Could not read the Community Points rules sheet (HTTP ${response.status}).`);
+  }
+  const text = await response.text();
+  if (/^\s*</.test(text)) {
+    throw new Error("Google returned a web page instead of the Community Points rules CSV.");
+  }
+  const rows = parseCsv(text);
+  const placementLabels = ["1st", "2nd", "3rd", "4th"];
+  const seasonPlacements = (column, section, labels = placementLabels) =>
+    placementValues(rows, column, section, labels);
+  const rules = {
+    rounding: "floor",
+    competitions: {
+      peteroberts: {
+        win_match: sectionValue(rows, 0, "Wednesday Handicap", "Win Match"),
+        weekly_wins: sectionValue(rows, 0, "Wednesday Handicap", "Weekly Wins"),
+        weekly_runner_up: sectionValue(rows, 0, "Wednesday Handicap", "Weekly RU"),
+        weeks_played: sectionValue(rows, 0, "Wednesday Handicap", "Weeks Played"),
+        season_placements: seasonPlacements(
+          0,
+          "Wednesday Handicap",
+          ["1st", "2nd", "3rd", "4th", "5th"],
+        ),
+        season_ranges: placementRanges(
+          rows,
+          0,
+          "Wednesday Handicap",
+          ["6-10", "11-25", "26-50"],
+        ),
+      },
+      juniorclubnight: {
+        each_week_played: sectionValue(rows, 3, "Junior Handicap", "Each Week played"),
+        each_point: sectionValue(rows, 3, "Junior Handicap", "Each point"),
+        season_placements: seasonPlacements(
+          3,
+          "Junior Handicap",
+          ["1st", "2nd", "3rd", "4th", "5th"],
+        ),
+      },
+      sltc: {
+        each_point: sectionValue(rows, 6, "SLTC", "Points"),
+        season_placements: seasonPlacements(6, "SLTC"),
+      },
+      teams: {
+        matches_played: sectionValue(rows, 9, "Teams", "matches play"),
+        games_won: sectionValue(rows, 9, "Teams", "Games won"),
+        matches_won: sectionValue(rows, 9, "Teams", "Matches won"),
+        team_multipliers: numericRowsAfter(rows, 9, "Teams", "Team multiplier"),
+      },
+      racketballclubnight: {
+        each_point: sectionValue(rows, 12, "Racketball Handicap", "Each point"),
+        season_placements: seasonPlacements(12, "Racketball Handicap"),
+      },
+      boxleagues: {
+        seasons_played: sectionValue(rows, 0, "Box Leagues", "Seasons played"),
+        matches_played: sectionValue(rows, 0, "Box Leagues", "Matches played"),
+        matches_won: sectionValue(rows, 0, "Box Leagues", "Matches won"),
+        league_points: sectionValue(rows, 0, "Box Leagues", "League points"),
+        league_championships: sectionValue(rows, 0, "Box Leagues", "League Championships"),
+        highest_league_bonus: numericRowsAfter(rows, 0, "Box Leagues", "Highest league bonus"),
+      },
+      generationcup: {
+        each_point: sectionValue(rows, 3, "Generation cup", "Points"),
+        season_placements: seasonPlacements(3, "Generation cup"),
+      },
+    },
+  };
+  return rules;
+}
+
+export async function fetchCommunityTitles() {
+  const url = new URL(
+    `https://docs.google.com/spreadsheets/d/${communityPointsSpreadsheetId}/gviz/tq`,
+  );
+  url.searchParams.set("tqx", "out:csv");
+  url.searchParams.set("gid", communityTitlesSpreadsheetGid);
+
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Could not read the title catalogue sheet (HTTP ${response.status}).`);
+  }
+  const text = await response.text();
+  if (/^\s*</.test(text)) {
+    throw new Error("Google returned a web page instead of the title catalogue CSV.");
+  }
+  const rows = parseCsv(text);
+  const headerIndex = rows.findIndex((row) => {
+    const headings = row.map(normalizeLabel);
+    return headings.includes("rank") &&
+      headings.includes("title") &&
+      headings.includes("cp");
+  });
+  if (headerIndex < 0) {
+    throw new Error('The title catalogue sheet must have "rank", "title", and "CP" columns.');
+  }
+
+  const headings = rows[headerIndex].map(normalizeLabel);
+  const rankColumn = headings.indexOf("rank");
+  const titleColumn = headings.indexOf("title");
+  const pointsColumn = headings.indexOf("cp");
+  const seenIds = new Set();
+  const seenTitles = new Set();
+  const titles = [];
+
+  for (const [offset, row] of rows.slice(headerIndex + 1).entries()) {
+    if (!row.some((cell) => cell.trim())) continue;
+
+    const title = String(row[titleColumn] || "").trim();
+    const rankValue = String(row[rankColumn] || "").trim();
+    const pointsValue = String(row[pointsColumn] || "").trim();
+    const rank = Number(row[rankColumn]);
+    const communityPoints = Number(row[pointsColumn]);
+    const titleId = title.toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    const rowNumber = headerIndex + offset + 2;
+    if (!title || !titleId || !rankValue || !pointsValue ||
+      !Number.isInteger(rank) || rank < 0 ||
+      !Number.isFinite(communityPoints) || communityPoints < 0) {
+      throw new Error(`The title catalogue contains an invalid rank, title, or CP value on row ${rowNumber}.`);
+    }
+
+    const normalizedTitle = title.toLowerCase();
+    if (seenIds.has(titleId) || seenTitles.has(normalizedTitle)) {
+      throw new Error(`The title catalogue contains a duplicate title on row ${rowNumber}.`);
+    }
+    seenIds.add(titleId);
+    seenTitles.add(normalizedTitle);
+    titles.push({
+      title_id: titleId,
+      rank,
+      title,
+      community_points: communityPoints,
+    });
+  }
+
+  if (!titles.length) {
+    throw new Error("The title catalogue sheet does not contain any title rows.");
+  }
+  return titles;
+}
+
+export async function syncCommunityRulesFromSpreadsheet(supabase, onProgress = () => {}) {
+  onProgress("Reading points rules and title catalogue…");
+  const [rulesPayload, titleRows] = await Promise.all([
+    fetchCommunityPointsRules(),
+    fetchCommunityTitles(),
+  ]);
+  onProgress("Saving rules and recalculating Community Points…");
+
+  const { data: result, error } = await supabase.rpc("admin_sync_community_rules", {
+    rules_payload: rulesPayload,
+    title_rows: titleRows,
+  });
+  if (error) {
+    console.error("Community rules spreadsheet sync failed:", error.message);
+    const errorCode = error.code ? ` (${error.code})` : "";
+    throw new Error(
+      `The rules spreadsheet was read, but Supabase could not save it${errorCode}: ${error.message}`,
     );
   }
 
-  if (competitionId === "boxleagues") {
-    const highBox = numericValue(record.highBox);
-    return (
-      numericValue(record.seasons) * 3 +
-      numericValue(record.played) +
-      numericValue(record.won) * 3 +
-      numericValue(record.points) * 5 +
-      numericValue(record.leagueChampions) * 100 +
-      (highBox > 0 ? Math.max(0, 50 - (highBox - 1) * 5) : 0)
-    );
-  }
-
-  // Match the historic calculator; the SLTC source labels this column "points".
-  const score = numericValue(record.score);
-  const multiplier = competitionId === "juniorclubnight" ? 1 : 3;
-  return score * multiplier + placeBonus(numericValue(record.place));
-}
-
-function calculateLevel(totalPoints) {
-  let level = 1;
-  let pointsNeeded = 100;
-  let increase = 100;
-
-  while (totalPoints >= pointsNeeded) {
-    level += 1;
-    increase += 10;
-    pointsNeeded += increase;
-  }
-
-  return level;
+  return {
+    titleCount: Number(result?.title_count) || titleRows.length,
+    playerCount: Number(result?.player_count) || 0,
+  };
 }
 
 async function fetchSeasonRows(competition, season) {
@@ -148,7 +370,6 @@ async function fetchSeasonRows(competition, season) {
 
 export async function buildCompetitionImport() {
   const statRows = [];
-  const players = new Map();
   let sheetCount = 0;
 
   for (const competition of CONFIGURATION.competitions) {
@@ -167,10 +388,6 @@ export async function buildCompetitionImport() {
         if (!playerName) continue;
 
         const playerKey = playerName.toLowerCase();
-        const recordPoints = calculateCompetitionPoints(
-          competition.id,
-          record,
-        );
         const details = { ...record };
         delete details.name;
 
@@ -179,53 +396,44 @@ export async function buildCompetitionImport() {
           player_name: playerName,
           competition: competition.id,
           season: season.season,
-          points: recordPoints,
           details,
         });
-
-        const player = players.get(playerKey) || {
-          totalPoints: 0,
-          name: playerName,
-        };
-        player.totalPoints += recordPoints;
-        players.set(playerKey, player);
       }
     }
   }
 
-  const orderedPlayers = [...players.entries()].sort(
-    (left, right) => right[1].totalPoints - left[1].totalPoints,
-  );
-  let rank = 0;
-  let previousPoints = null;
-  const summaryRows = orderedPlayers.map(([playerKey, player], index) => {
-    if (player.totalPoints !== previousPoints) rank = index + 1;
-    previousPoints = player.totalPoints;
-    return {
-      player_key: playerKey,
-      level: calculateLevel(player.totalPoints),
-      total_points: player.totalPoints,
-      rank,
-    };
-  });
-
-  return { statRows, summaryRows, sheetCount };
+  return { statRows, sheetCount };
 }
 
 export async function importCompetitionData(supabase, onProgress = () => {}) {
-  onProgress("Reading the historic competition spreadsheets…");
-  const { statRows, summaryRows, sheetCount } = await buildCompetitionImport();
+  onProgress("Loading the saved Community Points rules…");
+  const { data: communityPointsRules, error: rulesError } = await supabase.rpc(
+    "community_points_get_rules",
+  );
+  if (rulesError) {
+    console.error("Saved Community Points rules load failed:", rulesError.message);
+    throw new Error(
+      "Saved Community Points rules could not be loaded. Use Update rules spreadsheet first, then retry the stats refresh.",
+    );
+  }
+  if (!communityPointsRules) {
+    throw new Error(
+      "No Community Points rules are saved yet. Use Update rules spreadsheet first, then retry the stats refresh.",
+    );
+  }
 
-  if (!statRows.length || !summaryRows.length) {
+  onProgress("Reading the historic competition spreadsheets…");
+  const { statRows, sheetCount } = await buildCompetitionImport();
+  if (!statRows.length) {
     throw new Error("No competition records were found. Existing stats were not changed.");
   }
 
   onProgress(
     `Saving ${statRows.length.toLocaleString()} results across ${sheetCount} spreadsheet tabs…`,
   );
-  const { error } = await supabase.rpc("admin_replace_competition_data", {
+  const { data: result, error } = await supabase.rpc("admin_import_community_points", {
     stat_rows: statRows,
-    summary_rows: summaryRows,
+    rules_payload: communityPointsRules,
   });
 
   if (error) {
@@ -237,8 +445,8 @@ export async function importCompetitionData(supabase, onProgress = () => {}) {
   }
 
   return {
-    resultCount: statRows.length,
-    playerCount: summaryRows.length,
+    resultCount: Number(result?.result_count) || statRows.length,
+    playerCount: Number(result?.player_count) || 0,
     sheetCount,
   };
 }

@@ -126,7 +126,7 @@ export async function renderMyCompetitions(supabase, profile) {
   }
 
   const groups = new Map();
-  (data || []).forEach((row) => {
+  (data || []).filter((row) => row.competition_id !== "titles").forEach((row) => {
     const key = `${row.competition_id}\u0000${row.season}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(row);
