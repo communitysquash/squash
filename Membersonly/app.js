@@ -236,6 +236,7 @@ async function renderContent() {
 
 function connectStatsFilters() {
   const seasonFilter = document.querySelector("#stats-season-filter");
+  const clubFilter = document.querySelector("#stats-club-filter");
   const personalisationFilter = document.querySelector("#stats-personalisation-filter");
   const playerFilter = document.querySelector("#stats-player-filter");
   const teamPlayerCount = document.querySelector("#teams-player-count");
@@ -344,6 +345,7 @@ function connectStatsFilters() {
 
   const applyFilters = async () => {
     const season = seasonFilter?.value || "";
+    const club = clubFilter?.value || "";
     const personalisation = personalisationFilter?.value || "";
     const player = playerFilter.value.trim().toLowerCase();
     const friendKeys = personalisation === "friends" ? await loadFriendKeys() : null;
@@ -537,6 +539,7 @@ function connectStatsFilters() {
       const visible =
         (!table?.dataset.teamCompetition ||
           row.dataset.competition === selectedTeamCompetition) &&
+        (!club || row.dataset.club === club) &&
         (!season || row.dataset.season === season) &&
         (!friendKeys || (row.dataset.playerKey && friendKeys.has(row.dataset.playerKey))) &&
         (!player || row.dataset.player.includes(player));
@@ -579,6 +582,7 @@ function connectStatsFilters() {
     });
   });
   seasonFilter?.addEventListener("change", applyFilters);
+  clubFilter?.addEventListener("change", applyFilters);
   personalisationFilter?.addEventListener("change", applyFilters);
   playerFilter.addEventListener("input", applyFilters);
   if (

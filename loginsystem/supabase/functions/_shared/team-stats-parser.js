@@ -16,7 +16,7 @@ function textContent(html) {
     .trim();
 }
 
-export function parseTeamPlayerList(html) {
+export function parseTeamPlayerList(html, { minMatchesPlayed = 0 } = {}) {
   const title = html.match(
     /class=["']title["'][^>]*>\s*Players in:\s*([^<]+)/i,
   )?.[1];
@@ -26,23 +26,42 @@ export function parseTeamPlayerList(html) {
   }
 
   const players = new Map();
-  for (const match of html.matchAll(
-    /<a\b[^>]*href=["']([^"']*showplayer\?[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi,
-  )) {
+  for (const row of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const link = row[1].match(
+      /<a\b[^>]*href=["']([^"']*showplayer\?[^"']*)["'][^>]*>([\s\S]*?)<\/a>/i,
+    );
+    if (!link) continue;
     const url = new URL(
-      decodeHtml(match[1]),
+      decodeHtml(link[1]),
       "https://hampshiresquash.leaguemaster.co.uk",
     );
     const playerId = url.searchParams.get("playerid");
     const competitionId = url.searchParams.get("compid");
-    const playerName = textContent(match[2]);
+    const playerName = textContent(link[2]);
     if (!playerId || !/^\d+$/.test(playerId) || !playerName) continue;
+
+    const cells = [...row[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)];
+    const linkCellIndex = cells.findIndex((cell) =>
+      /showplayer\?/i.test(cell[1]),
+    );
+    const matchesCell = cells
+      .slice(linkCellIndex + 1)
+      .map((cell) => textContent(cell[1]).replace(/,/g, ""))
+      .find((text) => /^\d+$/.test(text));
+    const matchesPlayed = matchesCell === undefined ? null : Number(matchesCell);
+    if (
+      minMatchesPlayed > 0 &&
+      (matchesPlayed === null || matchesPlayed < minMatchesPlayed)
+    ) {
+      continue;
+    }
 
     players.set(playerId, {
       source_player_id: playerId,
       competition_id: competitionId || "1",
       player_name: playerName,
       player_key: playerName.toLowerCase(),
+      matches_played: matchesPlayed,
     });
   }
 
@@ -140,8 +159,9 @@ export function parseTeamPlayerStats(html, player) {
     const divisionName = textContent(cells[2][1]);
     const divisionNumber = divisionName.match(/\bDivision\s+(\d+)\b/i);
     const stringPosition = textContent(cells[4][1]).match(/^\d+$/);
-    const opponentName = textContent(cells[5][1]);
-    if (!dateParts || !divisionName || !stringPosition || !opponentName) {
+    const opponentName =
+      textContent(cells[5][1]) || "Opponent unavailable";
+    if (!dateParts || !divisionName || !stringPosition) {
       throw new Error(`LeagueMaster returned incomplete match details for ${player.player_name} (fixture ${fixtureId}).`);
     }
     const [, day, month, year] = dateParts;
@@ -207,14 +227,14 @@ export function parseTeamMatchTeams(html) {
       ),
     )?.[1];
     const name = textContent(teamName || "");
-    if (!/^Lee-On-Solent\b/i.test(name)) return null;
-    const match = name.match(/^Lee-On-Solent\s+(\d+)\b/i);
+    if (!name) return null;
+    const match = name.match(/(\d+)\s*$/);
     return match ? Number(match[1]) : 1;
   };
   const homeTeam = readTeamNumber("Home Team");
   const awayTeam = readTeamNumber("Away Team");
   if (homeTeam === null && awayTeam === null) {
-    throw new Error("LeagueMaster fixture did not identify a Lee-On-Solent team.");
+    throw new Error("LeagueMaster fixture did not identify either team.");
   }
 
   const homePlayerIds = new Set();

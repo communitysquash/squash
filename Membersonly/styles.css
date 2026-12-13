@@ -604,6 +604,18 @@
   box-shadow: 0 0 12px rgba(213, 255, 63, 0.12);
 }
 
+.stats-club-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid rgba(57, 169, 255, 0.4);
+  border-radius: 999px;
+  background: rgba(57, 169, 255, 0.1);
+  color: #9fd3ff;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .stats-player-link {
   color: #39a9ff;
   font-weight: 700;

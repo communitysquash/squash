@@ -83,6 +83,10 @@ hard-reload (Ctrl+F5) if something looks stale.
 - **Never edit a migration that has already been applied.** Create a
   new numbered migration instead.
 - The agent creates the file; Paul runs it in the Supabase SQL Editor.
+  For easy copy-paste, also copy each new migration (and any Edge
+  Function files Paul must paste into the Supabase dashboard) into the
+  matching path under the old `leesquash` folder — those copies are
+  staging for Paul only; `squash-repo` remains the canonical version.
   Code that depends on a migration must not be pushed as if it were
   already applied — tell Paul to run it first.
 - Current state (December 2026): migrations up to `053` are applied.

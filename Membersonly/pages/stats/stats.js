@@ -393,9 +393,16 @@ async function renderTeamsPage(supabase) {
       ? ((Number(row.matches_won) || 0) / matchesPlayed) * 100
       : null;
   };
+  const clubLabels = { lee: "Lee", abshot: "Abshot" };
+  const clubOf = (row) => row.club_id || "lee";
+  const clubsPresent = [...new Set(rows.map(clubOf))].sort((left, right) => {
+    const order = { lee: 0, abshot: 1 };
+    return (order[left] ?? 99) - (order[right] ?? 99) || left.localeCompare(right);
+  });
   const columns = [
     ["season", "Season", "text"],
     ["player", "Player", "text"],
+    ["club", "Club", "text"],
     ["matchesPlayed", "Matches played", "number"],
     ["gamesWon", "Games won", "number"],
     ["matchesWon", "Matches won", "number"],
@@ -427,6 +434,13 @@ async function renderTeamsPage(supabase) {
             <select id="stats-season-filter">
               <option value="">All seasons</option>
               ${seasons.map((season) => `<option value="${escapeHtml(season)}" ${season === currentSeason ? "selected" : ""}>${escapeHtml(season)}</option>`).join("")}
+            </select>
+          </label>
+          <label>
+            <span>Club</span>
+            <select id="stats-club-filter">
+              <option value="" selected>All clubs</option>
+              ${clubsPresent.map((club) => `<option value="${escapeHtml(club)}">${escapeHtml(clubLabels[club] || club)}</option>`).join("")}
             </select>
           </label>
           <label>
@@ -467,6 +481,7 @@ async function renderTeamsPage(supabase) {
               ${rows.map((row) => `
                 <tr
                   data-competition="${escapeHtml(row.competition_id || "main")}"
+                  data-club="${escapeHtml(clubOf(row))}"
                   data-season="${escapeHtml(row.season)}"
                   data-player="${escapeHtml(row.player_name.toLowerCase())}"
                   data-player-key="${escapeHtml(row.player_key || "")}"
@@ -478,6 +493,7 @@ async function renderTeamsPage(supabase) {
                 >
                   <td>${escapeHtml(row.season)}</td>
                   <td>${playerProfileLink(row.player_name, row.player_key)}</td>
+                  <td><span class="stats-club-badge">${escapeHtml(clubLabels[clubOf(row)] || clubOf(row))}</span></td>
                   <td>${formatNumber(row.matches_played)}</td>
                   <td>${formatNumber(row.games_won)}</td>
                   <td>${formatNumber(row.matches_won)}</td>

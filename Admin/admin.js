@@ -487,11 +487,12 @@ export async function renderAdminPage(supabase, profile) {
       <section class="member-panel admin-panel" aria-labelledby="import-title">
         <div class="member-kicker">COMPETITION DATA</div>
         <h2 id="import-title">Update stats from spreadsheets</h2>
-        <p class="member-copy">Update competition results and team data with the first button. Use the rules button to sync the Community Points and titles tabs without importing results or scraping teams; do this after changing the rules spreadsheet. Each team's summary and match records update only after its complete scrape succeeds. Apply <a href="../loginsystem/supabase/migrations/034_team_competitions.sql" target="_blank" rel="noopener">migration 034</a> and deploy the scraper separately.</p>
+        <p class="member-copy">Update stats imports competition results from the spreadsheets. Use the rules button to sync the Community Points and titles tabs without importing results or scraping teams; do this after changing the rules spreadsheet. Use Update Team stats to scrape Lee (Main/Ladies) and Abshot (Main) players and match fixtures from LeagueMaster and recalculate Community Points; each competition is saved only after its complete scrape succeeds. Apply <a href="../loginsystem/supabase/migrations/034_team_competitions.sql" target="_blank" rel="noopener">migration 034</a> and deploy the scraper separately.</p>
         <div>
           <div class="admin-import-actions">
-            <button id="import-stats-button" class="button button-outline" type="button">Update stats and team data <span aria-hidden="true">↻</span></button>
+            <button id="import-stats-button" class="button button-outline" type="button">Update stats <span aria-hidden="true">↻</span></button>
             <button id="sync-community-rules-button" class="button button-outline" type="button">Update rules spreadsheet</button>
+            <button id="update-team-stats-button" class="button button-outline" type="button">Update Team stats</button>
           </div>
           <p id="import-stats-status" class="admin-import-status" role="status" aria-live="polite" hidden></p>
           <p id="sync-community-rules-status" class="admin-import-status" role="status" aria-live="polite" hidden></p>
@@ -919,6 +920,7 @@ export function connectStatsPageControls(supabase, onImportCompleted) {
   const importButton = document.querySelector("#import-stats-button");
   const status = document.querySelector("#import-stats-status");
   const rulesButton = document.querySelector("#sync-community-rules-button");
+  const teamButton = document.querySelector("#update-team-stats-button");
   const rulesStatus = document.querySelector("#sync-community-rules-status");
   if (!importButton || !status) return;
   const setStatus = (message, state = "progress") => {
@@ -936,6 +938,7 @@ export function connectStatsPageControls(supabase, onImportCompleted) {
     const originalLabel = rulesButton.textContent.trim();
     rulesButton.disabled = true;
     importButton.disabled = true;
+    if (teamButton) teamButton.disabled = true;
     rulesButton.textContent = "Updating rules…";
     setRulesStatus("Reading the points rules and title catalogue from the spreadsheet.");
     try {
@@ -974,90 +977,132 @@ export function connectStatsPageControls(supabase, onImportCompleted) {
         const currentImportButton = document.querySelector("#import-stats-button");
         if (currentImportButton) currentImportButton.disabled = false;
       }
+      const currentTeamButton = document.querySelector("#update-team-stats-button");
+      if (currentTeamButton) currentTeamButton.disabled = false;
     }
   });
-  importButton.addEventListener("click", async () => {
-    importButton.disabled = true;
-    if (rulesButton) rulesButton.disabled = true;
-    const originalButtonLabel = importButton.textContent.trim();
-    importButton.textContent = "Reading spreadsheets…";
-    setStatus("Step 1 of 3: Reading the competition spreadsheets. After they are saved, the site will separately scrape LeagueMaster for this season's player and match results.");
+
+  const refreshTeamStats = async () => {
     try {
-      const result = await importCompetitionData(supabase, (message) => {
-        importButton.textContent = "Saving spreadsheets…";
-        setStatus(`Step 1 of 3: ${message}`);
-      });
-      let teamRefreshMessage;
-      try {
-        importButton.textContent = "Scraping LeagueMaster…";
-        setStatus("Step 2 of 3: Spreadsheet results are saved. Scraping Main and Ladies player results and match fixtures from LeagueMaster. This may take a few minutes; each competition is saved only after its complete scrape succeeds.");
-        const { data: teamResult, error: teamError } =
-          await supabase.functions.invoke("refresh-team-stats");
-        const competitionResults = teamResult?.competitions;
-        const requiredTeamCompetitions = ["main", "ladies"];
-        const hasCompleteTeamResults =
-          Array.isArray(competitionResults) &&
-          requiredTeamCompetitions.every((competition) =>
-            competitionResults.some((result) =>
-              result.competition === competition &&
-              typeof result.season === "string" &&
-              Number.isFinite(Number(result.playerCount)) &&
-              Number.isFinite(Number(result.matchCount))
-            )
-          );
-        if (teamError || !hasCompleteTeamResults) {
-          if (teamError) {
-            console.error("Team stats refresh failed:", teamError.message);
-            let detail = teamError.message;
-            if (teamError.context instanceof Response) {
-              const errorBody = await teamError.context.clone().json().catch(() => null);
-              if (typeof errorBody?.error === "string") {
-                detail = errorBody.error;
-                if (Array.isArray(errorBody.saved) && errorBody.saved.length) {
-                  const savedLabel = errorBody.saved.map((item) =>
-                    `${item.competition}: ${Number(item.playerCount).toLocaleString()} players`,
-                  ).join(", ");
-                  detail += ` Previously completed saves in this refresh: ${savedLabel}.`;
-                }
-              } else if (typeof errorBody?.message === "string") {
-                detail = errorBody.message;
+      const { data: teamResult, error: teamError } =
+        await supabase.functions.invoke("refresh-team-stats");
+      const competitionResults = teamResult?.competitions;
+      const requiredTeamCompetitions = ["main", "ladies"];
+      const hasCompleteTeamResults =
+        Array.isArray(competitionResults) &&
+        requiredTeamCompetitions.every((competition) =>
+          competitionResults.some((result) =>
+            result.club_id === "lee" &&
+            result.competition === competition &&
+            typeof result.season === "string" &&
+            Number.isFinite(Number(result.playerCount)) &&
+            Number.isFinite(Number(result.matchCount))
+          )
+        );
+      if (teamError || !hasCompleteTeamResults) {
+        if (teamError) {
+          console.error("Team stats refresh failed:", teamError.message);
+          let detail = teamError.message;
+          if (teamError.context instanceof Response) {
+            const errorBody = await teamError.context.clone().json().catch(() => null);
+            if (typeof errorBody?.error === "string") {
+              detail = errorBody.error;
+              if (Array.isArray(errorBody.saved) && errorBody.saved.length) {
+                const savedLabel = errorBody.saved.map((item) =>
+                  `${item.club_id === "abshot" ? "Abshot" : "Lee"} ${item.competition}: ${Number(item.playerCount).toLocaleString()} players`,
+                ).join(", ");
+                detail += ` Previously completed saves in this refresh: ${savedLabel}.`;
               }
+            } else if (typeof errorBody?.message === "string") {
+              detail = errorBody.message;
             }
-            teamRefreshMessage = `LeagueMaster scrape failed: ${detail}. Check that migration 034 is applied and the latest refresh-team-stats Edge Function is deployed.`;
-          } else {
-            console.error("Team stats refresh returned incomplete data:", teamResult);
-            teamRefreshMessage = `LeagueMaster scrape returned incomplete data (${JSON.stringify(teamResult)}). Check that migration 034 is applied and the latest refresh-team-stats Edge Function is deployed.`;
           }
-        } else {
-          const labels = { main: "Main", ladies: "Ladies" };
-          teamRefreshMessage = `Teams refreshed: ${competitionResults
-            .map((item) =>
-              `${labels[item.competition] || item.competition} ${item.season} (${Number(item.playerCount).toLocaleString()} players, ${Number(item.matchCount).toLocaleString()} match records)`,
-            )
-            .join("; ")}.`;
+          return {
+            success: false,
+            message: `LeagueMaster scrape failed: ${detail}. Check that migrations 034 and 054 are applied and the latest refresh-team-stats Edge Function is deployed.`,
+          };
         }
-      } catch (error) {
-        console.error("Team stats refresh failed:", error);
-        teamRefreshMessage = `LeagueMaster scrape could not complete: ${error instanceof Error ? error.message : String(error)}. Check that migration 034 is applied and the latest refresh-team-stats Edge Function is deployed.`;
+        console.error("Team stats refresh returned incomplete data:", teamResult);
+        return {
+          success: false,
+          message: `LeagueMaster scrape returned incomplete data (${JSON.stringify(teamResult)}). Check that migrations 034 and 054 are applied and the latest refresh-team-stats Edge Function is deployed.`,
+        };
       }
-      const completionMessage = `Updated ${result.resultCount.toLocaleString()} results for ${result.playerCount.toLocaleString()} players from ${result.sheetCount} spreadsheet tabs.`;
-      resetStatsOverview();
-      importButton.textContent = "Refreshing page data…";
-      setStatus(`Step 3 of 3: ${completionMessage} ${teamRefreshMessage}`);
+      const labels = { main: "Main", ladies: "Ladies" };
+      const clubLabels = { lee: "Lee", abshot: "Abshot" };
+      return {
+        success: true,
+        message: `Teams refreshed: ${competitionResults
+          .map((item) =>
+            `${clubLabels[item.club_id] || item.club_id || "Lee"} ${labels[item.competition] || item.competition} ${item.season} (${Number(item.playerCount).toLocaleString()} players, ${Number(item.matchCount).toLocaleString()} match records)`,
+          )
+          .join("; ")}.`,
+      };
+    } catch (error) {
+      console.error("Team stats refresh failed:", error);
+      return {
+        success: false,
+        message: `LeagueMaster scrape could not complete: ${error instanceof Error ? error.message : String(error)}. Check that migrations 034 and 054 are applied and the latest refresh-team-stats Edge Function is deployed.`,
+      };
+    }
+  };
+
+  teamButton?.addEventListener("click", async () => {
+    const originalLabel = teamButton.textContent.trim();
+    [importButton, rulesButton, teamButton].forEach((button) => {
+      if (button) button.disabled = true;
+    });
+    teamButton.textContent = "Scraping LeagueMaster…";
+    setStatus("Scraping Lee (Main/Ladies) and Abshot (Main) player results and match fixtures from LeagueMaster. This may take a few minutes; each competition is saved only after its complete scrape succeeds.");
+    try {
+      const result = await refreshTeamStats();
+      if (result.success) resetStatsOverview();
       await onImportCompleted();
       const refreshedStatus = document.querySelector("#import-stats-status");
       if (refreshedStatus) {
-        refreshedStatus.textContent = `${completionMessage} ${teamRefreshMessage}`;
-        refreshedStatus.dataset.state =
-          teamRefreshMessage.startsWith("Teams refreshed:") ? "success" : "warning";
+        refreshedStatus.textContent = result.message;
+        refreshedStatus.dataset.state = result.success ? "success" : "warning";
+        refreshedStatus.hidden = false;
+      }
+    } finally {
+      const currentButton =
+        document.querySelector("#update-team-stats-button") || teamButton;
+      if (currentButton) {
+        currentButton.disabled = false;
+        currentButton.textContent = originalLabel;
+      }
+    }
+  });
+
+  importButton.addEventListener("click", async () => {
+    importButton.disabled = true;
+    if (rulesButton) rulesButton.disabled = true;
+    if (teamButton) teamButton.disabled = true;
+    const originalButtonLabel = importButton.textContent.trim();
+    importButton.textContent = "Reading spreadsheets…";
+    setStatus("Reading the competition spreadsheets.");
+    try {
+      const result = await importCompetitionData(supabase, (message) => {
+        importButton.textContent = "Saving spreadsheets…";
+        setStatus(message);
+      });
+      const completionMessage = `Updated ${result.resultCount.toLocaleString()} results for ${result.playerCount.toLocaleString()} players from ${result.sheetCount} spreadsheet tabs.`;
+      resetStatsOverview();
+      importButton.textContent = "Refreshing page data…";
+      setStatus(completionMessage);
+      await onImportCompleted();
+      const refreshedStatus = document.querySelector("#import-stats-status");
+      if (refreshedStatus) {
+        refreshedStatus.textContent = completionMessage;
+        refreshedStatus.dataset.state = "success";
         refreshedStatus.hidden = false;
       }
     } catch (error) {
       setStatus(`Spreadsheet update failed: ${error instanceof Error ? error.message : String(error)}`, "error");
       console.error("Competition data update failed:", error);
     } finally {
-      importButton.disabled = false;
       if (importButton.isConnected) {
+        importButton.disabled = false;
         importButton.textContent = originalButtonLabel;
       } else {
         const currentButton = document.querySelector("#import-stats-button");
@@ -1066,12 +1111,10 @@ export function connectStatsPageControls(supabase, onImportCompleted) {
           currentButton.textContent = originalButtonLabel;
         }
       }
-      if (rulesButton?.isConnected) {
-        rulesButton.disabled = false;
-      } else {
-        const currentRulesButton = document.querySelector("#sync-community-rules-button");
-        if (currentRulesButton) currentRulesButton.disabled = false;
-      }
+      const currentRulesButton = document.querySelector("#sync-community-rules-button");
+      if (currentRulesButton) currentRulesButton.disabled = false;
+      const currentTeamButton = document.querySelector("#update-team-stats-button");
+      if (currentTeamButton) currentTeamButton.disabled = false;
     }
   });
 }
