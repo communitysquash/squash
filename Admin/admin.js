@@ -4,7 +4,9 @@ import {
   importCompetitionData,
   syncCommunityRulesFromSpreadsheet,
 } from "../Membersonly/pages/stats/import.js";
-import { resetOverviewActivity } from "../Membersonly/pages/stats/stats.js";
+import { resetStatsOverview } from "../Membersonly/pages/stats/overview.js";
+import { markSpreadsheetId, syncMarkCoachSessions } from "./coach-session-import.js";
+import { loadCoachSessionPages } from "../Public/coach-sessions.js";
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => {
@@ -346,17 +348,111 @@ export async function renderAvatarReviewPanel(supabase) {
   `;
 }
 
+async function loadToolGrantData(supabase) {
+  const [grantsResult, membersResult] = await Promise.all([
+    supabase.rpc("admin_list_member_tool_grants"),
+    supabase.rpc("admin_list_members"),
+  ]);
+  if (grantsResult.error || membersResult.error) {
+    const loadError = grantsResult.error || membersResult.error;
+    console.error("Member tool grant lists could not load:", loadError.message);
+    return null;
+  }
+  return {
+    grants: grantsResult.data || [],
+    members: membersResult.data || [],
+  };
+}
+
+function toolGrantControlsHtml(kickerLabel, tool, scope, data) {
+  const matchingGrants = (data?.grants || []).filter(
+    (grant) => grant.tool === tool && (!grant.scope || grant.scope === scope),
+  );
+  const holderIds = new Set(matchingGrants.map((grant) => grant.user_id));
+  const unavailable =
+    '<p class="member-note">Tool access is unavailable. Check that migration 053 has been applied.</p>';
+  const grantList = !data
+    ? unavailable
+    : data.members
+        .map((member) => {
+          const held = holderIds.has(member.user_id);
+          return held
+            ? `<button class="admin-tool-grant-member" type="button" disabled>${escapeHtml(member.display_name)} <span>${escapeHtml(member.email)} · already granted</span></button>`
+            : `<button class="admin-tool-grant-member" type="button" data-grant-user="${escapeHtml(member.user_id)}">${escapeHtml(member.display_name)} <span>${escapeHtml(member.email)}</span></button>`;
+        })
+        .join("") || '<p class="member-note">No member accounts found.</p>';
+  const revokeList = !data
+    ? unavailable
+    : matchingGrants
+        .map(
+          (grant) =>
+            `<button class="admin-tool-grant-member" type="button" data-revoke-user="${escapeHtml(grant.user_id)}">${escapeHtml(grant.display_name)} <span>${escapeHtml(grant.email)}</span></button>`,
+        )
+        .join("") || '<p class="member-note">No members have this tool yet.</p>';
+  return `
+      <div class="admin-panel-heading">
+        <div class="member-kicker">${escapeHtml(kickerLabel)}</div>
+        <div class="admin-tool-grant-controls" data-tool="${escapeHtml(tool)}" data-scope="${escapeHtml(scope)}">
+          <button class="button button-outline admin-tool-grant-button" type="button" data-tool-grant-toggle aria-expanded="false">Grant</button>
+          <button class="button button-outline admin-tool-grant-button" type="button" data-tool-revoke-toggle aria-expanded="false">Revoke</button>
+        </div>
+      </div>
+      <div class="admin-tool-grant-picker" data-grant-picker hidden>
+        <p class="member-note">Choose a member to grant this tool:</p>
+        <div class="admin-tool-grant-list">${grantList}</div>
+      </div>
+      <div class="admin-tool-grant-picker" data-revoke-picker hidden>
+        <p class="member-note">Choose a member to remove this tool from:</p>
+        <div class="admin-tool-grant-list">${revokeList}</div>
+      </div>`;
+}
+
 export async function renderAdminPage(supabase, profile) {
-  if (profile.role !== "admin") {
+  const isAdmin = profile.role === "admin";
+  const hasCoachSessionsTool = (profile.tool_grants || []).some(
+    (grant) =>
+      grant.tool === "coach_sessions" &&
+      (!grant.scope || grant.scope === markSpreadsheetId),
+  );
+  if (!isAdmin && !hasCoachSessionsTool) {
     return '<section class="member-panel"><p class="member-error">You do not have permission to view this page.</p></section>';
   }
+  const buildMarkSessionsPanel = (headingHtml) => `
+      <section class="member-panel admin-panel" aria-labelledby="mark-sessions-title">
+        ${headingHtml}
+        <h2 id="mark-sessions-title">Mark's sessions</h2>
+        <p class="member-copy">Pull every tab from Mark's Community Squash spreadsheet into the database. Each saved tab becomes a page in the Racketball section, after Racketball Night, in the standard session layout. Editors only change the values in column C of their tab; run this again after they edit.</p>
+        <div class="admin-import-actions">
+          <button id="sync-mark-sessions-button" class="button button-outline" type="button">Update Mark's sessions</button>
+        </div>
+        <p id="mark-sessions-status" class="admin-import-status" role="status" aria-live="polite" hidden></p>
+      </section>`;
+  const plainMarkHeading = `
+      <div class="admin-panel-heading">
+        <div class="member-kicker">COACH SESSIONS</div>
+      </div>`;
+  if (!isAdmin) {
+    return `
+    <section id="admin-page" class="member-page" aria-labelledby="admin-title">
+      <header class="member-heading">
+        <div>
+          <p class="member-eyebrow">YOUR TOOLS</p>
+          <h1 id="admin-title">Admin</h1>
+          <p class="member-copy">This page shows only the tools granted to your account.</p>
+        </div>
+      </header>
+      ${buildMarkSessionsPanel(plainMarkHeading)}
+    </section>
+  `;
+  }
+  const toolGrantData = await loadToolGrantData(supabase);
   return `
     <section id="admin-page" class="member-page" aria-labelledby="admin-title">
       <header class="member-heading">
         <div>
           <p class="member-eyebrow">ACCOUNT ADMINISTRATION</p>
           <h1 id="admin-title">Admin</h1>
-          <p class="member-copy">This tab is only shown to administrator accounts. Ordinary members can access the other tabs in Members and Stats.</p>
+          <p class="member-copy">Administrators see every tool. Members with a granted tool only see that tool here.</p>
         </div>
       </header>
       <section class="member-panel admin-panel" aria-labelledby="member-link-title">
@@ -401,6 +497,7 @@ export async function renderAdminPage(supabase, profile) {
           <p id="sync-community-rules-status" class="admin-import-status" role="status" aria-live="polite" hidden></p>
         </div>
       </section>
+      ${buildMarkSessionsPanel(toolGrantControlsHtml("COACH SESSIONS", "coach_sessions", markSpreadsheetId, toolGrantData))}
       <section class="member-panel admin-panel design-tests-panel" aria-labelledby="design-tests-title">
         <div class="member-kicker">BRAND EXPLORATION</div>
         <h2 id="design-tests-title">Design tests</h2>
@@ -443,6 +540,88 @@ export function connectAvatarReviewControls(supabase, onChange) {
 }
 
 export function connectAdminControls(supabase, onChange = () => {}) {
+  connectMarkSessionsControls(supabase, onChange);
+
+  document.querySelectorAll(".admin-tool-grant-controls").forEach((controls) => {
+    const panel = controls.closest(".admin-panel");
+    if (!panel) return;
+    const grantPicker = panel.querySelector("[data-grant-picker]");
+    const revokePicker = panel.querySelector("[data-revoke-picker]");
+    const grantToggle = controls.querySelector("[data-tool-grant-toggle]");
+    const revokeToggle = controls.querySelector("[data-tool-revoke-toggle]");
+    const setPanelStatus = (message, state = "progress") => {
+      const status = panel.querySelector(".admin-import-status");
+      if (!status) return;
+      status.textContent = message;
+      status.dataset.state = state;
+      status.hidden = !message;
+    };
+    const closePickers = () => {
+      if (grantPicker) grantPicker.hidden = true;
+      if (revokePicker) revokePicker.hidden = true;
+      grantToggle?.setAttribute("aria-expanded", "false");
+      revokeToggle?.setAttribute("aria-expanded", "false");
+    };
+    const togglePicker = (picker, toggle) => {
+      if (!picker) return;
+      const opening = picker.hidden;
+      closePickers();
+      if (opening) {
+        picker.hidden = false;
+        toggle?.setAttribute("aria-expanded", "true");
+      }
+    };
+    grantToggle?.addEventListener("click", () =>
+      togglePicker(grantPicker, grantToggle),
+    );
+    revokeToggle?.addEventListener("click", () =>
+      togglePicker(revokePicker, revokeToggle),
+    );
+
+    panel.addEventListener("click", async (event) => {
+      const grantButton = event.target.closest("[data-grant-user]");
+      const revokeButton = event.target.closest("[data-revoke-user]");
+      const button = grantButton || revokeButton;
+      if (!button || button.disabled) return;
+      const isGrant = Boolean(grantButton);
+      button.disabled = true;
+      setPanelStatus(
+        isGrant ? "Granting tool access…" : "Revoking tool access…",
+      );
+      const { error } = await supabase.rpc(
+        isGrant ? "admin_grant_member_tool" : "admin_revoke_member_tool",
+        {
+          target_user_id: button.dataset.grantUser || button.dataset.revokeUser,
+          tool_name: controls.dataset.tool,
+          tool_scope: controls.dataset.scope || "",
+        },
+      );
+      if (error) {
+        console.error("Member tool access update failed:", error.message);
+        setPanelStatus(
+          `Tool access could not be ${isGrant ? "granted" : "revoked"}: ${error.message}`,
+          "error",
+        );
+        button.disabled = false;
+        return;
+      }
+      await onChange();
+      const refreshedControls = document.querySelector(
+        `.admin-tool-grant-controls[data-tool="${controls.dataset.tool}"][data-scope="${controls.dataset.scope}"]`,
+      );
+      const refreshedPanel = refreshedControls?.closest(".admin-panel");
+      const refreshedStatus =
+        refreshedPanel?.querySelector(".admin-import-status");
+      if (refreshedStatus) {
+        refreshedStatus.textContent = isGrant
+          ? "Tool granted."
+          : "Tool revoked.";
+        refreshedStatus.dataset.state = "success";
+        refreshedStatus.hidden = false;
+      }
+    });
+  });
+
   document.querySelector("#community-title-award-form")?.addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -685,6 +864,57 @@ export function connectAdminControls(supabase, onChange = () => {}) {
   });
 }
 
+export function connectMarkSessionsControls(supabase, onChange = () => {}) {
+  const markSessionsButton = document.querySelector("#sync-mark-sessions-button");
+  const markSessionsStatus = document.querySelector("#mark-sessions-status");
+  const setMarkSessionsStatus = (message, state = "progress") => {
+    if (!markSessionsStatus) return;
+    markSessionsStatus.textContent = message;
+    markSessionsStatus.dataset.state = state;
+    markSessionsStatus.hidden = !message;
+  };
+  markSessionsButton?.addEventListener("click", async () => {
+    const originalLabel = markSessionsButton.textContent.trim();
+    markSessionsButton.disabled = true;
+    markSessionsButton.textContent = "Updating Mark's sessions…";
+    setMarkSessionsStatus("Reading Mark's spreadsheet.");
+    try {
+      const result = await syncMarkCoachSessions(supabase, (message) => {
+        setMarkSessionsStatus(message);
+      });
+      try {
+        await loadCoachSessionPages(supabase, { force: true });
+      } catch (refreshError) {
+        console.error("Coach session tabs could not be refreshed:", refreshError);
+      }
+      const skippedNote = result.skipped.length
+        ? ` Skipped ${result.skipped.length} incomplete tab${result.skipped.length === 1 ? "" : "s"}: ${result.skipped.map((entry) => entry.tabName).join(", ")}.`
+        : "";
+      const completionMessage = `Saved ${result.count.toLocaleString()} coach session${result.count === 1 ? "" : "s"} from ${result.totalTabs.toLocaleString()} spreadsheet tabs.${skippedNote} They now appear in the Racketball section after Racketball Night.`;
+      await onChange();
+      const refreshedStatus = document.querySelector("#mark-sessions-status");
+      if (refreshedStatus) {
+        refreshedStatus.textContent = completionMessage;
+        refreshedStatus.dataset.state = result.skipped.length ? "warning" : "success";
+        refreshedStatus.hidden = false;
+      }
+    } catch (error) {
+      setMarkSessionsStatus(
+        `Mark's sessions update failed: ${error instanceof Error ? error.message : String(error)} Check that migrations 052 and 053 have been applied and the spreadsheet is shared with anyone with the link.`,
+        "error",
+      );
+      console.error("Mark's coach sessions sync failed:", error);
+    } finally {
+      const currentButton =
+        document.querySelector("#sync-mark-sessions-button") || markSessionsButton;
+      if (currentButton) {
+        currentButton.disabled = false;
+        currentButton.textContent = originalLabel;
+      }
+    }
+  });
+}
+
 export function connectStatsPageControls(supabase, onImportCompleted) {
   const importButton = document.querySelector("#import-stats-button");
   const status = document.querySelector("#import-stats-status");
@@ -712,7 +942,7 @@ export function connectStatsPageControls(supabase, onImportCompleted) {
       const result = await syncCommunityRulesFromSpreadsheet(supabase, (message) => {
         setRulesStatus(message);
       });
-      resetOverviewActivity();
+      resetStatsOverview();
       const completionMessage = `Synced Community Points rules and ${result.titleCount.toLocaleString()} titles; recalculated Community Points for ${result.playerCount.toLocaleString()} players.`;
       await onImportCompleted();
       const refreshedStatus = document.querySelector("#sync-community-rules-status");
@@ -811,7 +1041,7 @@ export function connectStatsPageControls(supabase, onImportCompleted) {
         teamRefreshMessage = `LeagueMaster scrape could not complete: ${error instanceof Error ? error.message : String(error)}. Check that migration 034 is applied and the latest refresh-team-stats Edge Function is deployed.`;
       }
       const completionMessage = `Updated ${result.resultCount.toLocaleString()} results for ${result.playerCount.toLocaleString()} players from ${result.sheetCount} spreadsheet tabs.`;
-      resetOverviewActivity();
+      resetStatsOverview();
       importButton.textContent = "Refreshing page data…";
       setStatus(`Step 3 of 3: ${completionMessage} ${teamRefreshMessage}`);
       await onImportCompleted();
