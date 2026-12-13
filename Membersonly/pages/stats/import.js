@@ -14,7 +14,7 @@ const sectionHeadings = [
   "Generation cup",
 ];
 
-function parseCsv(text) {
+export function parseCsv(text) {
   const rows = [];
   let row = [];
   let field = "";

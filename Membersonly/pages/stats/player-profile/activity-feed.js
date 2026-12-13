@@ -169,6 +169,9 @@ export function renderProfileActivityPanel(
           const leveledUp = item.previous_level !== null &&
             item.new_level !== null &&
             Number(item.new_level) > Number(item.previous_level);
+          if (!competitionProgress && !titleUnlocks.length && !gainedCommunityPoints && !climbedCommunityRank && !leveledUp) {
+            return "";
+          }
           const date = new Date(item.created_at);
           const dateLabel = Number.isNaN(date.getTime())
             ? "Date unavailable"
@@ -188,9 +191,6 @@ export function renderProfileActivityPanel(
                   : ""}
                 ${leveledUp
                   ? `<div class="profile-feed-level-up"><span>${isOwnProfile ? "Congratulations!" : `Level-up achievement for ${escapeHtml(playerName)}`}</span><strong>${isOwnProfile ? "You are" : `${escapeHtml(playerName)} is`} now Level ${formatPoints(item.new_level)}</strong></div>`
-                  : ""}
-                ${!competitionProgress && !titleUnlocks.length && !gainedCommunityPoints && !climbedCommunityRank && !leveledUp
-                  ? `<p class="profile-feed-generic">${possessiveSubject} competition progress was updated.</p>`
                   : ""}
               </div>
             </li>

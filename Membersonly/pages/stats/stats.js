@@ -1,26 +1,15 @@
 import { renderPlayerProfile } from "./player-profile.js";
-import { mergeDuplicateTitleActivity } from "./player-profile/utils.js";
 import { renderCommunityPointsPage } from "./points-formula.js";
 import {
-  competitionName,
+  renderStatsOverviewPage,
+} from "./overview.js";
+import {
   competitionPointsLabel,
 } from "../competition-points.js";
 
 let activePlayerProfileKey = null;
 let showAllProfileShouts = false;
 let showAllProfileActivity = false;
-let overviewActivityRows = null;
-let overviewActivityHasMore = false;
-let overviewActivityLoading = false;
-let overviewActivityError = "";
-const overviewActivityPageSize = 100;
-const overviewActivityFetchSize = overviewActivityPageSize + 1;
-
-export function resetOverviewActivity() {
-  overviewActivityRows = null;
-  overviewActivityHasMore = false;
-  overviewActivityError = "";
-}
 
 const pageCompetitionIds = {
   "box-leagues": "boxleagues",
@@ -64,31 +53,6 @@ function formatOrdinal(value) {
 
 function formatPoints(value) {
   return formatNumber(value);
-}
-
-function formatTeamMatchActivity(match) {
-  const date = new Date(`${match.played_on}T00:00:00`);
-  const dateLabel = Number.isNaN(date.getTime())
-    ? String(match.played_on || "Date unavailable")
-    : date.toLocaleDateString([], { dateStyle: "medium" });
-  const gameScore =
-    match.games_won !== null && match.games_won !== undefined &&
-    match.games_lost !== null && match.games_lost !== undefined
-      ? ` · ${formatNumber(match.games_won)}–${formatNumber(match.games_lost)}`
-      : "";
-  const result = match.result ? `${match.result}${gameScore}` : "Result pending";
-  const division = match.division_name || (
-    match.division_number ? `Division ${match.division_number}` : "Division unavailable"
-  );
-  return `${dateLabel} · ${match.team_name || `Team ${match.team_number}`} vs ${match.opponent_team_name || "opponents"} · ${match.opponent_name || "Opponent unavailable"} · ${division} · String ${formatNumber(match.string_position)} · ${result}`;
-}
-
-function teamActivityLabel(competition) {
-  return ({
-    teams: "Main",
-    ladies_teams: "Ladies",
-    racketball_teams: "Racketball",
-  })[competition] || "Team";
 }
 
 function playerProfileLink(name, playerKey) {
@@ -540,209 +504,6 @@ async function renderTeamsPage(supabase) {
   `;
 }
 
-function renderStatsActivity(activity, hasMore) {
-  const displayActivity = mergeDuplicateTitleActivity(activity);
-  if (!displayActivity.length) {
-    return `
-      <div class="stats-empty">
-        <h3>No player changes recorded yet</h3>
-        <p>Community Points, rank improvements, levels, team results and title unlocks appear here as activity is recorded.</p>
-      </div>
-    `;
-  }
-
-  return `
-    <div class="table-wrap">
-      <table class="member-table">
-        <thead><tr>
-          <th scope="col">Update</th>
-          <th scope="col">Player</th>
-          <th scope="col">Change</th>
-          <th scope="col">Event</th>
-          <th scope="col">Recorded</th>
-        </tr></thead>
-        <tbody>
-          ${displayActivity.map((item) => {
-            const changes = [];
-            const gained = Number(item.points_gained);
-            const gainedCommunityPoints = Number.isFinite(gained) && gained > 0;
-            const competitions = Array.isArray(item.changed_competitions)
-              ? item.changed_competitions.filter(
-                  (entry) =>
-                    Number(entry.points_gained) > 0 ||
-                    (entry.competition === "titles" && entry.title) ||
-                    (Array.isArray(entry.team_matches) && entry.team_matches.length > 0),
-                )
-              : [];
-            const titleUnlocks = competitions.filter(
-              (entry) => entry.competition === "titles" && entry.title,
-            );
-            if (gainedCommunityPoints) {
-              changes.push(`+${formatPoints(gained)} Community Points`);
-            }
-            if (titleUnlocks.length && !gainedCommunityPoints) {
-              changes.push(titleUnlocks.length === 1
-                ? "Title unlocked"
-                : `${titleUnlocks.length} titles unlocked`);
-            }
-            competitions.forEach((entry) => {
-              if (Array.isArray(entry.team_matches) || entry.competition === "titles") return;
-              changes.push(
-                `${competitionName(entry.competition)}: +${formatPoints(entry.points_gained)} ${competitionPointsLabel(entry.competition)}`,
-              );
-            });
-            competitions
-              .filter((entry) => Array.isArray(entry.team_matches))
-              .forEach((entry) => {
-                changes.push(
-                  `${entry.team_matches.length} ${teamActivityLabel(entry.competition)} team match ${entry.team_matches.length === 1 ? "result" : "results"} added or updated`,
-                );
-              });
-            const rankChanged = item.previous_rank !== null && item.previous_rank !== undefined &&
-              item.new_rank !== null && item.new_rank !== undefined &&
-              gainedCommunityPoints &&
-              Number(item.new_rank) < Number(item.previous_rank);
-            if (rankChanged) {
-              changes.push(`Community rank #${formatNumber(item.previous_rank)} → #${formatNumber(item.new_rank)}`);
-            }
-            const leveledUp = item.previous_level !== null && item.previous_level !== undefined &&
-              item.new_level !== null && item.new_level !== undefined &&
-              Number(item.new_level) > Number(item.previous_level);
-            if (leveledUp) {
-              changes.push(`Level ${formatNumber(item.previous_level)} → ${formatNumber(item.new_level)}`);
-            }
-            if (!changes.length) return "";
-            const recorded = new Date(item.created_at);
-            const recordedLabel = Number.isNaN(recorded.getTime())
-              ? "Date unavailable"
-              : recorded.toLocaleString([], {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                });
-            return `
-              <tr>
-                <td>${titleUnlocks.length
-                  ? "Title unlocked"
-                  : competitions.some((entry) => Array.isArray(entry.team_matches))
-                    ? "Team results updated"
-                  : leveledUp
-                    ? "Level up"
-                    : rankChanged
-                      ? "Community rank climbed"
-                      : "Community Points gained"}</td>
-                <td>${playerProfileLink(item.player_name, item.player_key)}</td>
-                <td>${changes.map(escapeHtml).join(" · ")}</td>
-                <td>${competitions.length
-                  ? competitions.map((entry) => {
-                      if (Array.isArray(entry.team_matches)) {
-                        return `<div class="stats-activity-event"><strong>${escapeHtml(teamActivityLabel(entry.competition))} team results · ${escapeHtml(entry.season || "Season")}</strong><ul>${entry.team_matches.map((match) => `<li>${escapeHtml(formatTeamMatchActivity(match))}</li>`).join("")}</ul></div>`;
-                      }
-                      if (entry.competition === "titles" && entry.title) {
-                        const titleDetails = [];
-                        if (
-                          entry.rank !== null &&
-                          entry.rank !== undefined &&
-                          Number.isInteger(Number(entry.rank))
-                        ) {
-                          titleDetails.push(`Rank ${formatNumber(entry.rank)}`);
-                        }
-                        titleDetails.push(
-                          `+${formatPoints(entry.points_gained)} Community ${Number(entry.points_gained) === 1 ? "Point" : "Points"}`,
-                        );
-                        return `<div class="stats-activity-event"><strong>Title unlocked: ${escapeHtml(entry.title)}</strong><span>${titleDetails.map(escapeHtml).join(" · ")}</span></div>`;
-                      }
-                      const eventName = competitionName(entry.competition);
-                      const eventChanges = [
-                        `+${formatPoints(entry.points_gained)} ${competitionPointsLabel(entry.competition)}`,
-                      ];
-                      const previousSeasonRank = Number(entry.previous_rank);
-                      const newSeasonRank = Number(entry.new_rank);
-                      if (
-                        Number.isInteger(previousSeasonRank) &&
-                        Number.isInteger(newSeasonRank) &&
-                        newSeasonRank > 0 &&
-                        newSeasonRank < previousSeasonRank
-                      ) {
-                        eventChanges.push(
-                          `${entry.season || "Season"} rank #${formatNumber(previousSeasonRank)} → #${formatNumber(newSeasonRank)}`,
-                        );
-                      }
-                      const previousAllTimeRank = Number(entry.all_time_previous_rank);
-                      const newAllTimeRank = Number(entry.all_time_new_rank);
-                      if (
-                        Number.isInteger(previousAllTimeRank) &&
-                        Number.isInteger(newAllTimeRank) &&
-                        newAllTimeRank > 0 &&
-                        newAllTimeRank < previousAllTimeRank
-                      ) {
-                        eventChanges.push(
-                          `All-time rank #${formatNumber(previousAllTimeRank)} → #${formatNumber(newAllTimeRank)}`,
-                        );
-                      }
-                      return `<div class="stats-activity-event"><strong>${escapeHtml(eventName)}</strong><span>${eventChanges.map(escapeHtml).join(" · ")}</span></div>`;
-                    }).join("")
-                  : "—"}</td>
-                <td>${escapeHtml(recordedLabel)}</td>
-              </tr>
-            `;
-          }).join("")}
-        </tbody>
-      </table>
-    </div>
-    ${hasMore ? `
-      <button class="button button-outline stats-activity-load-more" type="button" ${overviewActivityLoading ? "disabled" : ""}>
-        ${overviewActivityLoading ? "Loading updates…" : "Load 100 more"}
-      </button>
-    ` : '<p class="member-note">You are viewing the complete update history.</p>'}
-    ${overviewActivityError ? `<p class="member-error" role="status">${escapeHtml(overviewActivityError)}</p>` : ""}
-  `;
-}
-
-function renderOverview(stats, leaderboard, activity, hasMoreActivity) {
-  const competitionResults = stats.filter((row) => row.competition_id !== "titles");
-  const competitions = new Set(competitionResults.map((row) => row.competition_id));
-
-  return `
-    <section class="stats-results">
-      <div class="stats-page-heading">
-        <div>
-          <p class="member-eyebrow">THE COMMUNITY SCOREBOARD</p>
-          <h1>Competition stats</h1>
-          <p class="member-copy">
-            Competition results and player progress from the historic squash
-            community records.
-          </p>
-        </div>
-      </div>
-      <div class="stats-summary-grid">
-        <article class="member-panel stats-summary-card">
-          <span>RESULTS</span><strong>${competitionResults.length.toLocaleString()}</strong>
-          <small>Available to signed-in members</small>
-        </article>
-        <article class="member-panel stats-summary-card">
-          <span>COMPETITIONS</span><strong>${competitions.size.toLocaleString()}</strong>
-          <small>With imported results</small>
-        </article>
-        <article class="member-panel stats-summary-card">
-          <span>PLAYERS</span><strong>${leaderboard.length.toLocaleString()}</strong>
-          <small>On the Community Points leaderboard</small>
-        </article>
-      </div>
-      <div class="member-panel stats-table-panel">
-        <div class="stats-section-heading"><h2>Player progress history</h2><span>${activity.length.toLocaleString()} updates</span></div>
-        <p class="member-copy">Community Points, team results, rank improvements, level-ups and title unlocks are shown newest first.</p>
-        ${renderStatsActivity(activity, hasMoreActivity)}
-      </div>
-      <p class="member-note">
-        The member site displays imported results using each member’s name-sharing
-        choice. The original Google spreadsheets are separately published and
-        may remain accessible outside this site until their sharing settings
-        are changed.
-      </p>
-    </section>
-  `;
-}
-
 async function renderLeaderboard(supabase) {
   const { data: leaderboard, error } = await supabase.rpc(
     "community_leaderboard_recent_points",
@@ -911,11 +672,6 @@ async function renderProfiles(supabase) {
 }
 
 export async function renderStatsPage(supabase, page) {
-  if (page.id !== "stats-overview") {
-    overviewActivityRows = null;
-    overviewActivityHasMore = false;
-    overviewActivityError = "";
-  }
   try {
     if (page.id === "leaderboard" && activePlayerProfileKey) {
       return await renderPlayerProfile(
@@ -927,29 +683,7 @@ export async function renderStatsPage(supabase, page) {
     }
 
     if (page.id === "stats-overview") {
-      const [stats, leaderboard] = await Promise.all([
-        loadView(supabase, "member_competition_stats", "*", competitionStatsOrder),
-        loadView(supabase, "member_leaderboard"),
-      ]);
-      if (overviewActivityRows === null) {
-        const activityResult = await supabase.rpc(
-          "community_recent_stats_activity",
-          { limit_count: overviewActivityFetchSize, offset_count: 0 },
-        );
-        if (activityResult.error) {
-          console.error("Recent stats activity load failed:", activityResult.error.message);
-          throw new Error("Recent stats activity could not be loaded. Please check that migration 021 has been applied.");
-        }
-        const fetchedRows = activityResult.data || [];
-        overviewActivityHasMore = fetchedRows.length > overviewActivityPageSize;
-        overviewActivityRows = fetchedRows.slice(0, overviewActivityPageSize);
-      }
-      return renderOverview(
-        stats,
-        leaderboard,
-        overviewActivityRows,
-        overviewActivityHasMore,
-      );
+      return await renderStatsOverviewPage(supabase);
     }
 
     if (page.id === "leaderboard") {
@@ -1009,41 +743,6 @@ export async function renderStatsPage(supabase, page) {
   } catch (error) {
     return renderError(error.message);
   }
-}
-
-export function connectStatsActivityControls(supabase, onChange) {
-  const button = document.querySelector(".stats-activity-load-more");
-  if (!button || overviewActivityLoading) return;
-
-  button.addEventListener("click", async () => {
-    if (overviewActivityLoading || !overviewActivityHasMore) return;
-    overviewActivityLoading = true;
-    overviewActivityError = "";
-    button.disabled = true;
-    button.textContent = "Loading updates…";
-
-    try {
-      const { data, error } = await supabase.rpc(
-        "community_recent_stats_activity",
-        {
-          limit_count: overviewActivityFetchSize,
-          offset_count: overviewActivityRows.length,
-        },
-      );
-      if (error) throw error;
-
-      const fetchedRows = data || [];
-      overviewActivityRows.push(...fetchedRows.slice(0, overviewActivityPageSize));
-      overviewActivityHasMore = fetchedRows.length > overviewActivityPageSize;
-    } catch (error) {
-      console.error("Loading more stats activity failed:", error);
-      overviewActivityError =
-        "More progress updates could not be loaded. Check your connection and try again.";
-    } finally {
-      overviewActivityLoading = false;
-      await onChange();
-    }
-  });
 }
 
 export function setActivePlayerProfile(playerKey) {

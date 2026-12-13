@@ -30,7 +30,7 @@ export async function renderPlayerProfile(
       target_player_key: playerKey,
       include_all_shouts: showAllShouts,
     }),
-    supabase.rpc("community_player_activity", {
+    supabase.rpc("community_player_progress_activity", {
       target_player_key: playerKey,
       include_all_history: true,
     }),

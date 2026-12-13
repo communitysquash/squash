@@ -20,11 +20,12 @@ import {
   connectStatsPageControls,
 } from "../Admin/admin.js";
 import {
-  connectStatsActivityControls,
   setActivePlayerProfile,
   setPlayerProfileActivityExpanded,
   setPlayerProfileShoutsExpanded,
 } from "./pages/stats/stats.js";
+import { connectStatsOverviewControls } from "./pages/stats/overview.js";
+import { loadCoachSessionPages } from "../Public/coach-sessions.js";
 import { connectPlayerProfileControls } from "./pages/stats/player-profile.js";
 
 const elements = {
@@ -48,6 +49,27 @@ let pendingStatsHighlightSeason = null;
 let pendingStatsHighlightAllTime = false;
 let renderVersion = 0;
 
+function canAccessAdminPage(profile) {
+  return (
+    profile?.role === "admin" ||
+    (profile?.tool_grants || []).length > 0
+  );
+}
+
+async function loadCurrentToolGrants() {
+  try {
+    const { data, error } = await supabase.rpc("current_member_tool_grants");
+    if (error) {
+      console.error("Member tool grants could not be loaded:", error.message);
+      return [];
+    }
+    return data || [];
+  } catch (error) {
+    console.error("Member tool grants could not be loaded:", error);
+    return [];
+  }
+}
+
 function getActiveSection() {
   return sections.find((section) => section.id === activeSectionId);
 }
@@ -55,7 +77,7 @@ function getActiveSection() {
 function getVisiblePages(section) {
   return section.pages.filter(
     (page) =>
-      (!page.adminOnly || currentProfile?.role === "admin") &&
+      (!page.adminOnly || canAccessAdminPage(currentProfile)) &&
       (!page.linkedOnly ||
         Boolean(currentProfile?.player_key) ||
         currentProfile?.role === "admin"),
@@ -105,6 +127,13 @@ async function renderContent() {
     section.id === "stats" && activeStatsPageOverride === "points"
       ? { id: "points", label: "Community Points" }
       : navigationPage;
+  if (section.id === "racketball") {
+    try {
+      await loadCoachSessionPages(supabase, { force: true });
+    } catch (error) {
+      console.error("Coach sessions could not be refreshed:", error);
+    }
+  }
   elements.pageTabs.innerHTML = renderPageTabs(
     getVisiblePages(section),
     navigationPage.id,
@@ -176,17 +205,17 @@ async function renderContent() {
     );
   }
   if (section.id === "stats" && page.id === "stats-overview") {
-    connectStatsActivityControls(supabase, async () => {
-      await renderContent();
-    });
+    connectStatsOverviewControls(supabase);
   }
-  if (section.id === "members" && page.id === "admin" && currentProfile?.role === "admin") {
+  if (section.id === "members" && page.id === "admin" && canAccessAdminPage(currentProfile)) {
     connectAdminControls(supabase, async () => {
       await renderContent();
     });
-    connectStatsPageControls(supabase, async () => {
-      await renderContent();
-    });
+    if (currentProfile?.role === "admin") {
+      connectStatsPageControls(supabase, async () => {
+        await renderContent();
+      });
+    }
   }
   if (section.id === "stats" && page.id !== "stats-overview") {
     connectStatsFilters();
@@ -627,7 +656,7 @@ document.addEventListener("click", async (event) => {
     );
     if (
       !page ||
-      (page.adminOnly && currentProfile?.role !== "admin") ||
+      (page.adminOnly && !canAccessAdminPage(currentProfile)) ||
       (page.linkedOnly &&
         !currentProfile?.player_key &&
         currentProfile?.role !== "admin")
@@ -657,7 +686,8 @@ window.addEventListener("member-profile-updated", async () => {
     return;
   }
   currentProfile = data;
-  if (activePageId === "admin" && currentProfile.role !== "admin") {
+  currentProfile.tool_grants = await loadCurrentToolGrants();
+  if (activePageId === "admin" && !canAccessAdminPage(currentProfile)) {
     activePageId = "my-account";
   }
   if (activePageId === "community" && !currentProfile.player_key) {
@@ -697,6 +727,13 @@ async function startMemberSite() {
     currentProfile = null;
   } else {
     currentProfile = profile;
+    currentProfile.tool_grants = await loadCurrentToolGrants();
+  }
+
+  try {
+    await loadCoachSessionPages(supabase);
+  } catch (error) {
+    console.error("Coach sessions could not be loaded:", error);
   }
 
   renderHeader();
