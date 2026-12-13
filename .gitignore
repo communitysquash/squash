@@ -1,0 +1,13 @@
+# Local tooling state — never commit
+loginsystem/supabase/.temp/
+
+# Secrets and environment
+.env
+.env.*
+
+# Dependencies / build output if ever introduced
+node_modules/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db

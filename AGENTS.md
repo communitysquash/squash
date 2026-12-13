@@ -1,0 +1,127 @@
+# Working on The Squash Community website — read this first
+
+This file is for any AI agent or developer picking up the site. It is the
+single source of truth for how the project is organised and deployed.
+**Do not guess the layout — follow this file.**
+
+## For Paul (the site owner)
+
+- Always work in the **`squash-repo`** folder on the Desktop
+  (`C:\Users\Paul\Desktop\squash-repo`). That is the real GitHub repo.
+  The older `leesquash` folder is only a backup — do not upload from it.
+- To make a change, open that folder with your agent and say:
+  *"Read AGENTS.md, make the change, test it, commit and push, and wait
+  for the deploy to go green."*
+- **Never upload whole folders through the GitHub website.** That caused
+  the overlapping failed deploys in December 2026. Changes go through Git.
+- After a push, check the repo's **Actions** tab: only start the next
+  change once the run is green.
+- Database changes are separate: when an agent adds a migration file,
+  you run it once in the Supabase SQL Editor (in number order), then the
+  agent commits and pushes the code.
+
+## Agent instructions
+
+### Repository layout
+
+The git repo root is the website root. It is plain HTML/CSS/JS with
+**no build step** — ES modules served as-is. Paths are case-sensitive
+on GitHub Pages, so match folder/file case exactly (`Public`,
+`Membersonly`, `Admin`, `loginsystem`).
+
+- `index.html` — redirects to `Public/index.html`.
+- `Public/` — public website (sections defined in `Public/config.js`;
+  pages in `Public/pages/<section>/`; `Public/app.js` is the entry).
+- `Membersonly/` — signed-in members area (entry `Membersonly/app.js`,
+  sections in `Membersonly/config.js`, which reuses the public sections).
+- `Admin/` — admin panel, only loaded inside the members area.
+- `loginsystem/` — sign-in (`index.html`, `app.js`, `config.js` with the
+  public publishable key only — **never commit a service-role key or any
+  secret**), plus `supabase/migrations/` and `supabase/functions/`.
+- `squash/` and the loose legacy folders at the root
+  (`achievements/`, `competitions/`, `scripts/`, etc.) — **do not
+  delete, move or rename these**, even though they look duplicated.
+  Live code still references them (e.g. `squash/scripts/configuration.js`)
+  and old URLs may point at them. Cleanup is a separate, deliberate task.
+
+### Running locally
+
+From the repo root:
+
+```powershell
+$env:PORT = 5500
+node Public/preview.js
+```
+
+Then open `http://127.0.0.1:5500/`. The preview server sends
+`Cache-Control: no-store`, so a normal reload picks up changes;
+hard-reload (Ctrl+F5) if something looks stale.
+
+### Deploying (every change, every time)
+
+1. `git status` — know exactly which files changed and why.
+2. Run `node --check` on every changed `.js` file. Test in the browser.
+3. Commit only the intended files with a clear message.
+4. `git push`.
+5. **Wait for the GitHub Actions "pages build and deployment" run to go
+   green before making or pushing the next change.** Overlapping
+   deploys cause the "Deployment failed, try again later" failures.
+   If a run fails only at the deploy step, wait a few minutes and
+   re-run it; pushing again straight away makes it worse.
+6. Never force-push. Never commit `.temp/` folders, `.env` files, or
+   test triggers like `DEPLOY.txt`. (A leftover `DEPLOY.txt` from
+   December 2026 may still exist on GitHub — harmless; delete via
+   github.dev if convenient.)
+
+### Database migrations
+
+- Migrations live in `loginsystem/supabase/migrations/`, numbered
+  sequentially (`001_...`, `002_...`). Read the latest ones before
+  adding a new migration; match their style (security-definer
+  functions, `revoke all ... from public, anon, authenticated`, then
+  grant to `authenticated`).
+- **Never edit a migration that has already been applied.** Create a
+  new numbered migration instead.
+- The agent creates the file; Paul runs it in the Supabase SQL Editor.
+  Code that depends on a migration must not be pushed as if it were
+  already applied — tell Paul to run it first.
+- Current state (December 2026): migrations up to `053` are applied.
+  Highlights: `048` messages store (`community_progress_messages`),
+  `049` rebuild no longer records rank-only changes, `050` player feed
+  from messages, `051` live Stats overview from messages, `052` coach
+  session pages from spreadsheets, `053` scoped tool grants
+  (`member_tool_grants`, `has_tool_grant()`).
+
+### Access model
+
+- `member_profiles.role` is `member` or `admin`. Only admins see every
+  admin tool.
+- Other members can hold **tool grants** (`member_tool_grants`:
+  one tool, optionally scoped to one spreadsheet/section, e.g.
+  `coach_sessions` scoped to Mark's spreadsheet ID). Granted members
+  see only their tools in Admin, and database functions check the same
+  grant. Grant/revoke via the buttons beside the tool's title in the
+  Admin panel (full admins only).
+
+### Known unfinished / deferred work
+
+- **Member Points page** still uses the old `community_my_points_activity`
+  reader — planned next step is moving it onto the messages store like
+  the overview and player feed already were.
+- **Merged player accounts** — a known tricky deferred issue. Player
+  identity is based on the player name; do not attempt a fix without
+  discussing it with Paul first.
+- Old database readers (`community_recent_stats_activity`,
+  `community_player_activity`, `admin_preview_*`) still exist in the
+  database but the site no longer calls them. Leave them in place.
+
+### Style of work
+
+- Keep changes small, consistent with surrounding code, and low-risk.
+  Do not break working pages to finish a feature.
+- Paul is not a coder: summaries must be plain language, short, and
+  focused on what changed and what he needs to do (usually: run a
+  migration, click a button, check Actions is green). Do not drown him
+  in detail.
+- Verify before claiming success: syntax-check changed files, view the
+  page locally, and confirm the deploy is green.
