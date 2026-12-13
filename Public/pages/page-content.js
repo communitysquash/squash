@@ -7,6 +7,7 @@ import { renderFridayClubnight } from "./juniors/friday-clubnight.js";
 import { renderSupersquashSunday } from "./juniors/supersquash-sunday.js";
 import { renderGenerationCup } from "./juniors/generation-cup.js";
 import { renderRacketballNight } from "./racketball/racketball-night.js";
+import { renderCoachSessionPage } from "./racketball/coach-session.js";
 import { renderAbout } from "./squash/about.js";
 import { renderCurryShield } from "./events/curry-shield.js";
 import { renderClubChampionships } from "./events/club-championships.js";
@@ -46,7 +47,9 @@ export function renderPageContent(section, page) {
           : section.id === "events"
             ? eventPageRenderers[page.id]
             : undefined;
-  const content = renderer?.() || "";
+  const content = page.coachSession
+    ? renderCoachSessionPage(page.coachSession)
+    : renderer?.() || "";
 
   return `
     <section

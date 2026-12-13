@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const port = Number(process.env.PORT) || 8000;
 const contentTypes = {
   ".css": "text/css",
   ".html": "text/html",
@@ -30,9 +31,10 @@ createServer((request, response) => {
 
     response.writeHead(200, {
       "Content-Type": `${contentTypes[path.extname(filePath)] || "application/octet-stream"}; charset=utf-8`,
+      "Cache-Control": "no-store",
     });
     response.end(content);
   });
-}).listen(8000, "127.0.0.1", () => {
-  console.log("The Squash Community preview: http://localhost:8000");
+}).listen(port, "127.0.0.1", () => {
+  console.log(`The Squash Community preview: http://localhost:${port}`);
 });

@@ -5,6 +5,7 @@ import { renderSignup } from "./elements/signup/signup.js";
 import { renderSectionTabs } from "./elements/section/section.js";
 import { renderPageTabs } from "./elements/tabs/tabs.js";
 import { renderPageContent } from "./pages/page-content.js";
+import { loadCoachSessionPages } from "./coach-sessions.js";
 import { connectGuestbook } from "./pages/guestbook.js";
 
 const elements = {
@@ -95,6 +96,42 @@ async function initializeGuestbook() {
   }
 }
 
+let coachSessionsClient = null;
+
+async function initializeCoachSessions() {
+  try {
+    const [{ createClient }, { supabaseConfig }] = await Promise.all([
+      import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm"),
+      import("../loginsystem/config.js"),
+    ]);
+    coachSessionsClient = createClient(supabaseConfig.url, supabaseConfig.publishableKey);
+    const addedPages = await loadCoachSessionPages(coachSessionsClient);
+    if (addedPages.length && activeSectionId === "racketball") {
+      elements.pageTabs.innerHTML = renderPageTabs(
+        getActiveSection().pages,
+        activePageId,
+      );
+    }
+  } catch (error) {
+    console.error("Coach sessions could not be loaded:", error);
+  }
+}
+
+async function refreshCoachSessionTabs() {
+  if (!coachSessionsClient) return;
+  try {
+    const addedPages = await loadCoachSessionPages(coachSessionsClient, { force: true });
+    if (addedPages.length) {
+      elements.pageTabs.innerHTML = renderPageTabs(
+        getActiveSection().pages,
+        activePageId,
+      );
+    }
+  } catch (error) {
+    console.error("Coach sessions could not be refreshed:", error);
+  }
+}
+
 document.addEventListener("click", (event) => {
   const sectionButton = event.target.closest("[data-section-id]");
   const pageButton = event.target.closest("[data-page-id]");
@@ -103,6 +140,7 @@ document.addEventListener("click", (event) => {
     activeSectionId = sectionButton.dataset.sectionId;
     activePageId = getActiveSection().pages[0].id;
     render();
+    if (activeSectionId === "racketball") void refreshCoachSessionTabs();
   } else if (pageButton) {
     activePageId = pageButton.dataset.pageId;
     render();
@@ -110,3 +148,4 @@ document.addEventListener("click", (event) => {
 });
 
 render();
+void initializeCoachSessions();

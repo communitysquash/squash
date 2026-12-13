@@ -23,6 +23,8 @@ Open `config.js` to change the section and page labels or switch elements on and
 
 The public guest book stores messages in Supabase and displays new messages immediately. Visitors can sign with a name; signed-in members are identified using their account display name. Administrators can delete messages. Before using it, run `loginsystem/supabase/migrations/023_public_guestbook.sql` in the Supabase SQL Editor after the existing migrations. The guest book escapes user-submitted text and limits names to 60 characters and messages to 500 characters.
 
+Coach-created session pages work differently: each tab of a coach's spreadsheet lists the standard session fields in column B with values in column C. The Admin **Mark's sessions** button copies Mark's tabs into the `community_coach_sessions` table (migration 052), and the site adds one tab per saved session in the Racketball section after Racketball Night, rendered from the stored values by `pages/racketball/coach-session.js`. Editors only change column C values; an administrator re-runs the button after edits. Optional detail rows (`When details`, `Cost details`, `Coach details`) supply the small notes under the When, Cost and Coach boxes; without them, a second line in the main value is used as the note.
+
 ## View the website
 
 Because this site uses JavaScript modules and loads sign-in and guest-book configuration from the sibling `loginsystem/` folder, serve the project root rather than this folder by itself. In VS Code, open the repository root and use Live Server on its root `index.html`; it redirects to `Public/index.html`. If Node.js is installed, open a terminal in this folder and run:

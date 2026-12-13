@@ -1,3 +1,16 @@
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => {
+    const entities = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+    return entities[character];
+  });
+}
+
 export function renderPageTabs(pages, activePageId) {
   return `
     <div class="page-tabs-inner" role="tablist" aria-label="Pages in this section">
@@ -12,7 +25,7 @@ export function renderPageTabs(pages, activePageId) {
               aria-selected="${page.id === activePageId}"
               aria-controls="page-content"
               data-page-id="${page.id}"
-            >${page.label}</button>
+            >${escapeHtml(page.label)}</button>
           `,
         )
         .join("")}
