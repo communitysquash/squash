@@ -8,6 +8,7 @@ import { renderMemberAccount } from "./elements/account/account.js";
 import { sections } from "./config.js";
 import {
   connectMemberFriendsControls,
+  connectGroupsControls,
   connectCommunityControls,
   connectMemberPointsControls,
   renderMemberPage,
@@ -151,6 +152,11 @@ async function renderContent() {
   }
   if (section.id === "members" && page.id === "friends") {
     connectMemberFriendsControls(supabase, async () => {
+      await renderContent();
+    });
+  }
+  if (section.id === "members" && page.id === "groups") {
+    connectGroupsControls(supabase, async () => {
       await renderContent();
     });
   }

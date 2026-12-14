@@ -397,6 +397,60 @@ function toolGrantControlsHtml(kickerLabel, tool, scope, data) {
       </div>`;
 }
 
+async function loadSltcEntriesPanel(supabase) {
+  let events = [];
+  try {
+    const { data, error } = await supabase.rpc("community_list_sltc_events");
+    if (error) throw error;
+    events = data || [];
+  } catch (error) {
+    console.error("SLTC events load failed:", error.message);
+  }
+  const upcoming = events
+    .filter((event) => new Date(event.entry_deadline) >= new Date())
+    .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at))[0];
+
+  let entriesHtml = `<p class="member-copy">No upcoming SLTC events are open for entry.</p>`;
+  if (upcoming) {
+    let entries = [];
+    try {
+      const { data, error } = await supabase.rpc("community_list_sltc_entries", {
+        target_event_id: upcoming.event_id,
+      });
+      if (error) throw error;
+      entries = data || [];
+    } catch (error) {
+      console.error("SLTC entries load failed:", error.message);
+    }
+    const eventDate = new Date(upcoming.starts_at).toLocaleDateString([], {
+      dateStyle: "medium",
+    });
+    entriesHtml = `
+      <p class="member-copy">Next event: <strong>${escapeHtml(upcoming.title)} — ${escapeHtml(eventDate)}</strong> (entries close ${escapeHtml(new Date(upcoming.entry_deadline).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))}). ${entries.length} ${entries.length === 1 ? "entry" : "entries"} so far.</p>
+      ${
+        entries.length
+          ? `<ul class="group-member-list">${entries
+              .map(
+                (entry) => `
+                  <li>
+                    <span><strong>${escapeHtml(entry.group_name)}</strong>
+                    <small>Entered by ${escapeHtml(entry.entered_by_name || "a group admin")} · ${escapeHtml(new Date(entry.entered_at).toLocaleDateString([], { dateStyle: "medium" }))}</small></span>
+                    <span>${(entry.squad_names || []).map(escapeHtml).join(", ")}</span>
+                  </li>`,
+              )
+              .join("")}</ul>`
+          : `<p class="member-copy">No entries yet.</p>`
+      }`;
+  }
+
+  return `
+    <section class="member-panel admin-panel" aria-labelledby="sltc-entries-title">
+      <div class="member-kicker">SQUASH LEVELS TEAM CHALLENGE</div>
+      <h2 id="sltc-entries-title">Event entries</h2>
+      ${entriesHtml}
+    </section>`;
+}
+
 export async function renderAdminPage(supabase, profile) {
   const isAdmin = profile.role === "admin";
   const grantedCoachSources = coachSessionSources.filter((source) =>
@@ -502,6 +556,7 @@ export async function renderAdminPage(supabase, profile) {
           ),
         )
         .join("")}
+      ${await loadSltcEntriesPanel(supabase)}
       <section class="member-panel admin-panel design-tests-panel" aria-labelledby="design-tests-title">
         <div class="member-kicker">BRAND EXPLORATION</div>
         <h2 id="design-tests-title">Design tests</h2>

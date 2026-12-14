@@ -3240,3 +3240,75 @@ a.friends-card-name:focus-visible {
     padding: 12px 10px;
   }
 }
+
+.groups-page .group-card-list,
+.groups-page .group-member-list,
+.groups-page .group-topic-list {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.groups-page .group-card {
+  border: 1px solid rgba(145, 162, 186, 0.18);
+  border-radius: 10px;
+  padding: 14px;
+}
+
+.groups-page .group-member-list li {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(145, 162, 186, 0.12);
+}
+
+.groups-page .group-member-list small {
+  color: #91a2ba;
+  display: block;
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.groups-page .group-topic-link {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: grid;
+  gap: 2px;
+  padding: 6px 0;
+  text-align: left;
+  width: 100%;
+}
+
+.groups-page .group-topic-link small {
+  color: #91a2ba;
+  font-size: 11px;
+}
+
+.groups-page .group-squad-option {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  padding: 5px 0;
+}
+
+.groups-page .group-sltc-event {
+  border-top: 1px solid rgba(145, 162, 186, 0.14);
+  padding-top: 12px;
+  margin-top: 12px;
+}
+
+.groups-page select {
+  background: rgba(8, 15, 24, 0.72);
+  border: 1px solid rgba(145, 162, 186, 0.28);
+  border-radius: 8px;
+  color: #dbe7f5;
+  font-size: 12px;
+  padding: 7px 9px;
+}

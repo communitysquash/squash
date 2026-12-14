@@ -1,8 +1,8 @@
 # Groups and Squash Levels Team Challenge entry — design
 
-Status: **proposed (December 2026), awaiting Paul's decisions below.**
-First fixture to support: **Friday 29 January** (SLTC, 18:20–21:00,
-teams of up to five, £5 members / £8.75 non-members at the venue).
+Status: **built (migration 068, December 2026), awaiting Paul running 068.**
+Fixtures seeded: Fri 29 Jan 2027 and Fri 19 Mar 2027, 18:20 (Europe/London),
+entries close at the event start ("on the night").
 
 ## What exists today
 
@@ -52,13 +52,17 @@ teams of up to five, £5 members / £8.75 non-members at the venue).
   (team, captain, squad) — the digital replacement for the spreadsheet
   entry list. Payment stays at the venue as today.
 
-## Decisions needed from Paul
+## Decisions (Paul, December 2026)
 
-1. **Visibility**: private invite-only groups, or listed/discoverable
-   groups people can ask to join?
-2. **Invites**: sent by group owner/admins only, or any member?
-3. **SLTC squad**: exact size for entry (public page says "up to five"),
-   and does the captain pick the squad at entry time (groups may have
-   more than five members socially)?
-4. **Entry deadline**: when does entry for a fixture close?
-5. **Who can enter**: group owner only, or any group member?
+1. **Visibility**: listed inside the members area (not public outside it),
+   each group with its own page; anyone linked can apply to join, and
+   approval grants access to group-only pages (forum, entry).
+2. **Roles**: the founder appoints group admins (`owner` / `admin` /
+   `member`); group admins invite, approve applications, manage roles and
+   members, and enter SLTC squads. Group admins are unrelated to site
+   admin/moderator powers.
+3. **SLTC squad**: up to five, picked by a group admin at entry time.
+4. **Entry**: group admins only; one entry per group per event, editable
+   until the deadline.
+5. **Deadline**: on the night — entries close when the event starts.
+6. **Remaining fixtures this season**: 29 January and 19 March 2027.
