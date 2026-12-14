@@ -403,6 +403,16 @@ export async function fetchCompetitionBuckets() {
 // absent the built-in configuration is used unchanged.
 const competitionSourcesSheetName = "Competition sources";
 
+function splitSingleCellRows(rows) {
+  return rows.map((row) => {
+    const populated = row.filter((cell) => String(cell || "").trim());
+    if (populated.length === 1 && populated[0].includes(",")) {
+      return populated[0].split(",").map((cell) => cell.trim());
+    }
+    return row;
+  });
+}
+
 export async function fetchCompetitionSources() {
   let text;
   try {
@@ -424,13 +434,7 @@ export async function fetchCompetitionSources() {
 
   // Tolerate the whole block pasted into a single cell: split any row that
   // arrived as one comma-filled cell back into columns.
-  const splitRows = rows.map((row) => {
-    const populated = row.filter((cell) => String(cell || "").trim());
-    if (populated.length === 1 && populated[0].includes(",")) {
-      return populated[0].split(",").map((cell) => cell.trim());
-    }
-    return row;
-  });
+  const splitRows = splitSingleCellRows(rows);
 
   const headerIndex = splitRows.findIndex((row) => {
     const headings = row.map(normalizeLabel);
@@ -541,6 +545,183 @@ export async function fetchCompetitionSources() {
   return Object.keys(sources).length ? sources : null;
 }
 
+// Optional "Players" tab: canonical players, name aliases and LeagueMaster
+// IDs (see docs/player-registry.md). Absent tab means no sync (the Admin
+// merge tool still writes the same tables). Rows are upsert-only.
+const playerRegistrySheetName = "Players";
+
+export async function fetchPlayerRegistry() {
+  let text;
+  try {
+    const url = new URL(
+      `https://docs.google.com/spreadsheets/d/${communityPointsSpreadsheetId}/gviz/tq`,
+    );
+    url.searchParams.set("tqx", "out:csv");
+    url.searchParams.set("sheet", playerRegistrySheetName);
+    const response = await fetch(url);
+    if (!response.ok) return null;
+    text = await response.text();
+  } catch {
+    return null;
+  }
+  if (/^\s*</.test(text)) return null;
+
+  const rows = splitSingleCellRows(
+    parseCsv(text).filter((row) => row.some((cell) => cell.trim())),
+  );
+  if (!rows.length) return null;
+
+  const headerIndex = rows.findIndex((row) => {
+    const headings = row.map(normalizeLabel);
+    return (
+      headings.includes("name") &&
+      headings.some((cell) => cell.includes("canonical") && cell.includes("key")) &&
+      headings.some((cell) => cell.includes("canonical") && cell.includes("name"))
+    );
+  });
+  if (headerIndex < 0) {
+    const looksLikeRulesSheet = rows
+      .flat()
+      .some((cell) => normalizeLabel(cell).includes("rules for website points"));
+    if (looksLikeRulesSheet) return null;
+    throw new Error(
+      `The "${playerRegistrySheetName}" tab must have Name, Canonical key and Canonical name columns.`,
+    );
+  }
+
+  const headings = rows[headerIndex].map(normalizeLabel);
+  const nameColumn = headings.indexOf("name");
+  const keyColumn = headings.findIndex(
+    (cell) => cell.includes("canonical") && cell.includes("key"),
+  );
+  const canonicalNameColumn = headings.findIndex(
+    (cell) => cell.includes("canonical") && cell.includes("name"),
+  );
+  const leagueClubColumn = headings.findIndex(
+    (cell) =>
+      (cell.includes("league") && cell.includes("club")) || cell === "club",
+  );
+  const leagueIdColumn = headings.findIndex(
+    (cell) =>
+      (cell.includes("league") && cell.includes("id")) ||
+      cell === "source id" ||
+      cell === "player id",
+  );
+  if ((leagueClubColumn < 0) !== (leagueIdColumn < 0)) {
+    throw new Error(
+      `The "${playerRegistrySheetName}" tab needs both LeagueMaster club and LeagueMaster ID columns, or neither.`,
+    );
+  }
+
+  const players = new Map();
+  const aliases = new Map();
+  const sourceIds = new Map();
+
+  rows.slice(headerIndex + 1).forEach((row, offset) => {
+    const rowNumber = headerIndex + offset + 2;
+    const name = String(row[nameColumn] || "").trim();
+    const canonicalKeyRaw = String(row[keyColumn] || "").trim();
+    const canonicalName = String(row[canonicalNameColumn] || "").trim();
+    const leagueClub =
+      leagueClubColumn >= 0
+        ? String(row[leagueClubColumn] || "").trim().toLowerCase()
+        : "";
+    const leagueId =
+      leagueIdColumn >= 0 ? String(row[leagueIdColumn] || "").trim() : "";
+
+    if (!name && !canonicalKeyRaw && !canonicalName && !leagueClub && !leagueId) {
+      return;
+    }
+    if (!name || !canonicalKeyRaw || !canonicalName) {
+      throw new Error(
+        `The "${playerRegistrySheetName}" tab row ${rowNumber} is missing a name, canonical key or canonical name.`,
+      );
+    }
+    const canonicalKey = canonicalKeyRaw.toLowerCase();
+    const aliasKey = name.toLowerCase();
+    if (!/^[a-z0-9][a-z0-9 _-]*$/.test(canonicalKey)) {
+      throw new Error(
+        `The "${playerRegistrySheetName}" tab row ${rowNumber} has an invalid canonical key "${canonicalKeyRaw}".`,
+      );
+    }
+
+    const isSelfRow =
+      aliasKey === canonicalKey ||
+      normalizeLabel(name) === normalizeLabel(canonicalName);
+    if (isSelfRow) {
+      const existing = players.get(canonicalKey);
+      if (existing && normalizeLabel(existing) !== normalizeLabel(canonicalName)) {
+        throw new Error(
+          `The "${playerRegistrySheetName}" tab gives ${canonicalKey} two different canonical names.`,
+        );
+      }
+      players.set(canonicalKey, canonicalName);
+    } else {
+      const existing = aliases.get(aliasKey);
+      if (existing && existing.canonical_player_key !== canonicalKey) {
+        throw new Error(
+          `The "${playerRegistrySheetName}" tab routes "${name}" to two different players.`,
+        );
+      }
+      aliases.set(aliasKey, {
+        alias_player_key: aliasKey,
+        canonical_player_key: canonicalKey,
+        canonical_player_name: canonicalName,
+      });
+    }
+
+    if (leagueClub || leagueId) {
+      if (!leagueClub || !leagueId) {
+        throw new Error(
+          `The "${playerRegistrySheetName}" tab row ${rowNumber} needs both a LeagueMaster club and ID, or neither.`,
+        );
+      }
+      if (!/^\d+$/.test(leagueId)) {
+        throw new Error(
+          `The "${playerRegistrySheetName}" tab row ${rowNumber} has an invalid LeagueMaster ID "${leagueId}".`,
+        );
+      }
+      const sourceKey = `${leagueClub}|${leagueId}`;
+      const existing = sourceIds.get(sourceKey);
+      if (existing && existing.player_key !== canonicalKey) {
+        throw new Error(
+          `The "${playerRegistrySheetName}" tab binds LeagueMaster ${leagueClub} ID ${leagueId} to two different players.`,
+        );
+      }
+      sourceIds.set(sourceKey, {
+        club_id: leagueClub,
+        source_player_id: leagueId,
+        player_key: canonicalKey,
+      });
+    }
+  });
+
+  for (const alias of aliases.values()) {
+    if (!players.has(alias.canonical_player_key)) {
+      throw new Error(
+        `The "${playerRegistrySheetName}" tab routes "${alias.alias_player_key}" to canonical key "${alias.canonical_player_key}", which has no player row of its own. Add one.`,
+      );
+    }
+  }
+  for (const sourceId of sourceIds.values()) {
+    if (!players.has(sourceId.player_key)) {
+      throw new Error(
+        `The "${playerRegistrySheetName}" tab binds a LeagueMaster ID to canonical key "${sourceId.player_key}", which has no player row of its own. Add one.`,
+      );
+    }
+  }
+
+  if (!players.size && !aliases.size && !sourceIds.size) return null;
+  return {
+    players: [...players.entries()].map(([player_key, display_name]) => ({
+      player_key,
+      display_name,
+    })),
+    aliases: [...aliases.values()],
+    source_ids: [...sourceIds.values()],
+  };
+}
+
 export async function fetchCommunityTitles() {
   const url = new URL(
     `https://docs.google.com/spreadsheets/d/${communityPointsSpreadsheetId}/gviz/tq`,
@@ -615,12 +796,13 @@ export async function fetchCommunityTitles() {
 
 export async function syncCommunityRulesFromSpreadsheet(supabase, onProgress = () => {}) {
   onProgress("Reading points rules, competition buckets and title catalogue…");
-  const [rulesPayload, titleRows, competitionBuckets, competitionSources] =
+  const [rulesPayload, titleRows, competitionBuckets, competitionSources, playerRegistry] =
     await Promise.all([
       fetchCommunityPointsRules(),
       fetchCommunityTitles(),
       fetchCompetitionBuckets(),
       fetchCompetitionSources(),
+      fetchPlayerRegistry(),
     ]);
   let sourceSeasonCount = 0;
   if (competitionSources) {
@@ -637,6 +819,23 @@ export async function syncCommunityRulesFromSpreadsheet(supabase, onProgress = (
       rulesPayload.competitions[competitionId].bucket = bucket;
     }
   });
+
+  let playerRegistryResult = null;
+  if (playerRegistry) {
+    onProgress("Saving player registry…");
+    const { data: registryData, error: registryError } = await supabase.rpc(
+      "admin_sync_player_registry",
+      { registry_payload: playerRegistry },
+    );
+    if (registryError) {
+      console.error("Player registry sync failed:", registryError.message);
+      throw new Error(
+        `The Players tab was read, but Supabase could not save it: ${registryError.message}`,
+      );
+    }
+    playerRegistryResult = registryData;
+  }
+
   onProgress("Saving rules and recalculating Community Points…");
 
   const { data: result, error } = await supabase.rpc("admin_sync_community_rules", {
@@ -655,6 +854,7 @@ export async function syncCommunityRulesFromSpreadsheet(supabase, onProgress = (
     titleCount: Number(result?.title_count) || titleRows.length,
     playerCount: Number(result?.player_count) || 0,
     sourceSeasonCount,
+    playerRegistryResult,
   };
 }
 

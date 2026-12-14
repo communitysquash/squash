@@ -1,9 +1,9 @@
 # Player registry — design
 
-Status: **stage 1 built (migration 065, December 2026)** — registry tables,
-seed and upgraded canonicalisation triggers. Stage 2 (Players tab sync)
-and stage 3 (backfill after review) not yet built. Nothing here changes
-points maths.
+Status: **stages 1–2 built (migrations 065–067, December 2026)** — registry
+tables, seed, canonicalisation triggers, and the Players tab sync in the
+rules button. Stage 3 (backfill after review) not yet built. Nothing here
+changes points maths.
 
 ## The problem today
 

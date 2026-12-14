@@ -957,7 +957,7 @@ export function connectStatsPageControls(supabase, onImportCompleted) {
         setRulesStatus(message);
       });
       resetStatsOverview();
-      const completionMessage = `Synced Community Points rules and ${result.titleCount.toLocaleString()} titles; recalculated Community Points for ${result.playerCount.toLocaleString()} players.${result.sourceSeasonCount ? ` Competition sources registry applied (${result.sourceSeasonCount.toLocaleString()} seasons).` : ""}`;
+      const completionMessage = `Synced Community Points rules and ${result.titleCount.toLocaleString()} titles; recalculated Community Points for ${result.playerCount.toLocaleString()} players.${result.sourceSeasonCount ? ` Competition sources registry applied (${result.sourceSeasonCount.toLocaleString()} seasons).` : ""}${result.playerRegistryResult ? ` Player registry synced (${Number(result.playerRegistryResult.player_count).toLocaleString()} players, ${Number(result.playerRegistryResult.alias_count).toLocaleString()} aliases, ${Number(result.playerRegistryResult.source_id_count).toLocaleString()} league IDs).` : ""}`;
       await onImportCompleted();
       const refreshedStatus = document.querySelector("#sync-community-rules-status");
       if (refreshedStatus) {
