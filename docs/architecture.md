@@ -83,7 +83,10 @@ Local dev: `$env:PORT=5500; node Public/preview.js` → `http://127.0.0.1:5500/`
 
 - A player's key is their lowercased name today; `community_resolve_player_key`
   folds merged/variant keys. Merged-account fixes are a known deferred
-  piece of work — discuss with Paul before touching identity.
+  piece of work — discuss with Paul before touching identity. The agreed
+  design (canonical registry extending the existing alias tables, driven
+  by a Players spreadsheet tab plus the Admin merge tool) is in
+  `docs/player-registry.md`.
 - Clubs are rows in `public.clubs` (`lee`, `abshot`, `alverstoke`,
   `general`). `general` is a points bucket, not a joinable club, and never
   appears in club filters or the profile Clubs box.
