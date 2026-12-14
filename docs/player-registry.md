@@ -109,8 +109,10 @@ reviewed the proposed alias list (generated from the seeded registry).
 
 Names are **not** identifiers — two different people can both be
 "Sam Porter", and today they would collide into one `player_key`
-(lowercased name) and share points. The registry fixes this the way
-professional systems do:
+(lowercased name) and share points. Paul confirmed (December 2026)
+there are currently no two players sharing a name in the data, so the
+seed needs no splits; the handling below protects future imports. The
+registry fixes this the way professional systems do:
 
 - Each person gets a **unique canonical key** assigned by the registry
   (`sam-porter`, `sam-porter-2`, …). Display names may freely repeat;
