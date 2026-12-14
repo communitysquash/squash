@@ -4,6 +4,7 @@ const communityPointsSpreadsheetId =
   "1CkhufvaGOceBBE_hIp4XrIP--Ts8k3ZAgA2SKRiElRU";
 const communityPointsSpreadsheetGid = "0";
 const communityTitlesSpreadsheetGid = "993718739";
+const communityCompetitionsSpreadsheetGid = "563114489";
 const sectionHeadings = [
   "Wednesday Handicap",
   "Junior Handicap",
@@ -247,6 +248,113 @@ export async function fetchCommunityPointsRules() {
   return rules;
 }
 
+// Which bucket each competition's points belong to (Lee, Abshot or
+// General), read from the Competitions tab. Teams are not listed there:
+// team points follow the club of the team played for, in the database.
+const competitionBucketNames = {
+  peteroberts: ["wednesday handicap"],
+  juniorclubnight: ["junior handicap"],
+  sltc: ["squash levels team challenge", "sltc"],
+  racketballclubnight: ["racketball night", "racketball handicap"],
+  boxleagues: ["box leagues"],
+  generationcup: ["generation cup"],
+  teams: ["teams"],
+  ladies_teams: ["ladies teams", "ladies team"],
+  racketball_teams: ["racketball teams", "racketball team"],
+};
+
+const competitionBucketValues = {
+  lee: "lee",
+  abshot: "abshot",
+  general: "general",
+  dynamic: "dynamic",
+};
+
+export async function fetchCompetitionBuckets() {
+  const url = new URL(
+    `https://docs.google.com/spreadsheets/d/${communityPointsSpreadsheetId}/gviz/tq`,
+  );
+  url.searchParams.set("tqx", "out:csv");
+  url.searchParams.set("gid", communityCompetitionsSpreadsheetGid);
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Could not read the Competitions sheet (HTTP ${response.status}).`);
+  }
+  const text = await response.text();
+  if (/^\s*</.test(text)) {
+    throw new Error("Google returned a web page instead of the Competitions sheet CSV.");
+  }
+  const rows = parseCsv(text);
+  const headerIndex = rows.findIndex((row) =>
+    row.map(normalizeLabel).includes("bucket"),
+  );
+  if (headerIndex < 0) {
+    throw new Error('The Competitions sheet must have a "Bucket" column.');
+  }
+  const bucketColumn = rows[headerIndex].map(normalizeLabel).indexOf("bucket");
+
+  const buckets = {};
+  rows.slice(headerIndex + 1).forEach((row) => {
+    if (!row.some((cell) => cell.trim())) return;
+    const nameCell = [...row.slice(0, bucketColumn)]
+      .reverse()
+      .find((cell) => cell.trim());
+    const bucketCell = String(row[bucketColumn] || "").trim();
+    const competitionName = String(nameCell || "").trim();
+    if (!competitionName && !bucketCell) return;
+    if (!competitionName || !bucketCell) {
+      throw new Error(
+        "The Competitions sheet has a row missing a competition name or bucket.",
+      );
+    }
+    const competitionId = Object.entries(competitionBucketNames).find(
+      ([, names]) => names.includes(normalizeLabel(competitionName)),
+    )?.[0];
+    if (!competitionId) {
+      throw new Error(
+        `The Competitions sheet lists "${competitionName}", which is not a known competition.`,
+      );
+    }
+    const bucket = competitionBucketValues[normalizeLabel(bucketCell)];
+    if (!bucket) {
+      throw new Error(
+        `The Competitions sheet has an invalid bucket "${bucketCell}" for "${competitionName}". Use Lee, Abshot, General or Dynamic.`,
+      );
+    }
+    const isTeamCompetition =
+      competitionId === "teams" ||
+      competitionId === "ladies_teams" ||
+      competitionId === "racketball_teams";
+    if (bucket === "dynamic" && !isTeamCompetition) {
+      throw new Error(
+        `Only Teams can use the Dynamic bucket ("${competitionName}" cannot).`,
+      );
+    }
+    if (buckets[competitionId]) {
+      throw new Error(
+        `The Competitions sheet lists "${competitionName}" more than once.`,
+      );
+    }
+    buckets[competitionId] = bucket;
+  });
+
+  const required = [
+    "peteroberts",
+    "juniorclubnight",
+    "sltc",
+    "racketballclubnight",
+    "boxleagues",
+    "generationcup",
+  ];
+  const missing = required.filter((id) => !buckets[id]);
+  if (missing.length) {
+    throw new Error(
+      `The Competitions sheet is missing a bucket for: ${missing.join(", ")}.`,
+    );
+  }
+  return buckets;
+}
+
 export async function fetchCommunityTitles() {
   const url = new URL(
     `https://docs.google.com/spreadsheets/d/${communityPointsSpreadsheetId}/gviz/tq`,
@@ -320,11 +428,17 @@ export async function fetchCommunityTitles() {
 }
 
 export async function syncCommunityRulesFromSpreadsheet(supabase, onProgress = () => {}) {
-  onProgress("Reading points rules and title catalogue…");
-  const [rulesPayload, titleRows] = await Promise.all([
+  onProgress("Reading points rules, competition buckets and title catalogue…");
+  const [rulesPayload, titleRows, competitionBuckets] = await Promise.all([
     fetchCommunityPointsRules(),
     fetchCommunityTitles(),
+    fetchCompetitionBuckets(),
   ]);
+  Object.entries(competitionBuckets).forEach(([competitionId, bucket]) => {
+    if (rulesPayload.competitions[competitionId]) {
+      rulesPayload.competitions[competitionId].bucket = bucket;
+    }
+  });
   onProgress("Saving rules and recalculating Community Points…");
 
   const { data: result, error } = await supabase.rpc("admin_sync_community_rules", {
