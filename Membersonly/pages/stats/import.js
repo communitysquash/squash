@@ -219,6 +219,12 @@ export async function fetchCommunityPointsRules() {
     rounding: "floor",
     competitions: {
       peteroberts: {
+        weighted_fields: {
+          wins: "win_match",
+          weeklyWins: "weekly_wins",
+          runnersUp: "weekly_runner_up",
+          weeks: "weeks_played",
+        },
         win_match: sectionValue(rows, columns.peteroberts, "Wednesday Handicap", "Win Match"),
         weekly_wins: sectionValue(rows, columns.peteroberts, "Wednesday Handicap", "Weekly Wins"),
         weekly_runner_up: sectionValue(rows, columns.peteroberts, "Wednesday Handicap", "Weekly RU"),
@@ -236,6 +242,10 @@ export async function fetchCommunityPointsRules() {
         ),
       },
       juniorclubnight: {
+        weighted_fields: {
+          weeks: "each_week_played",
+          score: "each_point",
+        },
         each_week_played: sectionValue(rows, columns.juniorclubnight, "Junior Handicap", "Each Week played"),
         each_point: sectionValue(rows, columns.juniorclubnight, "Junior Handicap", "Each point"),
         season_placements: seasonPlacements(
@@ -245,6 +255,7 @@ export async function fetchCommunityPointsRules() {
         ),
       },
       sltc: {
+        weighted_fields: { points: "each_point" },
         each_point: sectionValue(rows, columns.sltc, "SLTC", "Points"),
         season_placements: seasonPlacements(columns.sltc, "SLTC"),
       },
@@ -255,6 +266,7 @@ export async function fetchCommunityPointsRules() {
         team_multipliers: numericRowsAfter(rows, columns.teams, "Teams", "Team multiplier"),
       },
       racketballclubnight: {
+        weighted_fields: { score: "each_point" },
         each_point: sectionValue(rows, columns.racketballclubnight, "Racketball Handicap", "Each point"),
         season_placements: seasonPlacements(columns.racketballclubnight, "Racketball Handicap"),
       },
@@ -267,6 +279,7 @@ export async function fetchCommunityPointsRules() {
         highest_league_bonus: numericRowsAfter(rows, columns.boxleagues, "Box Leagues", "Highest league bonus"),
       },
       generationcup: {
+        weighted_fields: { score: "each_point" },
         each_point: sectionValue(rows, columns.generationcup, "Generation cup", "Points"),
         season_placements: seasonPlacements(columns.generationcup, "Generation cup"),
       },

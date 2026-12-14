@@ -58,6 +58,10 @@ Local dev: `$env:PORT=5500; node Public/preview.js` → `http://127.0.0.1:5500/`
    points carry the bucket stamped at import; titles/site points are
    General. Combined totals sum all buckets — buckets never change totals,
    only attribution. Every rebuild writes `stats_activity` rows.
+   Per-result points (`community_points_for_result`, migration 064) are a
+   generic weighted sum driven by `weighted_fields` descriptors in the
+   saved rules for the five weighted competitions; Box Leagues keeps its
+   bespoke branch and the old branches remain as fallback.
 5. **Messages store**: a trigger syncs each activity into
    `community_progress_messages` (`community_progress_sync_activity`).
    Team imports create no message of their own since migration 055 — the
