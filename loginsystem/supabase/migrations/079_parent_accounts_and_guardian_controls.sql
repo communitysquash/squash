@@ -164,7 +164,7 @@ begin
 end;
 $$;
 
-create table public.community_member_helper_roles (
+create table if not exists public.community_member_helper_roles (
   user_id uuid not null references auth.users (id) on delete cascade,
   role text not null check (role in (
     'parent_guardian',
@@ -384,12 +384,18 @@ alter table public.community_guardian_requests
 alter table public.community_guardian_requests
   alter column requested_junior_email drop not null;
 
-alter table public.community_guardian_requests
-  add constraint community_guardian_requests_target_check
-  check (
-    requested_junior_email is not null
-    or requested_junior_player_key is not null
-  );
+do $$
+begin
+  alter table public.community_guardian_requests
+    add constraint community_guardian_requests_target_check
+    check (
+      requested_junior_email is not null
+      or requested_junior_player_key is not null
+    );
+exception
+  when duplicate_object then null;
+end;
+$$;
 
 create unique index if not exists community_guardian_requests_pending_player_idx
   on public.community_guardian_requests (guardian_user_id, requested_junior_player_key)
@@ -397,6 +403,15 @@ create unique index if not exists community_guardian_requests_pending_player_idx
 
 alter table public.community_guardian_links
   add column if not exists junior_player_key text;
+
+alter table public.community_guardian_links
+  add column if not exists link_id uuid not null default gen_random_uuid();
+
+alter table public.community_guardian_links
+  drop constraint if exists community_guardian_links_pkey;
+
+alter table public.community_guardian_links
+  add primary key (link_id);
 
 alter table public.community_guardian_links
   alter column junior_user_id drop not null;
@@ -408,18 +423,15 @@ where profile.user_id = links.junior_user_id
   and links.junior_player_key is null
   and profile.player_key is not null;
 
-alter table public.community_guardian_links
-  add constraint community_guardian_links_target_check
-  check (junior_user_id is not null or junior_player_key is not null);
-
-alter table public.community_guardian_links
-  add column if not exists link_id uuid not null default gen_random_uuid();
-
-alter table public.community_guardian_links
-  drop constraint if exists community_guardian_links_pkey;
-
-alter table public.community_guardian_links
-  add primary key (link_id);
+do $$
+begin
+  alter table public.community_guardian_links
+    add constraint community_guardian_links_target_check
+    check (junior_user_id is not null or junior_player_key is not null);
+exception
+  when duplicate_object then null;
+end;
+$$;
 
 create unique index if not exists community_guardian_links_user_unique
   on public.community_guardian_links (guardian_user_id, junior_user_id)
