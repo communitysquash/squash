@@ -42,7 +42,9 @@ Two tables (new migration, sequenced from 065):
   It is not the sign-in `user_id`: that exists only for people with a
   member account, linked 1:1 via `member_profiles.player_key`.
   Seeded from every distinct resolved key already in the data, with the
-  most common spelling as display name.
+  most common spelling as display name — except merged players, whose
+  display name is the canonical name already stored on their alias rows
+  (migration 066), regardless of spelling counts.
 - `community_player_source_ids` — external identifiers:
   (`source_system` = `leaguemaster`, `club_id`, `source_player_id`) →
   `player_key`. Unique on (system, club, source_player_id).
