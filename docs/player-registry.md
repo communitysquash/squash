@@ -31,9 +31,11 @@ resolve through consistently — including by LeagueMaster ID, not just name.
 Two tables (new migration, sequenced from 065):
 
 - `community_players` — one row per real person:
-  `player_key` (canonical slug), `display_name` (the name shown
-  everywhere), `provisional` (true until a human has confirmed the
-  player exists in the Players tab or via a merge), timestamps.
+  `player_key` (unique canonical slug, assigned by the registry — not
+  necessarily derived from the display name, so two people can share a
+  display name), `display_name` (the name shown everywhere),
+  `provisional` (true until a human has confirmed the player exists in
+  the Players tab or via a merge), timestamps.
   Seeded from every distinct resolved key already in the data, with the
   most common spelling as display name.
 - `community_player_source_ids` — external identifiers:
@@ -98,6 +100,35 @@ key + registry name so history combines immediately. Points totals per
 person then combine; splits across two keys' totals disappear. This is
 the only irreversible-feeling step, so it runs **after** Paul has
 reviewed the proposed alias list (generated from the seeded registry).
+
+## Two people, one name
+
+Names are **not** identifiers — two different people can both be
+"Sam Porter", and today they would collide into one `player_key`
+(lowercased name) and share points. The registry fixes this the way
+professional systems do:
+
+- Each person gets a **unique canonical key** assigned by the registry
+  (`sam-porter`, `sam-porter-2`, …). Display names may freely repeat;
+  the key is never derived from the name alone for new registrations.
+- Routing precedence when a result arrives:
+  1. **LeagueMaster ID** (per club) — unique per person in that system,
+     so team results are never ambiguous.
+  2. **Scoped name alias** — an alias row may carry a context (club or
+     competition), so "Sam Porter" in the Lee context and the Abshot
+     context can route to different people.
+  3. **Unscoped name alias** — only applied when that name belongs to
+     exactly one registered person; otherwise the row lands provisional
+     and flagged for a human to route, rather than guessed.
+- Signed-in members are anchored by their account (`user_id`), a further
+  identity signal the merge tool can use.
+- On screen, same-name players are told apart by context that already
+  exists: club tags, teams, and profile history. Registry display names
+  may also carry a distinguishing suffix if Paul wants one shown.
+- **Splitting** already-conflated history is manual: rows are separable
+  where context differs (club, team, season, LeagueMaster ID), and the
+  Admin merge tooling would need a split counterpart. This is expected
+  to be rare and is handled case by case, not automatically.
 
 ## Rollout stages
 
