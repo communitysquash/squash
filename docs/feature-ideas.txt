@@ -1,0 +1,516 @@
+FEATURE IDEAS AND IMPROVEMENTS — THE SQUASH COMMUNITY WEBSITE
+================================================================
+Logged December 2026, following the architecture audit
+(docs/architecture.md) and the groups/SLTC build (docs/groups.md).
+Purpose: a backlog Paul and future agents can pick from. Every idea is
+grounded in systems that already exist; nothing here assumes a rewrite.
+Effort:  S = under a day   M = a few days   L = one to three weeks.
+Each entry: what users get, why it fits what exists, how to build it,
+and the main risk to design around.
+
+PRIORITY SNAPSHOT (my recommended order)
+----------------------------------------
+Before the 29 Jan SLTC fixture:
+  1.1  SLTC availability poll + organiser reminders
+  1.2  Entry list polish (print/share view for the organiser)
+Quick wins (high value, low risk):
+  2.1  Points-over-time chart on profiles (from the messages store)
+  2.2  Per-bucket leaderboards (Lee / Abshot / Alverstoke / General)
+  2.3  Activate forum polls (power already exists, level 10)
+  2.4  Trophy cabinet: titles page on profiles, salvaging the legacy
+       achievement-badge designs
+Medium builds:
+  3.1  SLTC live scoring on the night (captains enter match results)
+  3.2  Generic website entry for other competitions (handicaps)
+  3.3  Club selector + club pages (docs/club-layering.md phase 2)
+  3.4  Challenge a friend: record a private match, both profiles update
+  3.5  Admin dry-run: preview a spreadsheet refresh before applying it
+Strategic:
+  4.1  Spreadsheet pages generalised (any section, sheet-owned registry)
+  4.2  Player registry stage 4 (provisional review queue in Admin)
+  4.3  PWA install + web push for messages/system alerts
+  4.4  Legacy folder quarantine after URL audit; automated smoke tests
+
+================================================================
+1. SLTC OPERATIONS
+================================================================
+
+1.1  Availability poll before each fixture
+-----------------------------------------
+What: a group admin creates a poll ("Who's available for Fri 29 Jan?")
+inside the group (Community tab poll or group page panel). Members tap
+Yes/Maybe/No. The captain sees counts while picking the squad.
+Why it fits: polls are already a designed power (create_poll, level 10,
+currently not live). SLTC entry already picks a squad from members;
+availability is the missing step before picking.
+Plan:
+  - Migration: community_polls (poll_id, group_id nullable for global,
+    topic_id nullable, question, created_by), community_poll_options,
+    community_poll_votes (option, user, unique per poll+user+option;
+    one vote per user for availability polls via a flag).
+  - RPCs: create_poll (checks create_poll power or group admin),
+    vote_poll, list_polls_for_group.
+  - UI: group page panel + Community tab poll rendering (see 2.3).
+Effort: M (with 2.3 shared poll engine). Risk: low. Open Q: deadline
+reminder via system message 3 days before? (see 1.2).
+
+1.2  Organiser reminders and entry chasing
+------------------------------------------
+What: system promoter messages to group admins: "entries close Friday
+18:20" reminders, and a "you have no entry yet for your group" nudge
+48h before a fixture you are entered in. Plus the Admin entries panel
+gains a "copy as text/CSV" export for the spreadsheet.
+Why it fits: system-message triggers already exist (migration 071);
+entries/events tables exist (068).
+Plan:
+  - Migration: a small pg_cron-style job is NOT available in the SQL
+    Editor environment, so implement reminders as an Edge Function
+    invoked by an external scheduler, or simpler: generate due reminders
+    lazily when a group admin opens the group page or the Admin entries
+    panel (idempotent insert-if-not-sent table
+    community_message_reminders with unique (kind,event,group)).
+  - Export: button in Admin SLTC panel that downloads entries CSV
+    (client-side Blob from existing RPC data). S effort alone.
+Effort: S (export) / M (reminders). Risk: low; lazy generation avoids
+cron infrastructure.
+
+1.3  Live scoring on the night
+-------------------------------
+What: captains enter match results (scorecard: pairs by squad order,
+games) from phones during the event; standings update live on the SLTC
+page; results feed the usual points pipeline afterwards instead of
+someone transcribing a spreadsheet.
+Why it fits: entries already pick squads of up to five; team-match
+formatting exists (team-match.js); points rebuild already consumes
+structured rows.
+Plan:
+  - Migration: sltc_fixtures (event, home_group, away_group, court,
+    scheduled_time), sltc_match_results (fixture, string_position,
+    home_player, away_player, games_won/lost, entered_by).
+  - RPCs: list fixtures for event (group admins + organiser edit),
+    enter result (only entered groups' admins for their fixture),
+    public-to-members results feed.
+  - UI: live results panel on SLTC stats page and group pages;
+    organiser override in Admin.
+  - Pipeline: points from live results start as messages only (no CP
+    change) until Paul confirms the formula converts results to the
+    existing spreadsheet columns — keep the spreadsheet as the CP source
+    of truth in v1, live scoring is display + record-keeping.
+Effort: L. Risk: correctness of live data entry under time pressure;
+mitigate with organiser edit rights and an "official/p provisional"
+flag on results until confirmed.
+
+1.4  SLTC history on group pages
+---------------------------------
+What: each group's page shows its SLTC seasons as team stats (events
+entered, best finish, squad appearances), attributed from entries +
+the imported SLTC stats team column matched by group name/slug.
+Why it fits: entries table is the attribution spine; team stats pages
+already render per-team views.
+Plan: matching rule first (exact team names in the SLTC sheet vs group
+names — Paul confirms current team names), then a view/RPC
+community_group_sltc_history(group_id). UI panel under SLTC entry.
+Effort: S-M. Risk: team-name mismatches in historic sheets; treat
+unmatched as unassigned, never guess.
+
+================================================================
+2. PROFILES, STATS AND RECOGNITION
+================================================================
+
+2.1  Points-over-time chart (the messages store makes this free)
+-----------------------------------------------------------------
+What: on a player profile, a small chart of Community Points balance
+over time (and per-season totals), built purely from points messages
+already stored. Seasons become selectable; bucket split (Lee/Abshot/
+Alverstoke/General) can be toggled.
+Why it fits: community_progress_messages has points_gained + created_at
+per event since migration 048; no new collection needed.
+Plan:
+  - RPC community_player_points_history(player_key) returning monthly
+    cumulative totals + per-competition breakdown (reuse resolve +
+    privacy checks from community_player_profile patterns).
+  - UI: lightweight SVG/canvas chart hand-rolled (no chart library in
+    this no-build-step codebase); season selector chips.
+Effort: M. Risk: pre-048 history is absent — chart starts when messages
+begin; label the start date honestly.
+
+2.2  Per-bucket leaderboards
+------------------------------
+What: Leaderboard pages filtered by bucket: Lee points, Abshot points,
+Alverstoke points, General points — same table, bucket column from
+competition_stats.club_id.
+Why it fits: buckets are stamped on every points row (059/061/064);
+player_summaries remain combined-only, so this is a read-side view.
+Plan:
+  - RPC/view: sum(points) by resolved player + club_id > 0, rank per
+    bucket; reuse existing leaderboard rendering with a bucket switcher.
+  - Cross-link from profile Clubs box (click Lee -> Lee leaderboard
+    with that player highlighted, reusing the highlight machinery used
+    for Community rank links).
+Effort: S-M. Risk: low; pure read model over existing data.
+
+2.3  Activate forum polls (dormant power, level 10)
+---------------------------------------------------
+What: poll creation inside topics (global and group), one tap to vote,
+results bars, optional closing time. The power row exists
+(create_poll, level 10, not live) — flip live when built.
+Why it fits: forum tables + powers already enforce who can create;
+groups get availability polls (1.1) from the same engine.
+Plan: poll tables as in 1.1 with topic_id optional; single-choice v1;
+voting signed-in linked members only, one vote each; results visible to
+voters (and everyone in that forum) after voting or close.
+Effort: M. Risk: vote duplication — enforce with unique constraint.
+
+2.4  Trophy cabinet from the legacy achievement designs
+---------------------------------------------------------
+What: the old achievementdesign/profiles folders contain badge, frame
+and trophy-cabinet components designed but never shipped. Rebuild the
+titles section of profiles as a trophy cabinet: earned titles as badges
+with the existing rank-class colours, newest first, with CP value and
+unlock date; locked titles teased as silhouettes with their requirement
+text (from the titles sheet) for aspiration.
+Why it fits: titles data + rank classes already live; legacy components
+are a design reference, not code to resurrect wholesale.
+Plan: UI-only over community_my_titles-style data (new RPC
+community_player_titles(player_key) returning earned titles with dates
++ catalogue locked list for own profile). No schema change beyond RPC.
+Effort: M (design-heavy). Risk: low. Note: display only — never show
+internal title rank numbers (already a UI rule).
+
+2.5  Season comparison ("last season vs this season")
+-------------------------------------------------------
+What: on profiles and competition pages, side-by-side per-season points
+and rank movement, using season_rankings already computed in views.
+Why it fits: member_competition_stats carries season_rank +
+all_time_rank; player_summaries are current-only but views aggregate.
+Plan: read-side RPC/aggregation in existing competitions section;
+small multiples table, no chart library.
+Effort: S. Risk: low.
+
+2.6  Shareable profile card
+-----------------------------
+What: "Copy profile link" plus a generated summary card (name, club
+tags, level, titles) suitable for pasting into messages/socials.
+Why it fits: profile data is one RPC away; static rendering to canvas
+in-browser, no server images needed.
+Plan: canvas-rendered PNG download button on own profile; deep link
+already exists (#player-profile via data-player-profile-key flow —
+share form is a query param the app already parses hashes for).
+Effort: S-M. Risk: low. Open Q: public profile URLs for signed-out
+visitors would need the public site to render stats — larger; defer.
+
+================================================================
+3. CLUB LAYER COMPLETION (docs/club-layering.md phases 2-4)
+================================================================
+
+3.1  Club selector in the members header
+-----------------------------------------
+What: "All clubs" default; selecting Lee/Abshot/Alverstoke narrows
+overview (already filterable — becomes default-scoped), leaderboards
+(2.2 data), teams page club filter, and player profiles opened from
+that context show that club's bucket points prominently.
+Why it fits: buckets and player club tags exist; overview filter logic
+is built (063) — the selector is a persistent version of it.
+Plan:
+  - club_memberships table (user_id, club_id, role, joined_at, left_at)
+    per the layering doc; self-service join/leave.
+  - Selector stores preference (profile column + localStorage per doc).
+  - Thread scope through overview default (extends 063 logic: a single
+    tagged club already defaults the filter; selector overrides).
+Effort: L. Risk: scope creep into every page — phase it: overview +
+leaderboards first, profiles second, feeds visibility last.
+
+3.2  Club pages
+----------------
+What: a page per club (Lee, Abshot, Alverstoke) inside the members
+area: its teams, its players (tagged), upcoming fixtures, coach
+sessions tagged to it. Generated from clubs table + templates, so a new
+club row = a new page (the generalised spreadsheet-pages pattern, 4.1).
+Effort: M. Risk: low; mostly read-side.
+
+3.3  Lee vs Abshot cross-club challenge
+-----------------------------------------
+What: a season-long friendly rival table: team-match points by club
+from buckets, head-to-head team results via existing team stats.
+Why it fits: bucket sums per club already computable (2.2); team-match
+messages carry club names.
+Plan: read-side aggregation + a panel on the overview or club pages.
+Effort: S. Risk: low. Pure motivation feature.
+
+================================================================
+4. DYNAMIC PAGES AND COMPETITION ENTRY (the big strategic one)
+================================================================
+
+4.1  Spreadsheet pages, generalised
+-------------------------------------
+What: coach sessions proved "spreadsheet tabs become web pages".
+Generalise: a registry (Players-style tab in the rules workbook, or a
+DB table synced from it) mapping spreadsheet + tab -> section, page
+slug, template (session layout | standings table | text page).
+New pages then require no code.
+Plan:
+  - DB: community_spreadsheet_pages (source spreadsheet/tab unique,
+    section_id, slug, title, template, sort_order, fields jsonb).
+  - Sync: extend coach-session sync pattern into
+    admin_sync_spreadsheet_pages from a "Pages" registry tab.
+  - Public render: coach-sessions.js already injects DB pages into
+    sections; extend its loader from coach rows to page rows with
+    template switch (session layout reuses coach-session.js renderer).
+Effort: L. Risk: medium — template field-mapping must stay strict
+(unknown labels skip with reported reasons, as coach import does today).
+
+4.2  Generic website entry for handicaps and cups
+---------------------------------------------------
+What: SLTC entry pattern (event rows + entries per group/player) reused
+for Wednesday/Junior handicaps: organiser creates an event in Admin (or
+it syncs from a fixtures tab), players enter themselves or via their
+group, organiser exports the entry list back to the working spreadsheet.
+Why it fits: entries schema generalises (rename conceptually to
+community_event_entries with competition key); registry tab (phase 1)
+already lists seasons doing the import side.
+Plan: reuse sltc tables with a competition column, or a generic
+community_events + entries pair; migrate SLTC onto it. Export CSV from
+Admin panel (1.2) becomes the bridge to existing working spreadsheets.
+Effort: L. Risk: medium — entry semantics differ per competition
+(individual vs team); keep SLTC-specific UI first, generalise behind it.
+
+4.3  Spreadsheet refresh dry-run (preview before applying)
+-------------------------------------------------------------
+What: Admin "preview" for rules sync and stats refresh: parse sheets,
+compute resulting points in the browser/Edge-less JS, show a diff
+(who gains/loses how much, new titles, registry changes) before anyone
+commits. Today the first sight of a bad sheet is after rebuild.
+Why it fits: formulas are now descriptor-driven (064) and mirrored in
+JS for the weighted competitions; titles/buckets validate in JS already.
+Plan: pure front-end diff of parsed payloads vs current DB rules +
+points-impact estimate per player for weighted comps; require explicit
+"Apply" click. Box Leagues/team scrapes excluded (shown as "not
+previewed") honestly.
+Effort: M-L. Risk: medium (two implementations of points maths can
+drift — mitigate by previewing only, never applying from the preview).
+
+4.4  Points simulator for members
+-----------------------------------
+What: on the Points page, "what if I win next week?" — pick a
+competition and a placing/return, see estimated CP gain (from the same
+descriptors), distance to next level/title threshold.
+Why it fits: rules are readable via community_points_get_rules;
+descriptors make this straightforward for weighted comps.
+Plan: client-side only over fetched rules; label estimates as estimates.
+Effort: S. Risk: low.
+
+================================================================
+5. SOCIAL AND PLAYING MORE SQUASH
+================================================================
+
+5.1  Looking-for-a-game board
+-------------------------------
+What: a simple board in Community (or per group): "Free Thu evening,
+Lee courts, looking for a game at my level" posts with a Message button
+(uses 073 plumbing). Expiry after 7 days.
+Why it fits: groups already scope audiences; messaging exists.
+Plan: reuse forum topics with a template? Cleaner: small table
+community_availability (user, club, windows text, level range, expires)
+rendered as cards; integrate later with availability polls (1.1).
+Effort: S-M. Risk: safeguarding — adults-only v1, linked accounts only,
+guardian-linked juniors excluded by default (see 7.1).
+
+5.2  Challenge a friend (recorded private matches)
+----------------------------------------------------
+What: two linked players record a friendly match result on each other's
+profile ("Played X on <date>, won 3-1") with both confirming; appears
+in both feeds; win streaks between the pair ("head-to-head: 4-2").
+No CP by default (cosmetic/social), optionally feeding a future
+friendly ladder.
+Why it fits: messages store is the natural home (a new message kind),
+friends graph exists.
+Plan: challenge_requests table + confirm RPCs; feed entries via
+messages with kind 'challenge'; head-to-head computed from messages.
+Effort: M. Risk: dispute handling — either player can decline/remove
+their side; keep it clearly unofficial.
+
+5.3  Find playing partners
+-----------------------------
+What: directory search over linked players: by club tag, level band,
+recent activity; each result links to profile (and Message button).
+Why it fits: club tags + levels + last-activity are all queryable today.
+Plan: RPC community_find_players(filters) with privacy (respect
+share_competition_stats), simple list UI reusing profile links.
+Effort: S. Risk: low. This is the user-facing payoff of the club tags.
+
+5.4  Attendance streaks and badges (cosmetic)
+-----------------------------------------------
+What: streaks from weeks-played fields already in handicap details
+("8 weeks in a row"), shown as small badges on profiles; no CP.
+Why it fits: details JSON already carries weeks; titles system is the
+badge surface if Paul wants CP attached later.
+Plan: compute at read time in profile competitions section; cosmetic
+v1. Effort: S. Risk: low.
+
+================================================================
+6. FORUM AND MESSAGES DEPTH
+================================================================
+
+6.1  Dormant powers, activated one by one
+------------------------------------------
+Create_poll (10) -> 2.3. Forum_signature (8): signature text on
+member_profiles, appended in forum posts; trivial once profile editing
+exists. Feature_topic (15): nominate-to-feature button plugs into the
+existing sticky topics (moderator approves). Custom_profile_title (5):
+careful — titles are earned awards; a *custom* free-text title risks
+impersonation/confusion. If built: clearly badged "custom" vs earned,
+moderated text, never in title colours. Recommend deferring this one.
+Effort: S each. Risk: low except custom titles (moderation).
+
+6.2  Mentions and reply notifications
+----------------------------------------
+What: @Name mentions in forum posts and group forums generate system
+messages (migration 071 plumbing) with a link to the post; replies to
+your topics notify you likewise.
+Plan: parse @display-name tokens on post insert (trigger), match linked
+players by registry display name (exact, unique only — ambiguous names
+skip), insert system messages with link_page to community + topic
+anchor. Rate-limit: one message per post per mentioned user.
+Effort: M. Risk: notification spam — cap per hour per sender.
+
+6.3  Email digests for system messages
+----------------------------------------
+What: weekly (or instant for invites) email summaries using the same
+provider settings as shout notifications (already configured in
+Supabase Auth email). Opt-in per user in My Account.
+Why it fits: system messages are structured (kind, link), making digest
+templating easy; shout-email code proves delivery path.
+Plan: Edge Function on schedule (external cron) reading unread system
+messages older than last digest; store last_digest_at on profiles.
+Effort: M. Risk: deliverability/timezone edge cases; keep weekly.
+
+6.4  Message controls
+----------------------
+What: per-user settings: friends-only private messages toggle, mute
+user (blocks their PMs and hides their forum posts), report message
+(routes to moderators via existing moderation patterns).
+Plan: columns on member_profiles + checks in send RPC + filter in
+list RPCs. Effort: S-M. Risk: low; do before opening PMs beyond friends.
+
+================================================================
+7. SAFEGUARDING, PRIVACY AND TRUST
+================================================================
+
+7.1  Juniors and groups
+-------------------------
+What: guardian-linked junior accounts currently enter the forum via
+linked profiles; group invites/applications involving juniors should
+mirror guardian-link rules: invite requires the linked parent/guardian
+relationship already modelled (guardian requests), and junior profiles
+are excluded from looking-for-game (5.1) by default.
+Plan: in invite/apply RPCs, if either party is a guardian-linked junior
+and the group is not theirs-by-guardian-link, require guardian consent
+record (reuse review queue pattern from guardian requests).
+Effort: M. Risk: high if skipped — treat as a launch gate for any
+open-discovery group features, not for closed adult groups.
+
+7.2  Visibility toggles per surface
+-------------------------------------
+What: existing share_competition_stats hides names; add finer toggles:
+hide club tags on profile, hide group memberships list, friends-only
+profile shouts. Each is a column + read-side check.
+Effort: S each. Risk: low; complements 5.3/5.1.
+
+================================================================
+8. ADMIN AND DATA QUALITY
+================================================================
+
+8.1  Sync health dashboard
+----------------------------
+What: Admin panel showing, per source (rules, titles, buckets,
+collections/seasons registry, LeagueMaster clubs, coach sources): last
+sync time, row counts, last error. Today failures surface only as
+toasts.
+Plan: sync_runs table written by sync RPCs (they already return counts);
+Admin panel reads it. Effort: S-M. Risk: low.
+
+8.2  Provisional player review queue (registry stage 4)
+---------------------------------------------------------
+What: Admin panel listing provisional players (auto-registered from
+imports/scrapes) with likely-duplicate suggestions (similar names via
+simple trigram/edit-distance in SQL or JS), one-click actions: confirm,
+merge into existing (writes alias + registry), or rename.
+Why it fits: registry tables exist (065); merge tool exists.
+Plan: RPC community_provisional_players() + merge reuse; exclude
+already-aliased keys from merge candidates.
+Effort: M. Risk: low-medium (merge correctness — confirm dialogs, audit
+columns already on aliases).
+
+8.3  Duplicate suggestions from the Players tab
+-------------------------------------------------
+What: during registry sync, report (not auto-apply) name pairs that look
+like the same person (edit distance <=2 on normalized names, same
+surname different forename diminutives list). Paul marks merges in the
+sheet per the agreed workflow.
+Plan: JS-side report in sync result message + console; no DB change.
+Effort: S. Risk: false positives are fine — report only.
+
+8.4  Audit log viewer
+-----------------------
+What: who merged/renamed/awarded what, when (aliases.merged_by/at,
+awards ledger, moderation removals already stamp actors) presented in
+Admin. Mostly exists scattered; one read-only panel.
+Effort: S. Risk: low.
+
+================================================================
+9. PLATFORM
+================================================================
+
+9.1  PWA install + web push
+-----------------------------
+What: manifest + service worker so the members area installs to a phone
+home screen; Web Push for message-centre alerts (system messages only
+v1). 
+Plan: manifest.webmanifest + minimal SW (app-shell cache only, no data
+caching surprises); push via VAPID in an Edge Function reusing the
+messages triggers (insert -> push attempt, best-effort).
+Effort: L. Risk: medium — push permission UX, iOS quirks; email digest
+(6.3) is the cheaper 80%.
+
+9.2  Automated smoke tests
+----------------------------
+What: a tiny Node test script (no framework) that imports shared
+modules and key parsers (rules, buckets, registry, coach import) with
+stubbed fetch and asserts fixtures — formalising the ad-hoc harnesses
+used during the audit so future model-assisted changes get fast checks.
+Plan: tests/smoke.mjs run via `node tests/smoke.mjs`; add to AGENTS
+workflow. Effort: S to start, grows per feature. Risk: none.
+
+9.3  Legacy folder quarantine (separate deliberate task)
+---------------------------------------------------------
+Inventory exists (docs/architecture.md). Steps when ready: crawl
+external referrers/GitHub Pages access logs if available, add
+redirects for any live legacy URLs, move folders to legacy/ prefix or
+delete, update AGENTS.md. Effort: S-M. Risk: breaking old shared links —
+hence separate and deliberate.
+
+9.4  Server-side paging for stats tables
+------------------------------------------
+What: replace whole-view loads on stats pages with RPC paging (the
+overview pattern) once row counts justify it (~10x current). Trigger
+point: when member_competition_stats exceeds ~100k rows or page loads
+noticeably lag on mobile.
+Plan: per-page RPCs mirroring existing views with limit/offset +
+count; client keeps sort/filter server-side. Effort: L, do when felt.
+
+================================================================
+SUGGESTED SEQUENCE FROM HERE
+================================================================
+1. Before 29 Jan (SLTC 1.1-lite availability via existing forum topic +
+   1.2 CSV export): days, not weeks.
+2. Quick wins batch: 2.1 points chart, 2.2 bucket leaderboards,
+   2.3 polls, 8.2 provisional queue.
+3. SLTC live scoring pilot at the March fixture (1.3) once January
+   entry flow is proven.
+4. Club selector (3.1) when a third club becomes active — data is ready
+   before the UI is needed.
+5. Strategic: 4.1 generalised spreadsheet pages, then 4.2 generic
+   entry, then 9.1 PWA/push if mobile usage justifies it.
+Each item: design note in docs/ first where it touches schema, one
+migration per stage, Paul runs migrations, verify on preview, commit,
+wait for green deploy — the rhythm that has worked so far.
