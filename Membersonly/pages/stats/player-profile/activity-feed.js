@@ -39,13 +39,71 @@ function formatTeamMatch(match) {
   return `${dateLabel} · ${match.team_name || `Team ${match.team_number}`} vs ${match.opponent_team_name || "opponents"} · ${match.opponent_name || "Opponent unavailable"} · ${division} · String ${formatPoints(match.string_position)} · ${result}`;
 }
 
+function latestTeamMatch(matches) {
+  return matches.reduce((latest, match) => {
+    if (!latest) return match;
+    return String(match?.played_on || "") >= String(latest?.played_on || "")
+      ? match
+      : latest;
+  }, null);
+}
+
+// Links an opponent to their player profile. When they have no profile the
+// link goes to the profile being viewed, as on the Stats overview.
+function teamOpponentLink(match, fallbackKey) {
+  const name = String(match?.opponent_name || "").trim();
+  if (!name) return "";
+  const playerKey = match?.opponent_key || fallbackKey;
+  if (!playerKey) return escapeHtml(name);
+  return `<a class="stats-player-link" href="#player-profile" data-player-profile-key="${escapeHtml(playerKey)}">${escapeHtml(name)}</a>`;
+}
+
 function renderCompetitionProgress(event, subject, playerKey) {
   const teamCompetitionLabels = {
     teams: "Main team results",
     ladies_teams: "Ladies team results",
     racketball_teams: "Racketball team results",
   };
-  if (teamCompetitionLabels[event.competition] && Array.isArray(event.team_matches)) {
+  const teamPointsLabels = {
+    teams: "Hampshire League Match",
+    ladies_teams: "Ladies Hampshire League Match",
+    racketball_teams: "Racketball Hampshire League Match",
+  };
+  const page = competitionPages[event.competition] || {
+    label: event.competition || "Competition",
+    page: "",
+  };
+  const competitionLink = page.page
+    ? `<a href="#page-${escapeHtml(page.page)}" data-page-id="${escapeHtml(page.page)}" data-highlight-player-key="${escapeHtml(playerKey || "")}" data-highlight-season="${escapeHtml(event.season || "")}">`
+    : "";
+  const season = event.season
+    ? ` <span class="profile-feed-season">· ${escapeHtml(event.season)} season</span>`
+    : "";
+
+  // A team match now reports through the points change, which carries the
+  // match that earned the points. The points line itself is rendered by the
+  // activity item below, so this block only labels the match.
+  if (event.kind === "points" && teamPointsLabels[event.competition]) {
+    const label = page.page
+      ? `${competitionLink}${escapeHtml(teamPointsLabels[event.competition])}</a>`
+      : escapeHtml(teamPointsLabels[event.competition]);
+    const match = Array.isArray(event.team_matches) && event.team_matches.length
+      ? latestTeamMatch(event.team_matches)
+      : null;
+    const opponent = match ? teamOpponentLink(match, playerKey) : "";
+    return `
+      <div class="profile-feed-competition">
+        <strong class="profile-feed-event-label">${label}</strong>
+        ${opponent ? `<p>${subject} played ${opponent}.</p>` : ""}
+      </div>
+    `;
+  }
+
+  if (
+    event.kind !== "points" &&
+    teamCompetitionLabels[event.competition] &&
+    Array.isArray(event.team_matches)
+  ) {
     return `
       <div class="profile-feed-competition">
         <strong class="profile-feed-event-label">${teamCompetitionLabels[event.competition]} · ${escapeHtml(event.season || "Season")}</strong>
@@ -55,12 +113,8 @@ function renderCompetitionProgress(event, subject, playerKey) {
       </div>
     `;
   }
-  const page = competitionPages[event.competition] || {
-    label: event.competition || "Competition",
-    page: "",
-  };
   const competitionLabel = page.page
-    ? `<a href="#page-${escapeHtml(page.page)}" data-page-id="${escapeHtml(page.page)}" data-highlight-player-key="${escapeHtml(playerKey || "")}" data-highlight-season="${escapeHtml(event.season || "")}">${escapeHtml(page.label)}</a>`
+    ? `${competitionLink}${escapeHtml(page.label)}</a>`
     : escapeHtml(page.label);
   const hasDetailedCompetitionPoints =
     event.competition_points_gained !== null &&
@@ -91,9 +145,6 @@ function renderCompetitionProgress(event, subject, playerKey) {
   const allTimeStandingsLabel = page.page
     ? `<a href="#page-${escapeHtml(page.page)}" data-page-id="${escapeHtml(page.page)}" data-highlight-player-key="${escapeHtml(playerKey || "")}" data-highlight-all-time="true">all-time standings</a>`
     : "all-time standings";
-  const season = event.season
-    ? ` <span class="profile-feed-season">· ${escapeHtml(event.season)} season</span>`
-    : "";
   if (!hasPointsGained && !movedUpThisSeason && !movedUpAllTime) return "";
 
   return `
