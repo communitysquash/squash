@@ -108,7 +108,22 @@ Local dev: `$env:PORT=5500; node Public/preview.js` → `http://127.0.0.1:5500/`
 - New migrations continue the numbering; Paul runs them in the SQL Editor
   (copy also goes to the matching path under the old `leesquash` folder).
   Code that needs a migration must say so, and must degrade gracefully
-  before it runs.
+  before it runs. `docs/function-index.md` lists the latest definition of
+  every function/view — start there, not at migration 001.
+
+## Legacy folders (inventory — do not delete yet)
+
+Audit (December 2026): live apps (Public, Membersonly, Admin, loginsystem)
+import almost nothing from the root legacy folders. The one exception is
+`squash/scripts/configuration.js` (competition registry fallback). The
+rest — `achievementdesign/` (10 files, also duplicated inside `squash/`),
+`achievements/` (3), `competitions/` (9), `components/` (2), `css/` (1),
+`data/` (3), `leaderboards/` (2), `profiles/` (12), `scripts/` (4),
+`websitepoints/` (11), and most of `squash/` (63 files total) — is the
+pre-rebuild site. GitHub Pages still serves these paths, so old links may
+land there. Any cleanup is a separate, deliberate task: check for external
+links first and redirect what matters, then remove. Until then, treat
+them as read-only history.
 - Verify every change: `node --check` on changed JS, exercise the page,
   wait for the GitHub Actions deploy to go green, one deploy at a time.
 
