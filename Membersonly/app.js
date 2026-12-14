@@ -91,6 +91,10 @@ function getActivePage() {
   return getVisiblePages(getActiveSection()).find((page) => page.id === activePageId);
 }
 
+function getTabPages(section) {
+  return getVisiblePages(section).filter((page) => !page.tabHidden);
+}
+
 
 
 async function refreshMessageBadge() {
@@ -128,7 +132,7 @@ function renderHeader() {
     activeSectionId,
   );
   elements.pageTabs.innerHTML = renderPageTabs(
-    visibleSections.find((section) => section.id === activeSectionId).pages,
+    getTabPages(visibleSections.find((section) => section.id === activeSectionId)),
     activePageId,
   );
   scrollActiveTabIntoView(elements.pageTabs);
@@ -150,7 +154,7 @@ async function renderContent() {
     }
   }
   elements.pageTabs.innerHTML = renderPageTabs(
-    getVisiblePages(section),
+    getTabPages(section),
     navigationPage.id,
   );
   scrollActiveTabIntoView(elements.pageTabs);
