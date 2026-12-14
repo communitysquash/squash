@@ -1,7 +1,7 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 import { renderTitle } from "../Public/elements/title/title.js";
 import { renderSectionTabs } from "../Public/elements/section/section.js";
-import { renderPageTabs } from "../Public/elements/tabs/tabs.js";
+import { renderPageTabs, scrollActiveTabIntoView } from "../Public/elements/tabs/tabs.js";
 import { supabaseConfig } from "../loginsystem/config.js";
 import { renderMemberAccount } from "./elements/account/account.js";
 import { sections } from "./config.js";
@@ -117,6 +117,7 @@ function renderHeader() {
     visibleSections.find((section) => section.id === activeSectionId).pages,
     activePageId,
   );
+  scrollActiveTabIntoView(elements.pageTabs);
 }
 
 async function renderContent() {
@@ -138,6 +139,7 @@ async function renderContent() {
     getVisiblePages(section),
     navigationPage.id,
   );
+  scrollActiveTabIntoView(elements.pageTabs);
   elements.pageContent.innerHTML =
     '<p class="member-loading" role="status">Loading this page…</p>';
 
@@ -647,6 +649,7 @@ document.addEventListener("click", async (event) => {
     activeSectionId = section.id;
     activePageId = getVisiblePages(section)[0].id;
     activeStatsPageOverride = null;
+    elements.pageTabs?.classList.remove("is-expanded");
     renderHeader();
     await renderContent();
   } else if (communityPointsLink) {

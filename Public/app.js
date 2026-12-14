@@ -3,7 +3,7 @@ import { renderTitle } from "./elements/title/title.js";
 import { renderLogin } from "./elements/login/login.js";
 import { renderSignup } from "./elements/signup/signup.js";
 import { renderSectionTabs } from "./elements/section/section.js";
-import { renderPageTabs } from "./elements/tabs/tabs.js";
+import { renderPageTabs, scrollActiveTabIntoView } from "./elements/tabs/tabs.js";
 import { renderPageContent } from "./pages/page-content.js";
 import { loadCoachSessionPages } from "./coach-sessions.js";
 import { connectGuestbook } from "./pages/guestbook.js";
@@ -54,6 +54,7 @@ function render() {
       activePageId,
     );
     elements.pageTabs.hidden = false;
+    scrollActiveTabIntoView(elements.pageTabs);
   } else {
     elements.pageTabs.innerHTML = "";
     elements.pageTabs.hidden = true;
@@ -111,6 +112,7 @@ async function initializeCoachSessions() {
         getActiveSection().pages,
         activePageId,
       );
+      scrollActiveTabIntoView(elements.pageTabs);
     }
   } catch (error) {
     console.error("Coach sessions could not be loaded:", error);
@@ -126,6 +128,7 @@ async function refreshCoachSessionTabs() {
         getActiveSection().pages,
         activePageId,
       );
+      scrollActiveTabIntoView(elements.pageTabs);
     }
   } catch (error) {
     console.error("Coach sessions could not be refreshed:", error);
@@ -139,6 +142,7 @@ document.addEventListener("click", (event) => {
   if (sectionButton) {
     activeSectionId = sectionButton.dataset.sectionId;
     activePageId = getActiveSection().pages[0].id;
+    elements.pageTabs?.classList.remove("is-expanded");
     render();
     if (activeSectionId === "racketball") void refreshCoachSessionTabs();
   } else if (pageButton) {
