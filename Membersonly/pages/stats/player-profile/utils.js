@@ -169,7 +169,7 @@ export function renderCommunityTitleUnlockAnnouncement({
         ? `<p class="community-title-unlock-rank">${isOwnProfile ? "You are" : `${escapeHtml(playerName || "This player")} is`} now ranked <a href="#page-leaderboard" data-page-id="leaderboard" data-highlight-player-key="${escapeHtml(playerKey)}">${ordinal(newCommunityRank)}</a> in the Community Points leaderboard (up from ${ordinal(previousCommunityRank)}).</p>`
         : ""}
       ${showAccountPrompt
-        ? '<p class="community-title-unlock-next">You can now select this title from Settings in My Account.</p>'
+        ? '<p class="community-title-unlock-next">You can now select this title from <a class="stats-player-link" href="#page-my-account" data-page-id="my-account" data-scroll-target="account-titles-title">Settings in My Account</a>.</p>'
         : ""}
     </div>
   `;

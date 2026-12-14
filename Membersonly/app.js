@@ -658,9 +658,22 @@ document.addEventListener("click", async (event) => {
     activeStatsPageOverride = "points";
     await renderContent();
   } else if (pageButton) {
-    const page = getVisiblePages(getActiveSection()).find(
+    let pageSection = getActiveSection();
+    let page = getVisiblePages(pageSection).find(
       (item) => item.id === pageButton.dataset.pageId,
     );
+    if (!page) {
+      for (const section of sections) {
+        const found = getVisiblePages(section).find(
+          (item) => item.id === pageButton.dataset.pageId,
+        );
+        if (found) {
+          pageSection = section;
+          page = found;
+          break;
+        }
+      }
+    }
     if (
       !page ||
       (page.adminOnly && !canAccessAdminPage(currentProfile)) ||
@@ -669,7 +682,9 @@ document.addEventListener("click", async (event) => {
         currentProfile?.role !== "admin")
     ) return;
     event.preventDefault();
+    const sectionChanged = pageSection.id !== activeSectionId;
     setActivePlayerProfile(null);
+    activeSectionId = pageSection.id;
     activePageId = page.id;
     activeStatsPageOverride = null;
     pendingStatsHighlightPlayerKey =
@@ -678,7 +693,12 @@ document.addEventListener("click", async (event) => {
       pageButton.dataset.highlightSeason || null;
     pendingStatsHighlightAllTime =
       pageButton.dataset.highlightAllTime === "true";
+    if (sectionChanged) renderHeader();
     await renderContent();
+    const scrollTarget = pageButton.dataset.scrollTarget
+      ? document.getElementById(pageButton.dataset.scrollTarget)
+      : null;
+    scrollTarget?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 });
 
