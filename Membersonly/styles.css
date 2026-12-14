@@ -3170,6 +3170,10 @@ a.friends-card-name:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .player-profile-clubs {
+    grid-row: span 2;
+  }
+
   .profile-friends-list {
     grid-template-columns: 1fr;
   }
