@@ -776,13 +776,15 @@
 
 .player-profile-stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(72px, auto));
+  grid-template-columns: repeat(4, minmax(72px, auto));
   gap: 8px;
 }
 
-.player-profile-clubs {
+.player-profile-clubs,
+.player-profile-groups {
   grid-row: span 2;
   align-content: start;
+  overflow-wrap: anywhere;
 }
 
 .player-profile-stats > div,
@@ -3102,10 +3104,11 @@ a.friends-card-name:focus-visible {
 
   .player-profile-stats {
     grid-column: 1 / -1;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 
-  .player-profile-clubs {
+  .player-profile-clubs,
+  .player-profile-groups {
     grid-row: auto;
   }
 
@@ -3207,7 +3210,8 @@ a.friends-card-name:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .player-profile-clubs {
+  .player-profile-clubs,
+  .player-profile-groups {
     grid-row: span 2;
   }
 
