@@ -36,6 +36,10 @@ Two tables (new migration, sequenced from 065):
   display name), `display_name` (the name shown everywhere),
   `provisional` (true until a human has confirmed the player exists in
   the Players tab or via a merge), timestamps.
+  `player_key` is the internal person ID for **every** player, signed-in or
+  not, and is mostly invisible (it appears in registry/merge contexts).
+  It is not the sign-in `user_id`: that exists only for people with a
+  member account, linked 1:1 via `member_profiles.player_key`.
   Seeded from every distinct resolved key already in the data, with the
   most common spelling as display name.
 - `community_player_source_ids` — external identifiers:
