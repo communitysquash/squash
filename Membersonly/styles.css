@@ -3312,3 +3312,26 @@ a.friends-card-name:focus-visible {
   font-size: 12px;
   padding: 7px 9px;
 }
+
+.forum-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.forum-tab {
+  background: rgba(8, 15, 24, 0.48);
+  border: 1px solid rgba(145, 162, 186, 0.22);
+  border-radius: 999px;
+  color: #c9d6e5;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 8px 14px;
+}
+
+.forum-tab.is-active {
+  border-color: rgba(213, 255, 63, 0.55);
+  color: #d5ff3f;
+}

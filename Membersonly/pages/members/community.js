@@ -118,7 +118,7 @@ function renderTopicList(topics, access) {
   `;
 }
 
-function renderPost(post, access, avatarUrl) {
+function renderPost(post, access, avatarUrl, opts = {}) {
   const content = post.is_removed
     ? '<p class="forum-removed">This post was removed by a moderator.</p>'
     : `<div class="forum-post-body">${escapeHtml(post.body).replace(/\r?\n/g, "<br>")}</div>`;
@@ -146,7 +146,7 @@ function renderPost(post, access, avatarUrl) {
           ${post.edited_at ? `<span>Edited ${escapeHtml(formatDate(post.edited_at))}</span>` : ""}
           ${editing ? `<button class="forum-edit-toggle" type="button" data-post-id="${escapeHtml(post.post_id)}">Edit</button>` : ""}
           ${post.is_own_post && !access.can_edit && !post.is_removed ? `<span class="forum-unlock-note">Edit unlocks at level ${escapeHtml(access.edit_level)}</span>` : ""}
-          ${access.is_moderator && !post.is_removed ? `<button class="forum-remove-post" type="button" data-post-id="${escapeHtml(post.post_id)}">Remove</button>` : ""}
+          ${((access.is_moderator || opts.canRemoveGroupPost) && !post.is_removed) ? `<button class="forum-remove-post" type="button" data-post-id="${escapeHtml(post.post_id)}">Remove</button>` : ""}
         </header>
         ${editing ? `${content}${editForm}` : content}
       </div>
@@ -185,7 +185,7 @@ function renderReplyForm(access, isLocked) {
   `;
 }
 
-async function renderTopic(supabase, topicId, access) {
+async function renderTopic(supabase, topicId, access, opts = {}) {
   const { data, error } = await supabase.rpc("community_get_topic", {
     target_topic_id: topicId,
   });
@@ -224,7 +224,7 @@ async function renderTopic(supabase, topicId, access) {
       <div class="forum-topic-detail-heading">
         <button class="button button-outline forum-back" type="button">← All topics</button>
         <div>
-          <p class="member-eyebrow">COMMUNITY DISCUSSION</p>
+          <p class="member-eyebrow">${opts.groupId ? "GROUP DISCUSSION" : "COMMUNITY DISCUSSION"}</p>
           <h2 class="forum-topic-title">
             ${topicIsSticky ? '<span class="forum-topic-flag">Sticky</span>' : ""}
             ${topicIsLocked ? '<span class="forum-topic-flag forum-topic-locked-flag">Locked</span>' : ""}
@@ -245,7 +245,7 @@ async function renderTopic(supabase, topicId, access) {
           : ""
       }
       <div class="forum-post-list">
-        ${posts.map((post, index) => renderPost(post, access, avatarUrls[index])).join("")}
+        ${posts.map((post, index) => renderPost(post, access, avatarUrls[index], opts)).join("")}
       </div>
       <section class="member-panel forum-reply-panel" aria-label="Reply to this topic">
         ${renderReplyForm(access, topicIsLocked)}
@@ -255,6 +255,7 @@ async function renderTopic(supabase, topicId, access) {
 }
 
 let activeTopicId = null;
+let activeForumGroupId = null;
 
 export async function renderCommunityPage(supabase, profile) {
   if (!profile.player_key) {
@@ -285,11 +286,40 @@ export async function renderCommunityPage(supabase, profile) {
     `;
   }
 
+  const { data: groupRows, error: groupsError } = await supabase.rpc(
+    "community_list_groups",
+  );
+  if (groupsError) {
+    console.error("Forum groups load failed:", groupsError.message);
+  }
+  const allGroups = groupRows || [];
+  const forumGroups = access.is_moderator
+    ? allGroups
+    : allGroups.filter((group) => group.my_role);
+  if (
+    activeForumGroupId &&
+    !forumGroups.some((group) => group.group_id === activeForumGroupId)
+  ) {
+    activeForumGroupId = null;
+  }
+  const activeGroup = forumGroups.find(
+    (group) => group.group_id === activeForumGroupId,
+  );
+  const canRemoveGroupPosts =
+    Boolean(activeGroup) &&
+    (["owner", "admin"].includes(activeGroup.my_role) || access.is_moderator);
+
   let content;
   if (activeTopicId) {
-    content = await renderTopic(supabase, activeTopicId, access);
+    content = await renderTopic(supabase, activeTopicId, access, {
+      groupId: activeForumGroupId,
+      canRemoveGroupPost: canRemoveGroupPosts,
+    });
   } else {
-    const { data: topics, error } = await supabase.rpc("community_list_topics");
+    const { data: topics, error } = await supabase.rpc(
+      activeForumGroupId ? "community_list_group_topics" : "community_list_topics",
+      activeForumGroupId ? { target_group_id: activeForumGroupId } : undefined,
+    );
     if (error) {
       console.error("Community topics load failed:", error.message);
       content = `
@@ -312,6 +342,15 @@ export async function renderCommunityPage(supabase, profile) {
         </div>
         ${activeTopicId ? "" : renderComposeTopic(access)}
       </header>
+      <nav class="forum-tabs" aria-label="Forum sections">
+        <button type="button" class="forum-tab${activeForumGroupId ? "" : " is-active"}" data-forum-tab="">Community</button>
+        ${forumGroups
+          .map(
+            (group) => `
+              <button type="button" class="forum-tab${activeForumGroupId === group.group_id ? " is-active" : ""}" data-forum-tab="${escapeHtml(group.group_id)}">${escapeHtml(group.name)}</button>`,
+          )
+          .join("")}
+      </nav>
       ${access.is_moderator ? await renderAvatarReviewPanel(supabase) : ""}
       ${content}
       <p id="community-status" class="member-note" role="status" aria-live="polite"></p>
@@ -331,6 +370,14 @@ export function connectCommunityControls(supabase, profile, onChange) {
   if (!forum || !profile.player_key) return;
 
   forum.addEventListener("click", async (event) => {
+    const forumTab = event.target.closest("[data-forum-tab]");
+    if (forumTab) {
+      activeForumGroupId = forumTab.dataset.forumTab || null;
+      activeTopicId = null;
+      await onChange();
+      return;
+    }
+
     const topicButton = event.target.closest(".forum-topic-open");
     if (topicButton) {
       activeTopicId = topicButton.dataset.topicId;
@@ -407,9 +454,14 @@ export function connectCommunityControls(supabase, profile, onChange) {
         return;
       }
       try {
-        const { error } = await supabase.rpc("community_remove_post", {
-          target_post_id: removeButton.dataset.postId,
-        });
+        const { error } = await supabase.rpc(
+          activeForumGroupId
+            ? "community_remove_group_post"
+            : "community_remove_post",
+          {
+            target_post_id: removeButton.dataset.postId,
+          },
+        );
         if (error) throw error;
       } catch (error) {
         console.error("Community moderation action failed:", error.message);
@@ -435,15 +487,26 @@ export function connectCommunityControls(supabase, profile, onChange) {
     let result;
     try {
       if (form.id === "forum-topic-form") {
-        result = await supabase.rpc("community_create_topic", {
-          topic_title: formData.get("title"),
-          first_post: formData.get("body"),
-        });
+        result = activeForumGroupId
+          ? await supabase.rpc("community_create_group_topic", {
+              target_group_id: activeForumGroupId,
+              topic_title: formData.get("title"),
+              first_post: formData.get("body"),
+            })
+          : await supabase.rpc("community_create_topic", {
+              topic_title: formData.get("title"),
+              first_post: formData.get("body"),
+            });
       } else if (form.id === "forum-reply-form") {
-        result = await supabase.rpc("community_add_post", {
-          target_topic_id: activeTopicId,
-          post_body: formData.get("body"),
-        });
+        result = activeForumGroupId
+          ? await supabase.rpc("community_add_group_post", {
+              target_topic_id: activeTopicId,
+              post_body: formData.get("body"),
+            })
+          : await supabase.rpc("community_add_post", {
+              target_topic_id: activeTopicId,
+              post_body: formData.get("body"),
+            });
       } else {
         result = await supabase.rpc("community_edit_post", {
           target_post_id: form.dataset.editPostId,

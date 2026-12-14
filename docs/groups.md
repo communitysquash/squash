@@ -39,6 +39,11 @@ entries close at the event start ("on the night").
 - Group-scoped topic/post RPCs reusing the same tables and posting
   powers, gated on group membership. Global forum RPCs keep filtering
   `group_id is null`, so nothing changes there.
+- The forum UI lives on the **Community page as tabs**: "Community"
+  (everyone) plus one tab per group the signed-in user belongs to
+  (`my_role` set; site admins see all group tabs). The group page itself
+  links to the tab rather than hosting a second forum UI. Group admins
+  can remove posts in their group; lock/sticky stay site moderators.
 
 ### Stage 3 — SLTC entry
 
@@ -60,7 +65,9 @@ entries close at the event start ("on the night").
 2. **Roles**: the founder appoints group admins (`owner` / `admin` /
    `member`); group admins invite, approve applications, manage roles and
    members, and enter SLTC squads. Group admins are unrelated to site
-   admin/moderator powers.
+   admin/moderator powers. Ownership transfer (migration 069): the owner
+   (or a site admin) hands ownership to another member, who becomes
+   owner while the previous owner drops to group admin.
 3. **SLTC squad**: up to five, picked by a group admin at entry time.
 4. **Entry**: group admins only; one entry per group per event, editable
    until the deadline.

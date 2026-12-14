@@ -1,7 +1,6 @@
 import { escapeHtml } from "../../../shared/html.js";
 
 let activeGroupId = null;
-let activeTopicId = null;
 
 function formatDate(value) {
   const date = new Date(value);
@@ -19,7 +18,6 @@ function formatDateTime(value) {
 
 export function resetGroupsView() {
   activeGroupId = null;
-  activeTopicId = null;
 }
 
 async function rpcData(supabase, fn, args = {}) {
@@ -62,7 +60,7 @@ async function renderGroupDetail(supabase, profile) {
   const isGroupAdmin = ["owner", "admin"].includes(group.my_role) || profile?.role === "admin";
   const isMember = Boolean(group.my_role) || profile?.role === "admin";
 
-  const [members, pendingRequests, myRequests, friends, events, forumAccess] =
+  const [members, pendingRequests, myRequests, friends, events] =
     await Promise.all([
       rpcData(supabase, "community_list_group_members", {
         target_group_id: activeGroupId,
@@ -79,12 +77,11 @@ async function renderGroupDetail(supabase, profile) {
       isMember
         ? rpcData(supabase, "community_list_sltc_events").catch(() => [])
         : Promise.resolve([]),
-      rpcData(supabase, "community_forum_access").catch(() => null),
     ]);
 
-  const upcomingEvents = events.filter(
-    (event) => new Date(event.entry_deadline) >= new Date(),
-  );
+  const upcomingEvents = events
+    .filter((event) => new Date(event.entry_deadline) >= new Date())
+    .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
   const entriesByEvent = {};
   if (isGroupAdmin) {
     await Promise.all(
@@ -101,26 +98,6 @@ async function renderGroupDetail(supabase, profile) {
         }
       }),
     );
-  }
-
-  let topics = [];
-  let topicPosts = [];
-  if (isMember && !activeTopicId) {
-    topics = await rpcData(supabase, "community_list_group_topics", {
-      target_group_id: activeGroupId,
-    }).catch(() => []);
-  }
-  if (isMember && activeTopicId) {
-    const rows = await rpcData(supabase, "community_get_topic", {
-      target_topic_id: activeTopicId,
-    }).catch(() => null);
-    topicPosts = rows || [];
-    if (!topicPosts.length) {
-      activeTopicId = null;
-      topics = await rpcData(supabase, "community_list_group_topics", {
-        target_group_id: activeGroupId,
-      }).catch(() => []);
-    }
   }
 
   const myPending = myRequests.filter(
@@ -151,6 +128,7 @@ async function renderGroupDetail(supabase, profile) {
                 <option value="admin" ${member.role === "admin" ? "selected" : ""}>Group admin</option>
               </select>
               <button type="button" class="button button-outline" data-member-remove="${escapeHtml(member.user_id)}">Remove</button>
+              <button type="button" class="button button-outline" data-member-transfer="${escapeHtml(member.user_id)}">Make owner</button>
             </span>` : ""}
         </li>`,
     )
@@ -217,70 +195,6 @@ async function renderGroupDetail(supabase, profile) {
         }
       </section>`;
 
-  const forumHtml = !isMember
-    ? ""
-    : activeTopicId && topicPosts.length
-      ? `
-        <section class="member-panel" aria-labelledby="group-forum-title">
-          <div class="member-kicker">GROUP FORUM</div>
-          <h2 id="group-forum-title">${escapeHtml(topicPosts[0].topic_title || "Topic")}</h2>
-          <button type="button" class="button button-outline" data-topic-back>Back to topics</button>
-          <ol class="profile-activity-list">
-            ${topicPosts
-              .map(
-                (post) => `
-                  <li class="profile-activity-item">
-                    <div class="profile-activity-content">
-                      <time class="profile-feed-date">${escapeHtml(formatDateTime(post.created_at))}</time>
-                      <p><strong>${escapeHtml(post.author_name || "Member")}</strong></p>
-                      <p>${escapeHtml(post.is_removed ? "This post was removed." : post.body || "")}</p>
-                      ${isGroupAdmin && !post.is_removed ? `<button type="button" class="button button-outline" data-post-remove="${escapeHtml(post.post_id)}">Remove post</button>` : ""}
-                    </div>
-                  </li>`,
-              )
-              .join("")}
-          </ol>
-          ${
-            forumAccess?.can_reply && topicPosts[0].is_locked === false
-              ? `
-                <form id="group-post-form" class="account-form">
-                  <label><span>Reply</span><textarea name="body" rows="3" maxlength="10000" required></textarea></label>
-                  <button type="submit" class="button button-primary">Post reply</button>
-                </form>`
-              : ""
-          }
-        </section>`
-      : `
-        <section class="member-panel" aria-labelledby="group-forum-title">
-          <div class="member-kicker">GROUP FORUM</div>
-          <h2 id="group-forum-title">Discussion</h2>
-          ${
-            topics.length
-              ? `<ul class="group-topic-list">${topics
-                  .map(
-                    (topic) => `
-                      <li>
-                        <button type="button" class="group-topic-link" data-topic-open="${escapeHtml(topic.topic_id)}">
-                          <strong>${escapeHtml(topic.title)}</strong>
-                          <small>${escapeHtml(topic.author_name || "Member")} · ${Number(topic.post_count || 0)} posts · latest ${escapeHtml(formatDate(topic.latest_post_at))}</small>
-                        </button>
-                      </li>`,
-                  )
-                  .join("")}</ul>`
-              : `<p class="member-copy">No topics yet — start the first conversation below.</p>`
-          }
-          ${
-            forumAccess?.can_create_topic
-              ? `
-                <form id="group-topic-form" class="account-form">
-                  <label><span>New topic title</span><input name="title" type="text" minlength="3" maxlength="120" required /></label>
-                  <label><span>First post</span><textarea name="body" rows="4" maxlength="10000" required></textarea></label>
-                  <button type="submit" class="button button-primary">Start topic</button>
-                </form>`
-              : ""
-          }
-        </section>`;
-
   return `
     <section class="member-page groups-page">
       <button type="button" class="button button-outline profile-back" data-group-back>← All groups</button>
@@ -289,6 +203,7 @@ async function renderGroupDetail(supabase, profile) {
         <h2>${escapeHtml(group.name)}</h2>
         <p class="member-copy">${escapeHtml(group.description || "")}</p>
         <p class="member-note">Founded by ${escapeHtml(group.creator_name || "a member")} · ${Number(group.member_count || 0)} members${group.my_role ? ` · You are ${escapeHtml(roleLabel(group.my_role).toLowerCase())}` : ""}</p>
+        ${isMember ? `<p class="member-note">Group discussion lives in <strong>Community → ${escapeHtml(group.name)}</strong>.</p>` : ""}
         ${
           !group.my_role
             ? myPending.length
@@ -346,7 +261,6 @@ async function renderGroupDetail(supabase, profile) {
         <ul class="group-member-list">${membersHtml || "<li>No members listed.</li>"}</ul>
       </section>
 
-      ${forumHtml}
       ${sltcHtml}
     </section>
   `;
@@ -373,7 +287,7 @@ async function renderGroupsList(supabase, profile) {
         <div>
           <p class="member-eyebrow">TEAMS AND CLUBS OF PLAYERS</p>
           <h1>Groups</h1>
-          <p class="member-copy">Squash groups inside the members area: form a team, invite players, plan in your own forum, and enter Squash Levels Team Challenge events. Creating a group unlocks at level 10.</p>
+          <p class="member-copy">Squash groups inside the members area: form a team, invite players, plan in your group forum tab in Community, and enter Squash Levels Team Challenge events. Creating a group unlocks at level 10.</p>
         </div>
       </header>
 
@@ -485,24 +399,11 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
     const openButton = event.target.closest("[data-group-open]");
     if (openButton) {
       activeGroupId = openButton.dataset.groupOpen;
-      activeTopicId = null;
       await onChange();
       return;
     }
     if (event.target.closest("[data-group-back]")) {
       activeGroupId = null;
-      activeTopicId = null;
-      await onChange();
-      return;
-    }
-    if (event.target.closest("[data-topic-back]")) {
-      activeTopicId = null;
-      await onChange();
-      return;
-    }
-    const topicButton = event.target.closest("[data-topic-open]");
-    if (topicButton) {
-      activeTopicId = topicButton.dataset.topicOpen;
       await onChange();
       return;
     }
@@ -543,6 +444,21 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
       );
       return;
     }
+    const transferButton = event.target.closest("[data-member-transfer]");
+    if (
+      transferButton &&
+      confirm("Make this member the group owner? You will become a group admin.")
+    ) {
+      await run(
+        () =>
+          rpcData(supabase, "community_transfer_group_ownership", {
+            target_group_id: activeGroupId,
+            target_user_id: transferButton.dataset.memberTransfer,
+          }),
+        "Ownership transferred.",
+      );
+      return;
+    }
     const leaveButton = event.target.closest("[data-group-leave]");
     if (leaveButton && confirm("Leave this group? This cannot be undone.")) {
       const result = await run(
@@ -554,20 +470,9 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
       );
       if (result !== null) {
         activeGroupId = null;
-        activeTopicId = null;
         await onChange();
       }
       return;
-    }
-    const removePostButton = event.target.closest("[data-post-remove]");
-    if (removePostButton && confirm("Remove this post?")) {
-      await run(
-        () =>
-          rpcData(supabase, "community_remove_group_post", {
-            target_post_id: removePostButton.dataset.postRemove,
-          }),
-        "Post removed.",
-      );
     }
   });
 
@@ -600,7 +505,6 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
       );
       if (created) {
         activeGroupId = created;
-        activeTopicId = null;
         await onChange();
       }
       return;
@@ -615,37 +519,6 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
             target_user_id: String(data.get("target_user") || ""),
           }),
         "Invitation sent.",
-      );
-      return;
-    }
-    if (form.id === "group-topic-form") {
-      event.preventDefault();
-      const data = new FormData(form);
-      const topicId = await run(
-        () =>
-          rpcData(supabase, "community_create_group_topic", {
-            target_group_id: activeGroupId,
-            topic_title: String(data.get("title") || ""),
-            first_post: String(data.get("body") || ""),
-          }),
-        null,
-      );
-      if (topicId) {
-        activeTopicId = topicId;
-        await onChange();
-      }
-      return;
-    }
-    if (form.id === "group-post-form") {
-      event.preventDefault();
-      const data = new FormData(form);
-      await run(
-        () =>
-          rpcData(supabase, "community_add_group_post", {
-            target_topic_id: activeTopicId,
-            post_body: String(data.get("body") || ""),
-          }),
-        "Reply posted.",
       );
       return;
     }
