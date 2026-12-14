@@ -2,8 +2,11 @@
 
 Status: **stages 1–2 built (migrations 065–067, December 2026)** — registry
 tables, seed, canonicalisation triggers, and the Players tab sync in the
-rules button. Stage 3 (backfill after review) not yet built. Nothing here
-changes points maths.
+rules button. Stage 3 (backfill) was reviewed December 2026 and needed
+nothing: both review queries returned no rows, i.e. no alias key still
+holds rows in `competition_stats`, `team_match_stats` or title awards —
+the merge tool already rewrote those rows at merge time and refreshes
+reinsert canonicalised rows. Nothing here changes points maths.
 
 ## The problem today
 
@@ -160,8 +163,12 @@ registry fixes this the way professional systems do:
 2. **Players tab sync**: parser + `admin_sync_player_registry` +
    validation. Paul creates the tab (template provided), first sync
    seeds display names/aliases from the generated list.
-3. **Backfill**: after Paul reviews proposed aliases, apply them and
-   rewrite existing rows to canonical keys/names in one migration.
+3. **Backfill**: _reviewed December 2026 — not required._ Both review
+   queries (alias keys still holding rows; alias/canonical season
+   collisions) returned no rows: historical merges were already rewritten
+   by the merge tool, and refreshes reinsert canonicalised rows. If a
+   future alias leaves rows behind, apply it with a one-off migration
+   after review, as designed here.
 4. **Admin polish**: merge candidates exclude already-aliased keys and
    flag provisional players, so the review list is short.
 
@@ -172,6 +179,7 @@ registry fixes this the way professional systems do:
 - Provisional players with zero points (one-off sheet typos) can be
   hidden by the existing tools; no special casing needed.
 - Display-name enforcement on reads: new rows are rewritten by trigger;
-  historical rows are handled by the stage-3 backfill for merged
-  players. Unmerged players keep their sheet spelling until their
-  registry display name is set, at which point new rows use it.
+  historical merged rows were already rewritten by the merge tool (the
+  stage-3 review found no alias rows remaining). Unmerged players keep
+  their sheet spelling until their registry display name is set, at
+  which point new rows use it.
