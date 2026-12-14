@@ -67,6 +67,7 @@ document.querySelector("#signup-form").addEventListener("submit", async (event) 
       data: {
         display_name: form.elements.display_name.value.trim(),
         share_competition_stats: !form.elements.hide_competition_name.checked,
+        account_kind: form.elements.account_kind?.value || "player",
       },
     },
   });

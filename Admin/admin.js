@@ -243,21 +243,32 @@ async function loadGuardianRequests(supabase) {
     return `<p class="member-error">Guardian link requests could not be loaded. The guardian tools require migration 009_account_guardians_avatars.sql and an administrator account. Database response: ${escapeHtml(errors.join(" · "))}</p>`;
   }
   const rows = (requests || []).map((request) => {
-    const matches = (members || []).filter(
-      (member) => member.email?.toLowerCase() === request.requested_junior_email.toLowerCase(),
+    const isPlayerRequest = Boolean(
+      request.requested_junior_player_key && !request.requested_junior_email,
     );
+    const matches = isPlayerRequest
+      ? []
+      : (members || []).filter(
+          (member) =>
+            member.email?.toLowerCase() ===
+            (request.requested_junior_email || "").toLowerCase(),
+        );
     const options = matches.map((member) =>
       `<option value="${escapeHtml(member.user_id)}">${escapeHtml(member.display_name)} (${escapeHtml(member.email)})</option>`,
     ).join("");
     return `
       <tr>
         <td>${escapeHtml(request.guardian_name)}<br><span class="member-note">${escapeHtml(request.guardian_email)}</span></td>
-        <td>${escapeHtml(request.requested_junior_email)}</td>
+        <td>${isPlayerRequest ? `${escapeHtml(request.junior_name || request.requested_junior_player_key)}<br><span class="member-note">Player profile (no account needed)</span>` : escapeHtml(request.requested_junior_email || "")}</td>
         <td>
-          ${matches.length
-            ? `<select class="guardian-account-select" data-request-id="${escapeHtml(request.request_id)}" aria-label="Junior account for request from ${escapeHtml(request.guardian_name)}"><option value="">Choose matching account</option>${options}</select>
-               <button class="button button-outline guardian-request-approve" type="button" data-request-id="${escapeHtml(request.request_id)}">Link accounts</button>`
-            : "No exact email match yet"}
+          ${
+            isPlayerRequest
+              ? `<button class="button button-outline guardian-player-approve" type="button" data-request-id="${escapeHtml(request.request_id)}">Link player profile</button>`
+              : matches.length
+                ? `<select class="guardian-account-select" data-request-id="${escapeHtml(request.request_id)}" aria-label="Junior account for request from ${escapeHtml(request.guardian_name)}"><option value="">Choose matching account</option>${options}</select>
+                   <button class="button button-outline guardian-request-approve" type="button" data-request-id="${escapeHtml(request.request_id)}">Link accounts</button>`
+                : "No exact email match yet"
+          }
           <button class="button button-outline guardian-request-decline" type="button" data-request-id="${escapeHtml(request.request_id)}">Decline</button>
         </td>
       </tr>
@@ -557,6 +568,7 @@ export async function renderAdminPage(supabase, profile) {
         )
         .join("")}
       ${await loadSltcEntriesPanel(supabase)}
+      ${loadHelperMembersPanel()}
       <section class="member-panel admin-panel design-tests-panel" aria-labelledby="design-tests-title">
         <div class="member-kicker">BRAND EXPLORATION</div>
         <h2 id="design-tests-title">Design tests</h2>
@@ -598,7 +610,144 @@ export function connectAvatarReviewControls(supabase, onChange) {
   });
 }
 
+function loadHelperMembersPanel() {
+  return `
+    <section class="member-panel admin-panel" aria-labelledby="helper-members-title">
+      <div class="member-kicker">NON-PLAYER MEMBERS</div>
+      <h2 id="helper-members-title">Helper roles and points</h2>
+      <p class="member-copy">Parents, guardians, coaches, organisers and other helpers can hold non-player accounts and earn Community Points for helping. Search a member, grant or revoke a helper role, and award points with a reason.</p>
+      <form id="helper-search-form" class="account-form">
+        <label><span>Search members by name or email</span><input name="query" type="text" maxlength="100" /></label>
+        <button class="button button-outline" type="submit">Search</button>
+      </form>
+      <div id="helper-search-results"></div>
+      <div id="helper-target-panel" hidden>
+        <p class="member-note">Selected: <strong id="helper-target-name"></strong></p>
+        <form id="helper-role-form" class="account-form">
+          <label>
+            <span>Helper role</span>
+            <select name="role">
+              <option value="parent_guardian">Parent/guardian</option>
+              <option value="coach">Coach</option>
+              <option value="organiser">Organiser</option>
+              <option value="welcome_host">Welcome host</option>
+              <option value="scorer">Scorer</option>
+              <option value="photographer">Photographer</option>
+              <option value="fixture_secretary">Fixture secretary</option>
+              <option value="team_captain">Team captain</option>
+            </select>
+          </label>
+          <div>
+            <button class="button button-outline" type="submit" name="action" value="grant">Grant role</button>
+            <button class="button button-outline" type="submit" name="action" value="revoke">Revoke role</button>
+          </div>
+        </form>
+        <form id="helper-award-form" class="account-form">
+          <label><span>Points to award (1–10000)</span><input name="amount" type="number" min="1" max="10000" required /></label>
+          <label><span>Reason</span><input name="reason" type="text" maxlength="200" required placeholder="e.g. Scored SLTC fixtures, January" /></label>
+          <button class="button button-primary" type="submit">Award helper points</button>
+        </form>
+      </div>
+      <p id="helper-admin-message" class="member-note" role="status" aria-live="polite"></p>
+    </section>`;
+}
+
+function connectHelperControls(supabase, onChange = () => {}) {
+  const panel = document.querySelector("#helper-members-title")?.closest(".admin-panel");
+  if (!panel) return;
+  let selectedUser = null;
+
+  const setMessage = (message, isError = false) => {
+    const status = panel.querySelector("#helper-admin-message");
+    if (!status) return;
+    status.textContent = message;
+    status.classList.toggle("member-error", isError);
+  };
+
+  panel.querySelector("#helper-search-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const query = String(new FormData(event.currentTarget).get("query") || "");
+    const results = panel.querySelector("#helper-search-results");
+    const { data, error } = await supabase.rpc("admin_search_helper_members", {
+      search_text: query,
+    });
+    if (error) {
+      console.error("Helper member search failed:", error.message);
+      results.innerHTML = `<p class="member-error">Search failed: ${escapeHtml(error.message)}</p>`;
+      return;
+    }
+    const members = data || [];
+    results.innerHTML = members.length
+      ? `<ul class="account-request-list">${members
+          .map(
+            (member) => `
+              <li>
+                <span><strong>${escapeHtml(member.display_name || "Member")}</strong><small>${escapeHtml(member.account_kind || "player")} · ${escapeHtml(member.player_key || "no player profile")} · Roles: ${escapeHtml((member.roles || []).join(", ") || "none")}</small></span>
+                <button type="button" class="button button-outline" data-helper-select="${escapeHtml(member.user_id)}" data-helper-name="${escapeHtml(member.display_name || "Member")}">Select</button>
+              </li>`,
+          )
+          .join("")}</ul>`
+      : `<p class="member-note">No members match.</p>`;
+  });
+
+  panel.addEventListener("click", (event) => {
+    const selectButton = event.target.closest("[data-helper-select]");
+    if (!selectButton) return;
+    selectedUser = {
+      id: selectButton.dataset.helperSelect,
+      name: selectButton.dataset.helperName,
+    };
+    const targetPanel = panel.querySelector("#helper-target-panel");
+    targetPanel.hidden = false;
+    targetPanel.querySelector("#helper-target-name").textContent = selectedUser.name;
+  });
+
+  panel.querySelector("#helper-role-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!selectedUser) {
+      setMessage("Search and select a member first.", true);
+      return;
+    }
+    const form = event.currentTarget;
+    const action = String(new FormData(form).get("action") || "grant");
+    const { error } = await supabase.rpc("admin_set_helper_role", {
+      target_user_id: selectedUser.id,
+      role_name: String(new FormData(form).get("role") || ""),
+      grant_role: action === "grant",
+    });
+    if (error) {
+      setMessage(`Role update failed: ${error.message}`, true);
+      return;
+    }
+    setMessage(action === "grant" ? "Helper role granted." : "Helper role revoked.");
+    window.dispatchEvent(new CustomEvent("member-profile-updated"));
+  });
+
+  panel.querySelector("#helper-award-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!selectedUser) {
+      setMessage("Search and select a member first.", true);
+      return;
+    }
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const { error } = await supabase.rpc("admin_award_helper_points", {
+      target_user_id: selectedUser.id,
+      points_amount: Number(data.get("amount")),
+      reason_text: String(data.get("reason") || ""),
+    });
+    if (error) {
+      setMessage(`Award failed: ${error.message}`, true);
+      return;
+    }
+    setMessage("Helper points awarded.");
+    form.reset();
+    await onChange();
+  });
+}
+
 export function connectAdminControls(supabase, onChange = () => {}) {
+  connectHelperControls(supabase, onChange);
   connectMarkSessionsControls(supabase, onChange);
 
   document.querySelectorAll(".admin-tool-grant-controls").forEach((controls) => {
@@ -918,6 +1067,30 @@ export function connectAdminControls(supabase, onChange = () => {}) {
           ? "Guardian and junior accounts linked."
           : "Guardian link request declined.";
       }
+      window.dispatchEvent(new CustomEvent("member-profile-updated"));
+    });
+  });
+
+  document.querySelectorAll(".guardian-player-approve").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const status = document.querySelector("#guardian-admin-message");
+      button.disabled = true;
+      const { error } = await supabase.rpc(
+        "admin_resolve_guardian_link_to_player",
+        {
+          target_request_id: button.dataset.requestId,
+          approve_request: true,
+        },
+      );
+      if (error) {
+        console.error("Player guardian link approval failed:", error.message);
+        if (status) {
+          status.textContent = `Could not link player profile: ${error.message}`;
+        }
+        button.disabled = false;
+        return;
+      }
+      if (status) status.textContent = "Guardian linked to junior player profile.";
       window.dispatchEvent(new CustomEvent("member-profile-updated"));
     });
   });

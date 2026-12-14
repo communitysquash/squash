@@ -163,20 +163,47 @@ export async function renderMemberAccount(supabase, user, profile) {
           }
         </section>
 
+        ${
+          profile.player_key
+            ? ""
+            : `
+        <section class="member-panel" aria-labelledby="non-player-title">
+          <div class="member-kicker">NO PLAYING PROFILE?</div>
+          <h2 id="non-player-title">Parent or helper account</h2>
+          <p class="member-copy">You can use the members area without a playing profile: set up a parent/helper account to join groups, message members and earn Community Points for helping roles (coaching, organising, welcoming, scoring) awarded by administrators. Your level then grows from those points like any player’s.</p>
+          <form id="non-player-account-form" class="account-form">
+            <label>
+              <span>Account type</span>
+              <select name="kind">
+                <option value="parent">Parent/guardian</option>
+                <option value="helper">Helper / coach / organiser</option>
+              </select>
+            </label>
+            <button class="button button-outline" type="submit">Set up my non-player account</button>
+            <p class="account-form-status member-note" role="status" aria-live="polite"></p>
+          </form>
+        </section>`
+        }
+
         <section class="member-panel" aria-labelledby="guardian-title">
           <div class="member-kicker">JUNIOR ACCOUNT OVERSIGHT</div>
           <h2 id="guardian-title">Link a junior account</h2>
-          <p class="member-copy">Send the junior account email to an administrator. The administrator verifies the request and links the accounts; the junior does not need to accept it.</p>
+          <p class="member-copy">Link a junior to their player profile — with or without a junior account. By email if they have an account, or simply by the player name as it appears in the stats if they have not registered yet. An administrator verifies each request; the junior does not need to accept it.</p>
           <form id="guardian-request-form" class="account-form">
             <label><span>Junior account email</span><input name="junior-email" type="email" autocomplete="email" required /></label>
             <button class="button button-outline" type="submit">Request account link</button>
+            <p class="account-form-status member-note" role="status" aria-live="polite"></p>
+          </form>
+          <form id="guardian-player-request-form" class="account-form">
+            <label><span>Junior player name (no account needed)</span><input name="junior-player-name" type="text" autocomplete="off" required placeholder="e.g. Sam Porter" /></label>
+            <button class="button button-outline" type="submit">Request player link</button>
             <p class="account-form-status member-note" role="status" aria-live="polite"></p>
           </form>
           <h3 class="account-subheading">Your requests</h3>
           ${
             requestsResult.error
               ? '<p class="member-error">Your guardian requests could not be loaded.</p>'
-              : `<ul class="account-request-list">${guardianRequests.map((request) => `<li><span>${escapeHtml(request.requested_junior_email)}</span><strong>${escapeHtml(request.status === "linked" ? `Linked to ${request.junior_name || "junior account"}` : request.status)}</strong></li>`).join("") || "<li>No link requests yet.</li>"}</ul>`
+              : `<ul class="account-request-list">${guardianRequests.map((request) => `<li><span>${escapeHtml(request.requested_junior_email || request.junior_name || request.requested_junior_player_key || "Junior player")}</span><strong>${escapeHtml(request.status === "linked" ? `Linked to ${request.junior_name || "junior"}` : request.status)}</strong></li>`).join("") || "<li>No link requests yet.</li>"}</ul>`
           }
         </section>
 
@@ -188,27 +215,45 @@ export async function renderMemberAccount(supabase, user, profile) {
               ? '<p class="member-error">Linked junior accounts could not be loaded. Please check the account database update.</p>'
               : children.length
                 ? children.map((child) => `
-                    <article class="guardian-child" data-junior-user-id="${escapeHtml(child.junior_user_id)}">
+                    <article class="guardian-child" data-junior-user-id="${escapeHtml(child.junior_user_id || "")}" data-junior-player-key="${escapeHtml(child.junior_player_key || "")}">
                       <div class="guardian-child-heading">
                         <div class="account-avatar-preview account-avatar-small">
                           ${child.avatarUrl ? `<img src="${escapeHtml(child.avatarUrl)}" alt="Approved avatar for ${escapeHtml(child.junior_name)}" />` : `<span aria-hidden="true">${escapeHtml(String(child.junior_name || "J").trim().slice(0, 1).toUpperCase())}</span>`}
                         </div>
-                        <div><h3>${escapeHtml(child.junior_name)}</h3><p class="member-note">${child.player_linked ? `Player linked · Level ${escapeHtml(child.member_level)}` : "Player profile not linked yet"}</p></div>
+                        <div><h3>${escapeHtml(child.junior_name)}</h3><p class="member-note">${child.player_linked ? `Player linked · Level ${escapeHtml(child.member_level)}` : "Player profile not linked yet"}${child.has_account ? "" : " · No account yet"}</p></div>
                       </div>
-                      <label class="sharing-choice">
-                        <input class="junior-forum-toggle" type="checkbox" data-junior-user-id="${escapeHtml(child.junior_user_id)}" ${child.forum_enabled ? "checked" : ""} />
-                        <span>Allow this junior to enter the community forum</span>
-                      </label>
-                      <p class="member-note junior-forum-status">Forum posts are always made from the junior's own account.</p>
-                      <p class="member-note">${escapeHtml(child.avatar_status === "pending" ? "A new avatar is awaiting review." : child.avatar_status === "rejected" ? "The latest avatar was not approved." : "")}</p>
-                      <form class="avatar-upload-form account-form" data-avatar-user-id="${escapeHtml(child.junior_user_id)}">
-                        <label><span>Submit or replace this junior's avatar</span><input name="avatar" type="file" accept="image/jpeg,image/png,image/webp,image/gif" required /></label>
-                        <button class="button button-outline" type="submit">Submit junior avatar</button>
-                        <p class="account-form-status member-note" role="status" aria-live="polite"></p>
-                      </form>
+                      ${
+                        child.has_account
+                          ? `
+                            <label class="sharing-choice">
+                              <input class="junior-forum-toggle" type="checkbox" data-junior-user-id="${escapeHtml(child.junior_user_id || "")}" ${child.forum_enabled ? "checked" : ""} />
+                              <span>Allow this junior to enter the community forum</span>
+                            </label>
+                            <p class="member-note junior-forum-status">Forum posts are always made from the junior's own account.</p>
+                            <p class="member-note">${escapeHtml(child.avatar_status === "pending" ? "A new avatar is awaiting review." : child.avatar_status === "rejected" ? "The latest avatar was not approved." : "")}</p>
+                            <form class="avatar-upload-form account-form" data-avatar-user-id="${escapeHtml(child.junior_user_id || "")}">
+                              <label><span>Submit or replace this junior's avatar</span><input name="avatar" type="file" accept="image/jpeg,image/png,image/webp,image/gif" required /></label>
+                              <button class="button button-outline" type="submit">Submit junior avatar</button>
+                              <p class="account-form-status member-note" role="status" aria-live="polite"></p>
+                            </form>`
+                          : `<p class="member-note">This junior has no account yet. These controls apply automatically when they register and link this player profile.</p>`
+                      }
+                      <div class="guardian-powers">
+                        <h4>Power controls</h4>
+                        ${(child.powers || [])
+                          .map(
+                            (power) => `
+                              <label class="sharing-choice">
+                                <input class="junior-power-toggle" type="checkbox" data-junior-user-id="${escapeHtml(child.junior_user_id || "")}" data-junior-player-key="${escapeHtml(child.junior_player_key || "")}" data-ability-id="${escapeHtml(power.ability_id)}" ${power.allowed ? "checked" : ""} ${power.unlocked ? "" : "disabled"} />
+                                <span>${escapeHtml(power.description)}${power.unlocked ? "" : ` (unlocks at level ${escapeHtml(power.minimum_level)})`}</span>
+                              </label>`,
+                          )
+                          .join("")}
+                        <p class="member-note junior-power-status">Switch a power off to stop your junior using it, whatever their level. This only controls permissions — it never lets anyone read their messages or posts.</p>
+                      </div>
                     </article>
                   `).join("")
-                : '<p class="member-copy">No junior accounts have been linked to your account yet. After an administrator approves a request, they will appear here.</p>'
+                : '<p class="member-copy">No juniors have been linked to your account yet. After an administrator approves a request — by email or by player name — they will appear here.</p>'
           }
         </section>
       </div>
@@ -368,6 +413,82 @@ export function connectMemberAccountControls(supabase, user) {
     }
     setFormMessage(form, "Request sent to the administrators for verification.");
     window.dispatchEvent(new CustomEvent("member-profile-updated"));
+  });
+
+  document.querySelector("#non-player-account-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    let error;
+    try {
+      ({ error } = await supabase.rpc("community_set_non_player_account", {
+        target_kind: new FormData(form).get("kind"),
+      }));
+    } catch (requestError) {
+      console.error("Non-player account setup failed:", requestError);
+      setFormMessage(form, "That could not be saved. Check your connection and try again.", true);
+      button.disabled = false;
+      return;
+    }
+    if (error) {
+      console.error("Non-player account setup failed:", error.message);
+      setFormMessage(form, `That could not be saved: ${error.message}`, true);
+      button.disabled = false;
+      return;
+    }
+    setFormMessage(form, "Your non-player account is set up. Reloading…");
+    window.dispatchEvent(new CustomEvent("member-profile-updated"));
+  });
+
+  document.querySelector("#guardian-player-request-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    let error;
+    try {
+      ({ error } = await supabase.rpc("community_request_guardian_link_to_player", {
+        junior_player_name: new FormData(form).get("junior-player-name"),
+      }));
+    } catch (requestError) {
+      console.error("Guardian player link request failed:", requestError);
+      setFormMessage(form, "Your request could not be sent. Check your connection and try again.", true);
+      button.disabled = false;
+      return;
+    }
+    if (error) {
+      console.error("Guardian player link request failed:", error.message);
+      setFormMessage(form, `Your request could not be sent: ${error.message}`, true);
+      button.disabled = false;
+      return;
+    }
+    setFormMessage(form, "Request sent to the administrators for verification.");
+    window.dispatchEvent(new CustomEvent("member-profile-updated"));
+  });
+
+  document.querySelectorAll(".junior-power-toggle").forEach((checkbox) => {
+    checkbox.addEventListener("change", async () => {
+      const desiredState = checkbox.checked;
+      checkbox.disabled = true;
+      const status = checkbox.closest(".guardian-powers")?.querySelector(".junior-power-status");
+      const { error } = await supabase.rpc("community_set_junior_power", {
+        target_junior_user_id: checkbox.dataset.juniorUserId || null,
+        target_junior_player_key: checkbox.dataset.juniorPlayerKey || null,
+        ability_id: checkbox.dataset.abilityId,
+        allowed: desiredState,
+      });
+      if (error) {
+        console.error("Junior power update failed:", error.message);
+        checkbox.checked = !desiredState;
+        if (status) status.textContent = `That power could not be updated: ${error.message}`;
+      } else if (status) {
+        status.textContent = desiredState
+          ? "Power allowed."
+          : "Power switched off for this junior.";
+      }
+      checkbox.disabled = false;
+    });
   });
 
   document.querySelectorAll(".junior-forum-toggle").forEach((checkbox) => {

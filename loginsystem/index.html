@@ -62,6 +62,12 @@
             <input id="signup-email" name="email" type="email" autocomplete="email" required />
             <label for="signup-password">Create a password</label>
             <input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="8" required />
+            <label for="signup-kind">Account type</label>
+            <select id="signup-kind" name="account_kind">
+              <option value="player">I play squash</option>
+              <option value="parent">I'm a parent/guardian (no playing profile)</option>
+              <option value="helper">I'm a helper/coach/organiser (no playing profile)</option>
+            </select>
             <label class="sharing-choice">
               <input name="hide_competition_name" type="checkbox" />
               <span>

@@ -96,6 +96,16 @@ Local dev: `$env:PORT=5500; node Public/preview.js` → `http://127.0.0.1:5500/`
   pill (15-minute window) beside the PLAYER PROFILE heading, and the
   header Friends drawer lists online friends first (migration 076) with
   per-friend chat threads over `community_messages`.
+  Non-player accounts (migration 079): parents/helpers sign up with
+  `account_kind` parent/helper and get a synthetic `member-<id>` player
+  key, so points, levels, presence, groups and messaging all work without
+  a playing profile; helper points are admin-awarded into `helper`
+  competition rows. Guardian links can target a junior *player*
+  (`junior_player_key`) with no junior account, filling in the account
+  link when one appears; guardians can switch individual powers off for
+  a junior (`community_guardian_power_controls`, enforced in
+  `community_can_use`) — controls govern permission only, never content
+  access.
 - Clubs are rows in `public.clubs` (`lee`, `abshot`, `alverstoke`,
   `general`). `general` is a points bucket, not a joinable club, and never
   appears in club filters or the profile Clubs box.
