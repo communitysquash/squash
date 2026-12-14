@@ -74,6 +74,57 @@ const teamCompetitionLabels = {
   racketball_teams: "Racketball team results",
 };
 
+function ordinal(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "";
+  const lastTwo = number % 100;
+  if (lastTwo >= 11 && lastTwo <= 13) return `${number}th`;
+  const suffix = { 1: "st", 2: "nd", 3: "rd" }[number % 10] || "th";
+  return `${number}${suffix}`;
+}
+
+function teamQualifier(competitionId) {
+  if (competitionId === "ladies_teams") return "Ladies";
+  if (competitionId === "racketball_teams") return "Racketball";
+  return "";
+}
+
+function teamClubName(match) {
+  const raw = String(match?.team_name ?? "").trim();
+  return raw.replace(/\s+\d+$/, "").trim() || raw;
+}
+
+function teamMatchLabel(match, competitionId) {
+  const rawName = String(match?.team_name ?? "").trim();
+  const trailingNumber = rawName.match(/(\d+)\s*$/);
+  const teamNumber = Number(
+    match?.team_number ?? (trailingNumber ? trailingNumber[1] : NaN),
+  );
+  const parts = [];
+  const club = teamClubName(match);
+  if (club) parts.push(club);
+  if (Number.isFinite(teamNumber) && teamNumber > 1) {
+    parts.push(ordinal(teamNumber));
+  }
+  const qualifier = teamQualifier(competitionId);
+  if (qualifier) parts.push(qualifier);
+  parts.push("Team Match Played");
+  return parts.join(" ");
+}
+
+function teamEventTitle(event, matches) {
+  const clubs = [];
+  matches.forEach((match) => {
+    const club = teamClubName(match);
+    if (club && !clubs.includes(club)) clubs.push(club);
+  });
+  if (!clubs.length) {
+    return teamCompetitionLabels[event.competition] || "Team results";
+  }
+  const qualifier = teamQualifier(event.competition);
+  return `${clubs.join(" & ")}${qualifier ? ` ${qualifier}` : ""} Teams`;
+}
+
 async function loadColumn(supabase, view, select) {
   const rows = [];
   const pageSize = 1000;
@@ -203,7 +254,24 @@ function renderPreviewRow(item) {
   } else if (titleEvents.length > 1) {
     changeParts.push(`${titleEvents.length} titles unlocked`);
   }
+
+  const teamMatchesByCompetition = new Map();
+  teamEvents.forEach((event) => {
+    const matches = Array.isArray(event.matches) ? event.matches : [];
+    if (matches.length) {
+      teamMatchesByCompetition.set(event.competition, matches);
+    }
+  });
+  const teamPointsByCompetition = new Map();
   pointsEvents.forEach((event) => {
+    if (teamMatchesByCompetition.has(event.competition)) {
+      const current = teamPointsByCompetition.get(event.competition) || 0;
+      teamPointsByCompetition.set(
+        event.competition,
+        current + Number(event.points_gained || 0),
+      );
+      return;
+    }
     changeParts.push(
       `${competitionName(event.competition)}: +${formatPoints(event.points_gained)} ${competitionPointsLabel(event.competition)}`,
     );
@@ -211,11 +279,38 @@ function renderPreviewRow(item) {
   if (!pointsEvents.length && !titleEvents.length && item.gained) {
     changeParts.push(`+${formatPoints(item.points_gained)} Community Points`);
   }
+
+  const teamLabels = [];
+  teamEvents.forEach((event) => {
+    const matches = Array.isArray(event.matches) ? event.matches : [];
+    matches.forEach((match) => {
+      const label = teamMatchLabel(match, event.competition);
+      const existing = teamLabels.find((entry) => entry.label === label);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        teamLabels.push({ label, competition: event.competition, count: 1 });
+      }
+    });
+  });
+  const appliedTeamPoints = new Set();
+  teamLabels.forEach((entry) => {
+    const points = appliedTeamPoints.has(entry.competition)
+      ? 0
+      : teamPointsByCompetition.get(entry.competition) || 0;
+    if (points) appliedTeamPoints.add(entry.competition);
+    const pointsLabel = points
+      ? ` (+${formatPoints(points)} Community ${points === 1 ? "Point" : "Points"})`
+      : "";
+    const matchLabel = entry.count > 1 ? ` ×${entry.count}` : "";
+    changeParts.push(`${entry.label}${matchLabel}${pointsLabel}`);
+  });
+
   const teamMatchCount = teamEvents.reduce(
     (total, event) => total + (Array.isArray(event.matches) ? event.matches.length : 0),
     0,
   );
-  if (teamMatchCount) {
+  if (teamMatchCount && !teamLabels.length) {
     changeParts.push(
       `${teamMatchCount} team match ${teamMatchCount === 1 ? "result" : "results"} added or updated`,
     );
@@ -253,8 +348,8 @@ function renderPreviewRow(item) {
 
   const detailedEvents = [];
   teamEvents.forEach((event) => {
-    const label = teamCompetitionLabels[event.competition] || "Team results";
     const matches = Array.isArray(event.matches) ? event.matches : [];
+    const label = teamEventTitle(event, matches);
     detailedEvents.push(`
       <div class="stats-activity-event">
         <strong>${escapeHtml(label)} · ${escapeHtml(event.season || "Season")}</strong>
