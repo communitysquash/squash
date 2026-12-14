@@ -81,10 +81,14 @@ hard-reload (Ctrl+F5) if something looks stale.
 ### Database migrations
 
 - Migrations live in `loginsystem/supabase/migrations/`, numbered
-  sequentially (`001_...`, `002_...`). Read the latest ones before
-  adding a new migration; match their style (security-definer
-  functions, `revoke all ... from public, anon, authenticated`, then
-  grant to `authenticated`).
+  sequentially. Migrations `001`–`064` are squashed into the dated baseline
+  (`000_baseline_2026-12-14_part1–4.sql`, **fresh databases only** — never
+  run on production, which already has them applied); the originals are
+  archived in `migrations/archive-001-064/` for reference. New migrations
+  continue at `065`. Read the latest definitions (see
+  `docs/function-index.md`) before adding a new migration; match their
+  style (security-definer functions, `revoke all ... from public, anon,
+  authenticated`, then grant to `authenticated`).
 - **Never edit a migration that has already been applied.** Create a
   new numbered migration instead.
 - The agent creates the file; Paul runs it in the Supabase SQL Editor.
@@ -94,7 +98,7 @@ hard-reload (Ctrl+F5) if something looks stale.
   staging for Paul only; `squash-repo` remains the canonical version.
   Code that depends on a migration must not be pushed as if it were
   already applied — tell Paul to run it first.
-- Current state (December 2026): migrations up to `063` are applied.
+- Current state (December 2026): migrations up to `064` are applied.
   Highlights: `048` messages store (`community_progress_messages`),
   `049` rebuild no longer records rank-only changes, `050` player feed
   from messages, `051` live Stats overview from messages, `052` coach
@@ -106,7 +110,8 @@ hard-reload (Ctrl+F5) if something looks stale.
   profiles, `059` spreadsheet competition buckets
   (Lee/Abshot/Alverstoke/General), `060` bucket on the stats view,
   `061` Wednesday Handicap pre-2022 = Alverstoke bucket, `062` overview
-  event buckets, `063` overview rows carry the player's club tags.
+  event buckets, `063` overview rows carry the player's club tags,
+  `064` generic weighted-fields points formula.
 
 ### Access model
 

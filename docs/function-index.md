@@ -1,8 +1,10 @@
 # Database function/view index
 
-Generated from `loginsystem/supabase/migrations/` — each name's **latest**
-definition. When reading the schema, start from the file listed here rather
-than replaying the chain. Regenerate after adding migrations.
+Latest definition of each function/view. Migrations 001–064 now live in the
+dated baseline (`000_baseline_2026-12-14_part1–4.sql`, fresh databases only;
+originals archived in `migrations/archive-001-064/`). Names below point at the
+original migration inside the baseline unless a newer numbered migration
+redefines them. Regenerate after adding migrations from 065 onwards.
 
 | Name | Latest definition |
 | --- | --- |

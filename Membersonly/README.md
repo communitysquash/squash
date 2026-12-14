@@ -1,5 +1,11 @@
 # Members and stats site
 
+> **Database setup note (2026-12-14):** instructions below that say "run
+> migration NNN" are historical. Migrations 001–064 are squashed into
+> `loginsystem/supabase/migrations/000_baseline_2026-12-14_part1–4.sql`
+> (fresh databases only; originals in `migrations/archive-001-064/`).
+> New migrations continue at 065. See `../docs/architecture.md`.
+
 This folder is the new members-only site. It uses the public site's existing title, section tabs, page tabs, and stylesheet so the header and visual design stay consistent. The original `squash` folder is a read-only reference and is not changed or loaded by this site.
 
 ## Folder guide

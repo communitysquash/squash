@@ -17,8 +17,12 @@ one Supabase database:
   functions in `Membersonly/pages/stats/`; Admin loads only inside here.
 - `Admin/` — admin panel, loaded only in the members area.
 - `loginsystem/` — sign-in app plus **all database migrations** and Edge
-  Functions. Migrations are numbered files (`001`…latest), run manually in
-  the Supabase SQL Editor in order; never edit an applied one.
+  Functions. Migrations `001`–`064` are squashed into the dated baseline
+  (`000_baseline_2026-12-14_part1–4.sql`, fresh databases only; originals
+  archived in `migrations/archive-001-064/`). New migrations continue at
+  `065`, run manually in the Supabase SQL Editor in order; never edit an
+  applied one. `docs/function-index.md` maps each function/view to its
+  latest definition.
 - `shared/` — dependency-free helpers imported by all three apps:
   `html.js` (`escapeHtml`, `playerProfileLink`) and `data.js` (`loadRows`,
   the paged whole-view reader). Do not copy-paste new local copies.
@@ -130,12 +134,14 @@ them as read-only history.
 ## Known ceilings (documented, not yet addressed)
 
 - Adding a *new competition type* still needs code in several places:
-  registry fallback, rules parser section, SQL points formula branch
-  (`community_points_for_result`), labels (`competition-points.js`,
-  `stats.js`, `activity-feed.js`) and the Points page text. Adding a
-  *season* to an existing competition is a spreadsheet row (registry tab).
+  registry fallback, rules parser section, labels (`competition-points.js`,
+  `stats.js`, `activity-feed.js`) and the Points page text. Its points
+  formula needs no SQL if it is a weighted sum (add `weighted_fields` to
+  the parser's rules); bespoke shapes (like Box Leagues' highest-box
+  bonus) still need a SQL branch. Adding a *season* to an existing
+  competition is a spreadsheet row (registry tab).
 - Stats pages load whole views into the browser; fine at current volumes,
   revisit with server-side paging if row counts grow ~10×.
-- 60+ migration files define today's schema by accretion; the latest
-  definition of each function wins. Prefer reading the highest-numbered
-  definition over reconstructing the chain.
+- The schema is defined by the 2026-12-14 baseline (migrations 001–064
+  squashed; originals archived). The latest definition of each function
+  wins — use `docs/function-index.md` instead of reconstructing the chain.
