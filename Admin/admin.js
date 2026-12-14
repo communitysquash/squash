@@ -408,6 +408,72 @@ function toolGrantControlsHtml(kickerLabel, tool, scope, data) {
       </div>`;
 }
 
+async function loadWelcomeMessagePanel(supabase) {
+  let subject = "Welcome to The Squash Community";
+  let body = "";
+  let loadError = "";
+  try {
+    const { data, error } = await supabase.rpc("community_get_welcome_message");
+    if (error) throw error;
+    subject = data?.[0]?.subject || subject;
+    body = data?.[0]?.body || "";
+  } catch (error) {
+    console.error("Welcome message load failed:", error.message);
+    loadError = error.message;
+  }
+
+  return `
+    <section class="member-panel admin-panel" aria-labelledby="welcome-message-title">
+      <div class="member-kicker">NEW ACCOUNTS</div>
+      <h2 id="welcome-message-title">Welcome message</h2>
+      <p class="member-copy">Sent automatically to every new account when it is created, waiting in their inbox. Leave the message empty and save to switch it off.</p>
+      ${
+        loadError
+          ? `<p class="member-error">Current welcome message could not be loaded: ${escapeHtml(loadError)}. Check that migration 081 has been applied.</p>`
+          : `
+            <form id="welcome-message-form" class="account-form">
+              <label><span>Subject</span><input name="subject" type="text" maxlength="120" value="${escapeHtml(subject)}" /></label>
+              <label><span>Message</span><textarea name="body" rows="14" maxlength="5000">${escapeHtml(body)}</textarea></label>
+              <div>
+                <button class="button button-primary" type="submit" name="action" value="save">Save welcome message</button>
+                <button class="button button-outline" type="submit" name="action" value="clear">Delete welcome message</button>
+              </div>
+              <p class="account-form-status member-note" role="status" aria-live="polite"></p>
+            </form>`
+      }
+    </section>`;
+}
+
+function connectWelcomeControls(supabase) {
+  const form = document.querySelector("#welcome-message-form");
+  if (!form) return;
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const status = form.querySelector(".account-form-status");
+    const data = new FormData(form);
+    const clear = String(data.get("action") || "save") === "clear";
+    const { error } = await supabase.rpc("admin_set_welcome_message", {
+      welcome_subject: clear ? "" : String(data.get("subject") || ""),
+      welcome_body: clear ? "" : String(data.get("body") || ""),
+    });
+    if (error) {
+      console.error("Welcome message save failed:", error.message);
+      if (status) {
+        status.textContent = `Could not save: ${error.message}`;
+        status.classList.add("member-error");
+      }
+      return;
+    }
+    if (status) {
+      status.textContent = clear
+        ? "Welcome message deleted — new accounts will not receive one."
+        : "Welcome message saved.";
+      status.classList.remove("member-error");
+    }
+    if (clear) form.reset();
+  });
+}
+
 async function loadSltcEntriesPanel(supabase) {
   let events = [];
   try {
@@ -569,6 +635,7 @@ export async function renderAdminPage(supabase, profile) {
         .join("")}
       ${await loadSltcEntriesPanel(supabase)}
       ${loadHelperMembersPanel()}
+      ${await loadWelcomeMessagePanel(supabase)}
       <section class="member-panel admin-panel design-tests-panel" aria-labelledby="design-tests-title">
         <div class="member-kicker">BRAND EXPLORATION</div>
         <h2 id="design-tests-title">Design tests</h2>
@@ -747,6 +814,7 @@ function connectHelperControls(supabase, onChange = () => {}) {
 }
 
 export function connectAdminControls(supabase, onChange = () => {}) {
+  connectWelcomeControls(supabase);
   connectHelperControls(supabase, onChange);
   connectMarkSessionsControls(supabase, onChange);
 

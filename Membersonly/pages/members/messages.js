@@ -30,6 +30,7 @@ function renderInboxMessage(message) {
       </summary>
       <p>${escapeHtml(message.body)}</p>
       ${message.link_page ? `<button type="button" class="button button-outline" data-page-id="${escapeHtml(message.link_page)}">${escapeHtml(message.link_label || "Open")}</button>` : ""}
+      <button type="button" class="button button-outline message-delete-button" data-message-delete="${escapeHtml(message.message_id)}">Delete</button>
     </details>`;
 }
 
@@ -41,6 +42,7 @@ function renderSentMessage(message) {
         <time>${escapeHtml(formatDateTime(message.created_at))}</time>
       </summary>
       <p>${escapeHtml(message.body)}</p>
+      <button type="button" class="button button-outline message-delete-button" data-message-delete="${escapeHtml(message.message_id)}">Delete</button>
     </details>`;
 }
 
@@ -175,6 +177,22 @@ export function connectMessagesControls(supabase, onChange = () => {}) {
   if (!page) return;
 
   page.addEventListener("click", async (event) => {
+    const deleteButton = event.target.closest("[data-message-delete]");
+    if (deleteButton) {
+      if (!confirm("Delete this message? This cannot be undone.")) return;
+      const { error } = await supabase.rpc("community_delete_my_message", {
+        target_message_id: deleteButton.dataset.messageDelete,
+      });
+      if (error) {
+        console.error("Message delete failed:", error.message);
+        alert(`Could not delete: ${error.message}`);
+        return;
+      }
+      window.dispatchEvent(new CustomEvent("messages-read"));
+      await onChange();
+      return;
+    }
+
     const folderButton = event.target.closest("[data-messages-folder]");
     if (folderButton) {
       activeFolder = folderButton.dataset.messagesFolder === "sent" ? "sent" : "inbox";
