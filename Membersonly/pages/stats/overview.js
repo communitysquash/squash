@@ -111,15 +111,6 @@ const teamCompetitionLabels = {
   racketball_teams: "Racketball team results",
 };
 
-function ordinal(value) {
-  const number = Number(value);
-  if (!Number.isFinite(number)) return "";
-  const lastTwo = number % 100;
-  if (lastTwo >= 11 && lastTwo <= 13) return `${number}th`;
-  const suffix = { 1: "st", 2: "nd", 3: "rd" }[number % 10] || "th";
-  return `${number}${suffix}`;
-}
-
 function teamQualifier(competitionId) {
   if (competitionId === "ladies_teams") return "Ladies";
   if (competitionId === "racketball_teams") return "Racketball";
@@ -131,22 +122,10 @@ function teamClubName(match) {
   return raw.replace(/\s+\d+$/, "").trim() || raw;
 }
 
-function teamMatchLabel(match, competitionId) {
-  const rawName = String(match?.team_name ?? "").trim();
-  const trailingNumber = rawName.match(/(\d+)\s*$/);
-  const teamNumber = Number(
-    match?.team_number ?? (trailingNumber ? trailingNumber[1] : NaN),
-  );
-  const parts = [];
-  const club = teamClubName(match);
-  if (club) parts.push(club);
-  if (Number.isFinite(teamNumber) && teamNumber > 1) {
-    parts.push(ordinal(teamNumber));
-  }
-  const qualifier = teamQualifier(competitionId);
-  if (qualifier) parts.push(qualifier);
-  parts.push("Team Match Played");
-  return parts.join(" ");
+// The Change column stays short; the Event column carries the club and
+// team details for the match.
+function teamMatchLabel() {
+  return "Team Match Played";
 }
 
 function teamEventTitle(event, matches) {
@@ -425,7 +404,9 @@ function renderPreviewRow(item) {
     const matches = Array.isArray(event.matches) ? event.matches : [];
     matches.forEach((match) => {
       const label = teamMatchLabel(match, event.competition);
-      const existing = teamLabels.find((entry) => entry.label === label);
+      const existing = teamLabels.find(
+        (entry) => entry.label === label && entry.competition === event.competition,
+      );
       if (existing) {
         existing.count += 1;
       } else {
