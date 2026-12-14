@@ -195,7 +195,7 @@ export async function renderMemberAccount(supabase, user, profile) {
             <p class="account-form-status member-note" role="status" aria-live="polite"></p>
           </form>
           <form id="guardian-player-request-form" class="account-form">
-            <label><span>Junior player name (no account needed)</span><input name="junior-player-name" type="text" autocomplete="off" required placeholder="e.g. Sam Porter" /></label>
+            <label><span>Junior player name (no account needed)</span><input name="junior-player-name" type="text" autocomplete="off" required placeholder="e.g. Jamie Sample" /></label>
             <button class="button button-outline" type="submit">Request player link</button>
             <p class="account-form-status member-note" role="status" aria-live="polite"></p>
           </form>

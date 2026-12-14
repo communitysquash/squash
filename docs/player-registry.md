@@ -12,7 +12,7 @@ reinsert canonicalised rows. Nothing here changes points maths.
 
 A player's key is their lowercased name (`playerKey = name.toLowerCase()`
 in the spreadsheet import and the team scraper). The same person under
-two spellings ("Sam Porter" / "Samuel Porter", a married-name change, a
+two spellings ("Jamie Sample" / "James Sample", a married-name change, a
 typo in one sheet) becomes two players with split points, two profiles,
 and no reliable way back.
 
@@ -76,9 +76,9 @@ means no-op (today's behaviour). One row per known name or ID:
 
 | Name | Canonical key | Canonical name | LeagueMaster club | LeagueMaster ID |
 | --- | --- | --- | --- | --- |
-| Sam Porter | sam porter | Sam Porter | | |
-| Samuel Porter | sam porter | Sam Porter | | |
-| Sam Porter | sam porter | Sam Porter | abshot | 12345 |
+| Jamie Sample | jamie sample | Jamie Sample | | |
+| James Sample | jamie sample | Jamie Sample | | |
+| Jamie Sample | jamie sample | Jamie Sample | abshot | 12345 |
 
 - A row whose Name equals the Canonical name registers that player
   (display name = Canonical name; registry name always wins).
@@ -126,7 +126,7 @@ reviewed the proposed alias list (generated from the seeded registry).
 ## Two people, one name
 
 Names are **not** identifiers — two different people can both be
-"Sam Porter", and today they would collide into one `player_key`
+"Jamie Sample", and today they would collide into one `player_key`
 (lowercased name) and share points. Paul confirmed (December 2026)
 there are currently no two players sharing a name in the data, so the
 seed needs no splits; the handling below protects future imports. The
@@ -139,7 +139,7 @@ registry fixes this the way professional systems do:
   1. **LeagueMaster ID** (per club) — unique per person in that system,
      so team results are never ambiguous.
   2. **Scoped name alias** — an alias row may carry a context (club or
-     competition), so "Sam Porter" in the Lee context and the Abshot
+     competition), so "Jamie Sample" in the Lee context and the Abshot
      context can route to different people.
   3. **Unscoped name alias** — only applied when that name belongs to
      exactly one registered person; otherwise the row lands provisional
