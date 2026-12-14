@@ -2,6 +2,22 @@ import { parseCsv } from "../Membersonly/pages/stats/import.js";
 
 export const markSpreadsheetId = "1OlYedm1WPIIDEhKJ7dR-MK4daKUFaUfKCxjVlWN0FOs";
 
+// Coach spreadsheets whose tabs become session pages. To add a coach, add
+// one entry here: their workbook needs one tab per session in the standard
+// layout, shared with anyone with the link. Tool grants scope by
+// spreadsheetId (see Admin tool grants).
+export const coachSessionSources = [
+  {
+    spreadsheetId: markSpreadsheetId,
+    label: "Mark's sessions",
+    ownerName: "Mark",
+  },
+];
+
+function sourceOwnerLabel(source) {
+  return source?.ownerName ? `${source.ownerName}'s` : source?.label || "Coach";
+}
+
 const labelFields = {
   "tab name": "tab_name",
   "title 1 overview": "title1_overview",
@@ -167,10 +183,10 @@ async function fetchText(url, failureMessage) {
   return response.text();
 }
 
-async function fetchSpreadsheetTabs() {
+async function fetchSpreadsheetTabs(source) {
   const html = await fetchText(
-    `https://docs.google.com/spreadsheets/d/${markSpreadsheetId}/htmlview`,
-    "Could not read Mark's spreadsheet tab list",
+    `https://docs.google.com/spreadsheets/d/${source.spreadsheetId}/htmlview`,
+    `Could not read ${sourceOwnerLabel(source)} spreadsheet tab list`,
   );
   const tabs = [];
   const pattern = /items\.push\(\{name:\s*"([^"]+)".*?gid:\s*"(-?\d+)"/g;
@@ -181,29 +197,29 @@ async function fetchSpreadsheetTabs() {
     });
   }
   if (!tabs.length) {
-    throw new Error("No tabs could be found in Mark's spreadsheet.");
+    throw new Error(`No tabs could be found in ${sourceOwnerLabel(source)} spreadsheet.`);
   }
   return tabs;
 }
 
-async function fetchTabRows(gid) {
+async function fetchTabRows(source, gid) {
   const url = new URL(
-    `https://docs.google.com/spreadsheets/d/${markSpreadsheetId}/export`,
+    `https://docs.google.com/spreadsheets/d/${source.spreadsheetId}/export`,
   );
   url.searchParams.set("format", "csv");
   url.searchParams.set("gid", gid);
-  const text = await fetchText(url, "Could not read a tab from Mark's spreadsheet");
+  const text = await fetchText(url, `Could not read a tab from ${sourceOwnerLabel(source)} spreadsheet`);
   if (/^\s*</.test(text)) {
     throw new Error(
-      "Google returned a web page instead of a Mark's spreadsheet tab. Check the spreadsheet is shared with anyone with the link.",
+      `Google returned a web page instead of a ${sourceOwnerLabel(source)} spreadsheet tab. Check the spreadsheet is shared with anyone with the link.`,
     );
   }
   return parseCsv(text);
 }
 
-export async function syncMarkCoachSessions(supabase, onProgress = () => {}) {
-  onProgress("Finding the tabs in Mark's spreadsheet…");
-  const tabs = await fetchSpreadsheetTabs();
+export async function syncCoachSessions(supabase, source, onProgress = () => {}) {
+  onProgress(`Finding the tabs in ${sourceOwnerLabel(source)} spreadsheet…`);
+  const tabs = await fetchSpreadsheetTabs(source);
 
   const sessions = [];
   const skipped = [];
@@ -212,7 +228,7 @@ export async function syncMarkCoachSessions(supabase, onProgress = () => {}) {
     onProgress(
       `Reading tab ${index + 1} of ${tabs.length}: ${tab.name}…`,
     );
-    const rows = await fetchTabRows(tab.gid);
+    const rows = await fetchTabRows(source, tab.gid);
     const parsed = parseCoachSessionTab(rows, tab, index, usedPageIds);
     if (parsed.session) {
       sessions.push(parsed.session);
@@ -229,7 +245,7 @@ export async function syncMarkCoachSessions(supabase, onProgress = () => {}) {
       .map((entry) => `${entry.tabName} (missing: ${entry.missingLabels.join(", ")})`)
       .join("; ");
     throw new Error(
-      `No complete session tabs were found in Mark's spreadsheet. ${details}`,
+      `No complete session tabs were found in ${sourceOwnerLabel(source)} spreadsheet. ${details}`,
     );
   }
 
@@ -238,7 +254,7 @@ export async function syncMarkCoachSessions(supabase, onProgress = () => {}) {
   );
   const { data, error } = await supabase.rpc("admin_sync_coach_sessions", {
     sessions_payload: sessions,
-    spreadsheet_id: markSpreadsheetId,
+    spreadsheet_id: source.spreadsheetId,
   });
   if (error) throw error;
 
@@ -247,4 +263,8 @@ export async function syncMarkCoachSessions(supabase, onProgress = () => {}) {
     skipped,
     totalTabs: tabs.length,
   };
+}
+
+export async function syncMarkCoachSessions(supabase, onProgress = () => {}) {
+  return syncCoachSessions(supabase, coachSessionSources[0], onProgress);
 }

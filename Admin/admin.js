@@ -6,7 +6,7 @@ import {
   syncCommunityRulesFromSpreadsheet,
 } from "../Membersonly/pages/stats/import.js";
 import { resetStatsOverview } from "../Membersonly/pages/stats/overview.js";
-import { markSpreadsheetId, syncMarkCoachSessions } from "./coach-session-import.js";
+import { coachSessionSources, syncCoachSessions } from "./coach-session-import.js";
 import { loadCoachSessionPages } from "../Public/coach-sessions.js";
 
 
@@ -399,25 +399,28 @@ function toolGrantControlsHtml(kickerLabel, tool, scope, data) {
 
 export async function renderAdminPage(supabase, profile) {
   const isAdmin = profile.role === "admin";
-  const hasCoachSessionsTool = (profile.tool_grants || []).some(
-    (grant) =>
-      grant.tool === "coach_sessions" &&
-      (!grant.scope || grant.scope === markSpreadsheetId),
+  const grantedCoachSources = coachSessionSources.filter((source) =>
+    (profile.tool_grants || []).some(
+      (grant) =>
+        grant.tool === "coach_sessions" &&
+        (!grant.scope || grant.scope === source.spreadsheetId),
+    ),
   );
-  if (!isAdmin && !hasCoachSessionsTool) {
+  const visibleCoachSources = isAdmin ? coachSessionSources : grantedCoachSources;
+  if (!isAdmin && !visibleCoachSources.length) {
     return '<section class="member-panel"><p class="member-error">You do not have permission to view this page.</p></section>';
   }
-  const buildMarkSessionsPanel = (headingHtml) => `
-      <section class="member-panel admin-panel" aria-labelledby="mark-sessions-title">
+  const buildCoachSessionsPanel = (source, headingHtml, index = 0) => `
+      <section class="member-panel admin-panel" aria-labelledby="coach-sessions-title-${index}">
         ${headingHtml}
-        <h2 id="mark-sessions-title">Mark's sessions</h2>
-        <p class="member-copy">Pull every tab from Mark's Community Squash spreadsheet into the database. Each saved tab becomes a page in the Racketball section, after Racketball Night, in the standard session layout. Editors only change the values in column C of their tab; run this again after they edit.</p>
+        <h2 id="coach-sessions-title-${index}">${escapeHtml(source.label)}</h2>
+        <p class="member-copy">Pull every tab from ${escapeHtml(source.label)}' spreadsheet into the database. Each saved tab becomes a page in the Racketball section, after Racketball Night, in the standard session layout. Editors only change the values in column C of their tab; run this again after they edit.</p>
         <div class="admin-import-actions">
-          <button id="sync-mark-sessions-button" class="button button-outline" type="button">Update Mark's sessions</button>
+          <button id="sync-coach-sessions-button-${index}" class="button button-outline" type="button" data-coach-source-index="${index}">Update ${escapeHtml(source.label)}</button>
         </div>
-        <p id="mark-sessions-status" class="admin-import-status" role="status" aria-live="polite" hidden></p>
+        <p id="sync-coach-sessions-status-${index}" class="admin-import-status" role="status" aria-live="polite" hidden></p>
       </section>`;
-  const plainMarkHeading = `
+  const plainCoachHeading = `
       <div class="admin-panel-heading">
         <div class="member-kicker">COACH SESSIONS</div>
       </div>`;
@@ -431,7 +434,9 @@ export async function renderAdminPage(supabase, profile) {
           <p class="member-copy">This page shows only the tools granted to your account.</p>
         </div>
       </header>
-      ${buildMarkSessionsPanel(plainMarkHeading)}
+      ${visibleCoachSources
+        .map((source, index) => buildCoachSessionsPanel(source, plainCoachHeading, index))
+        .join("")}
     </section>
   `;
   }
@@ -488,7 +493,15 @@ export async function renderAdminPage(supabase, profile) {
           <p id="sync-community-rules-status" class="admin-import-status" role="status" aria-live="polite" hidden></p>
         </div>
       </section>
-      ${buildMarkSessionsPanel(toolGrantControlsHtml("COACH SESSIONS", "coach_sessions", markSpreadsheetId, toolGrantData))}
+      ${coachSessionSources
+        .map((source, index) =>
+          buildCoachSessionsPanel(
+            source,
+            toolGrantControlsHtml("COACH SESSIONS", "coach_sessions", source.spreadsheetId, toolGrantData),
+            index,
+          ),
+        )
+        .join("")}
       <section class="member-panel admin-panel design-tests-panel" aria-labelledby="design-tests-title">
         <div class="member-kicker">BRAND EXPLORATION</div>
         <h2 id="design-tests-title">Design tests</h2>
@@ -856,54 +869,62 @@ export function connectAdminControls(supabase, onChange = () => {}) {
 }
 
 export function connectMarkSessionsControls(supabase, onChange = () => {}) {
-  const markSessionsButton = document.querySelector("#sync-mark-sessions-button");
-  const markSessionsStatus = document.querySelector("#mark-sessions-status");
-  const setMarkSessionsStatus = (message, state = "progress") => {
-    if (!markSessionsStatus) return;
-    markSessionsStatus.textContent = message;
-    markSessionsStatus.dataset.state = state;
-    markSessionsStatus.hidden = !message;
-  };
-  markSessionsButton?.addEventListener("click", async () => {
-    const originalLabel = markSessionsButton.textContent.trim();
-    markSessionsButton.disabled = true;
-    markSessionsButton.textContent = "Updating Mark's sessions…";
-    setMarkSessionsStatus("Reading Mark's spreadsheet.");
-    try {
-      const result = await syncMarkCoachSessions(supabase, (message) => {
-        setMarkSessionsStatus(message);
+  document
+    .querySelectorAll("[data-coach-source-index]")
+    .forEach((button) => {
+      const sourceIndex = Number(button.dataset.coachSourceIndex);
+      const source = coachSessionSources[sourceIndex];
+      if (!source) return;
+      const statusId = `#sync-coach-sessions-status-${sourceIndex}`;
+      const setStatus = (message, state = "progress") => {
+        const status = document.querySelector(statusId);
+        if (!status) return;
+        status.textContent = message;
+        status.dataset.state = state;
+        status.hidden = !message;
+      };
+
+      button.addEventListener("click", async () => {
+        const originalLabel = button.textContent.trim();
+        button.disabled = true;
+        button.textContent = `Updating ${source.label}…`;
+        setStatus(`Reading ${source.label} spreadsheet.`);
+        try {
+          const result = await syncCoachSessions(supabase, source, (message) => {
+            setStatus(message);
+          });
+          try {
+            await loadCoachSessionPages(supabase, { force: true });
+          } catch (refreshError) {
+            console.error("Coach session tabs could not be refreshed:", refreshError);
+          }
+          const skippedNote = result.skipped.length
+            ? ` Skipped ${result.skipped.length} incomplete tab${result.skipped.length === 1 ? "" : "s"}: ${result.skipped.map((entry) => entry.tabName).join(", ")}.`
+            : "";
+          const completionMessage = `Saved ${result.count.toLocaleString()} coach session${result.count === 1 ? "" : "s"} from ${result.totalTabs.toLocaleString()} spreadsheet tabs.${skippedNote} They now appear in the Racketball section after Racketball Night.`;
+          await onChange();
+          const refreshedStatus = document.querySelector(statusId);
+          if (refreshedStatus) {
+            refreshedStatus.textContent = completionMessage;
+            refreshedStatus.dataset.state = result.skipped.length ? "warning" : "success";
+            refreshedStatus.hidden = false;
+          }
+        } catch (error) {
+          setStatus(
+            `${source.label} update failed: ${error instanceof Error ? error.message : String(error)} Check that migrations 052 and 053 have been applied and the spreadsheet is shared with anyone with the link.`,
+            "error",
+          );
+          console.error(`${source.label} sync failed:`, error);
+        } finally {
+          const currentButton =
+            document.querySelector(`#sync-coach-sessions-button-${sourceIndex}`) || button;
+          if (currentButton) {
+            currentButton.disabled = false;
+            currentButton.textContent = originalLabel;
+          }
+        }
       });
-      try {
-        await loadCoachSessionPages(supabase, { force: true });
-      } catch (refreshError) {
-        console.error("Coach session tabs could not be refreshed:", refreshError);
-      }
-      const skippedNote = result.skipped.length
-        ? ` Skipped ${result.skipped.length} incomplete tab${result.skipped.length === 1 ? "" : "s"}: ${result.skipped.map((entry) => entry.tabName).join(", ")}.`
-        : "";
-      const completionMessage = `Saved ${result.count.toLocaleString()} coach session${result.count === 1 ? "" : "s"} from ${result.totalTabs.toLocaleString()} spreadsheet tabs.${skippedNote} They now appear in the Racketball section after Racketball Night.`;
-      await onChange();
-      const refreshedStatus = document.querySelector("#mark-sessions-status");
-      if (refreshedStatus) {
-        refreshedStatus.textContent = completionMessage;
-        refreshedStatus.dataset.state = result.skipped.length ? "warning" : "success";
-        refreshedStatus.hidden = false;
-      }
-    } catch (error) {
-      setMarkSessionsStatus(
-        `Mark's sessions update failed: ${error instanceof Error ? error.message : String(error)} Check that migrations 052 and 053 have been applied and the spreadsheet is shared with anyone with the link.`,
-        "error",
-      );
-      console.error("Mark's coach sessions sync failed:", error);
-    } finally {
-      const currentButton =
-        document.querySelector("#sync-mark-sessions-button") || markSessionsButton;
-      if (currentButton) {
-        currentButton.disabled = false;
-        currentButton.textContent = originalLabel;
-      }
-    }
-  });
+    });
 }
 
 export function connectStatsPageControls(supabase, onImportCompleted) {

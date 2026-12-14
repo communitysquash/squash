@@ -65,6 +65,11 @@ Local dev: `$env:PORT=5500; node Public/preview.js` → `http://127.0.0.1:5500/`
    overview, player feed and title announcements all read this store.
 6. **Coach session spreadsheets** (Admin coach-session import): tabs become
    rows in `community_coach_sessions`, rendered as extra public tabs.
+   Sources are listed in `coachSessionSources`
+   (`Admin/coach-session-import.js`); each source needs its own Admin panel
+   and tool grant scoped to its spreadsheet ID. Adding a coach is one
+   registry entry plus a grant — the page template stays the standard
+   session layout.
 
 ## Identity and clubs
 
