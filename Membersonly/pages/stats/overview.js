@@ -14,6 +14,7 @@ const overviewState = {
   summary: null,
   playerKeysByName: new Map(),
   clubs: [],
+  viewerClubs: [],
   friendKeys: null,
   filters: { search: "", club: "all", friendsOnly: false },
 };
@@ -26,6 +27,7 @@ export function resetStatsOverview() {
   overviewState.loading = false;
   overviewState.playerKeysByName = new Map();
   overviewState.clubs = [];
+  overviewState.viewerClubs = [];
   overviewState.friendKeys = null;
   overviewState.filters = { search: "", club: "all", friendsOnly: false };
 }
@@ -174,7 +176,12 @@ function rowSearchText(item) {
 
 function rowMatchesFilters(item) {
   const { search, club, friendsOnly } = overviewState.filters;
-  if (club !== "all" && !rowClubIds(item).has(club)) return false;
+  if (club === "mine") {
+    const ids = rowClubIds(item);
+    if (!overviewState.viewerClubs.some((id) => ids.has(id))) return false;
+  } else if (club !== "all" && !rowClubIds(item).has(club)) {
+    return false;
+  }
   if (friendsOnly && !overviewState.friendKeys?.has(item.player_key)) {
     return false;
   }
@@ -339,6 +346,42 @@ async function loadFriendKeys(supabase) {
       .filter((friend) => friend.profile_available && friend.player_key)
       .map((friend) => friend.player_key),
   );
+}
+
+// The signed-in player's own club tags: every club bucket they have
+// scored points in, the same tags the profile Clubs box shows.
+async function loadViewerClubs(supabase) {
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError || !authData?.user) return [];
+  const { data: profile, error: profileError } = await supabase
+    .from("member_profiles")
+    .select("player_key")
+    .eq("user_id", authData.user.id)
+    .maybeSingle();
+  if (profileError) throw profileError;
+  if (!profile?.player_key) return [];
+
+  const { data: rows, error } = await supabase
+    .from("member_competition_stats")
+    .select("club_id, points")
+    .eq("player_key", profile.player_key);
+  if (error) throw error;
+
+  const pointsByClub = new Map();
+  (rows || []).forEach((row) => {
+    const points = Number(row.points);
+    if (!row.club_id || row.club_id === "general" || !Number.isFinite(points)) {
+      return;
+    }
+    pointsByClub.set(row.club_id, (pointsByClub.get(row.club_id) || 0) + points);
+  });
+  return [...pointsByClub.entries()]
+    .filter(([, points]) => points > 0)
+    .map(([clubId]) => clubId)
+    .sort(
+      (left, right) =>
+        (clubFilterOrder[left] ?? 99) - (clubFilterOrder[right] ?? 99),
+    );
 }
 
 async function loadSummary(supabase) {
@@ -799,11 +842,12 @@ function renderOverviewPage() {
           <div class="stats-overview-filters">
             <input id="stats-overview-search" type="search" placeholder="Search activity…" aria-label="Search activity" />
             <select id="stats-overview-club-filter" aria-label="Filter by club">
-              <option value="all">All clubs</option>
+              <option value="all" ${overviewState.filters.club === "all" ? "selected" : ""}>All clubs</option>
+              ${overviewState.viewerClubs.length > 1 ? `<option value="mine" ${overviewState.filters.club === "mine" ? "selected" : ""}>My clubs</option>` : ""}
               ${overviewState.clubs
                 .map(
                   (club) =>
-                    `<option value="${escapeHtml(club.club_id)}">${escapeHtml(club.display_name)}</option>`,
+                    `<option value="${escapeHtml(club.club_id)}"${overviewState.filters.club === club.club_id ? " selected" : ""}>${escapeHtml(club.display_name)}</option>`,
                 )
                 .join("")}
             </select>
@@ -909,6 +953,16 @@ async function fetchActivityBatch(supabase, startOffset, displayTarget) {
 export async function renderStatsOverviewPage(supabase) {
   resetStatsOverview();
   overviewState.summary = null;
+
+  // Default the club filter to the signed-in player's own clubs: a single
+  // club selects it, several clubs use the combined "My clubs" view, and
+  // no tags leaves everything showing.
+  overviewState.viewerClubs = await loadViewerClubs(supabase).catch(() => []);
+  if (overviewState.viewerClubs.length === 1) {
+    overviewState.filters.club = overviewState.viewerClubs[0];
+  } else if (overviewState.viewerClubs.length > 1) {
+    overviewState.filters.club = "mine";
+  }
 
   const [summaryResult, activityResult, playerKeysResult, clubsResult, friendKeysResult] = await Promise.all([
     loadSummary(supabase).catch((error) => ({ error })),
