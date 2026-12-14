@@ -86,7 +86,11 @@ Local dev: `$env:PORT=5500; node Public/preview.js` → `http://127.0.0.1:5500/`
   piece of work — discuss with Paul before touching identity. The agreed
   design (canonical registry extending the existing alias tables, driven
   by a Players spreadsheet tab plus the Admin merge tool) is in
-  `docs/player-registry.md`.
+  `docs/player-registry.md`. Stage 1 (migration 065) adds the registry
+  tables (`community_players`, `community_player_source_ids`) seeded from
+  existing data, with write-time canonicalisation by source ID → alias →
+  registry name → provisional auto-register. The Players tab sync and
+  backfill are later stages.
 - Clubs are rows in `public.clubs` (`lee`, `abshot`, `alverstoke`,
   `general`). `general` is a points bucket, not a joinable club, and never
   appears in club filters or the profile Clubs box.

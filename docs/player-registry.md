@@ -1,7 +1,8 @@
 # Player registry — design
 
-Status: **agreed direction (Paul, December 2026), not yet built.**
-Build in stages; each stage is safe to stop at. Nothing here changes
+Status: **stage 1 built (migration 065, December 2026)** — registry tables,
+seed and upgraded canonicalisation triggers. Stage 2 (Players tab sync)
+and stage 3 (backfill after review) not yet built. Nothing here changes
 points maths.
 
 ## The problem today
