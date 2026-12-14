@@ -93,7 +93,9 @@ Local dev: `$env:PORT=5500; node Public/preview.js` → `http://127.0.0.1:5500/`
   the Players tab via the rules button; the backfill is a later stage.
   Presence (migration 075): signed-in members heartbeat into
   `community_presence` every two minutes; profiles show an Online/Offline
-  pill (15-minute window) beside the PLAYER PROFILE heading.
+  pill (15-minute window) beside the PLAYER PROFILE heading, and the
+  header Friends drawer lists online friends first (migration 076) with
+  per-friend chat threads over `community_messages`.
 - Clubs are rows in `public.clubs` (`lee`, `abshot`, `alverstoke`,
   `general`). `general` is a points bucket, not a joinable club, and never
   appears in club filters or the profile Clubs box.

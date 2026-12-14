@@ -5,6 +5,10 @@ import { renderSectionTabs } from "../Public/elements/section/section.js";
 import { renderPageTabs, scrollActiveTabIntoView } from "../Public/elements/tabs/tabs.js";
 import { supabaseConfig } from "../loginsystem/config.js";
 import { renderMemberAccount } from "./elements/account/account.js";
+import {
+  connectFriendsDrawerButton,
+  initFriendsDrawer,
+} from "./elements/friends-drawer.js";
 import { sections } from "./config.js";
 import {
   connectMemberFriendsControls,
@@ -127,6 +131,7 @@ function renderHeader() {
   const displayName =
     currentProfile?.display_name || currentUser.email?.split("@")[0] || "Member";
   elements.account.innerHTML = renderMemberAccount(displayName, currentProfile?.player_key);
+  connectFriendsDrawerButton(supabase);
   refreshMessageBadge();
   elements.sectionTabs.innerHTML = renderSectionTabs(
     visibleSections,
@@ -826,6 +831,7 @@ async function startMemberSite() {
   }
 
   renderHeader();
+  initFriendsDrawer(supabase, currentUser.id);
   startPresenceHeartbeat();
   await renderContent();
 
