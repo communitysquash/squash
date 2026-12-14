@@ -12,6 +12,7 @@ const overviewState = {
   hasMore: false,
   loading: false,
   summary: null,
+  playerKeysByName: new Map(),
 };
 
 export function resetStatsOverview() {
@@ -20,12 +21,30 @@ export function resetStatsOverview() {
   overviewState.totalCount = 0;
   overviewState.hasMore = false;
   overviewState.loading = false;
+  overviewState.playerKeysByName = new Map();
 }
 
 function playerProfileLink(name, playerKey) {
   const safeName = escapeHtml(name);
   if (!playerKey || name === "Anonymous player") return safeName;
   return `<a class="stats-player-link" href="#player-profile" data-player-profile-key="${escapeHtml(playerKey)}">${safeName}</a>`;
+}
+
+function normalizePlayerName(value) {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
+
+function opponentProfileLink(name, fallbackKey) {
+  const displayName = String(name || "").trim();
+  if (!displayName) return "";
+  const playerKey =
+    overviewState.playerKeysByName.get(normalizePlayerName(displayName)) ||
+    fallbackKey;
+  if (!playerKey) return escapeHtml(displayName);
+  return `<a class="stats-player-link" href="#player-profile" data-player-profile-key="${escapeHtml(playerKey)}">${escapeHtml(displayName)}</a>`;
 }
 
 function escapeHtml(value) {
@@ -140,6 +159,23 @@ async function loadColumn(supabase, view, select) {
   return rows;
 }
 
+async function loadPlayerKeysByName(supabase) {
+  const rows = await loadColumn(
+    supabase,
+    "member_leaderboard",
+    "player_key, player_name",
+  );
+  const keys = new Map();
+  rows.forEach((row) => {
+    if (!row.player_key || !row.player_name) return;
+    if (row.player_name === "Anonymous player") return;
+    const name = normalizePlayerName(row.player_name);
+    if (!name || keys.has(name)) return;
+    keys.set(name, row.player_key);
+  });
+  return keys;
+}
+
 async function loadSummary(supabase) {
   const [statsRows, playersResult] = await Promise.all([
     loadColumn(supabase, "member_competition_stats", "competition_id"),
@@ -229,6 +265,88 @@ function normalizeActivity(rows) {
     .filter((item) => item.eligible);
 }
 
+const teamCompetitionIds = new Set([
+  "teams",
+  "ladies_teams",
+  "racketball_teams",
+]);
+
+// New points messages for a team competition carry the match that caused the
+// points (migration 055). Older points messages do not, so fall back to pairing
+// them with the team result saved at the same time and report only the newest
+// match from that import as the source of the points.
+const teamPointsPairWindowMs = 30 * 60 * 1000;
+
+function latestTeamMatch(matches) {
+  return matches.reduce((latest, match) => {
+    if (!latest) return match;
+    return String(match?.played_on || "") >= String(latest?.played_on || "")
+      ? match
+      : latest;
+  }, null);
+}
+
+function attachTeamMatchToPoints(rows) {
+  const sources = [];
+  rows.forEach((row) => {
+    if (row.gained) return;
+    row.events.forEach((event) => {
+      if (event.kind !== "team") return;
+      const match = latestTeamMatch(
+        Array.isArray(event.matches) ? event.matches : [],
+      );
+      if (!match) return;
+      sources.push({
+        playerKey: row.player_key,
+        competition: event.competition,
+        season: event.season,
+        recorded: new Date(row.created_at).getTime(),
+        match,
+        used: false,
+      });
+    });
+  });
+
+  return rows.map((row) => {
+    if (!row.gained) return row;
+    const recorded = new Date(row.created_at).getTime();
+    return {
+      ...row,
+      events: row.events.map((event) => {
+        if (event.kind !== "points" || !teamCompetitionIds.has(event.competition)) {
+          return event;
+        }
+        const carriedMatch = latestTeamMatch(
+          Array.isArray(event.matches) ? event.matches : [],
+        );
+        if (carriedMatch) {
+          return {
+            ...event,
+            season: event.season || carriedMatch.season,
+            sourceMatch: carriedMatch,
+          };
+        }
+        let best = null;
+        sources.forEach((source) => {
+          if (source.used) return;
+          if (source.competition !== event.competition) return;
+          if (source.playerKey !== row.player_key) return;
+          const gap = Math.abs(source.recorded - recorded);
+          if (!Number.isFinite(gap) || gap > teamPointsPairWindowMs) return;
+          if (!best || gap < best.gap) best = { source, gap };
+        });
+        if (!best) return event;
+        best.source.used = true;
+        return {
+          ...event,
+          season: best.source.season,
+          sourceMatch: best.source.match,
+        };
+      }),
+    };
+  });
+}
+
 function renderPreviewRow(item) {
   const events = item.events;
   const pointsEvents = events.filter((event) => event.kind === "points");
@@ -264,6 +382,10 @@ function renderPreviewRow(item) {
   });
   const teamPointsByCompetition = new Map();
   pointsEvents.forEach((event) => {
+    if (event.sourceMatch) {
+      changeParts.push(teamMatchLabel(event.sourceMatch, event.competition));
+      return;
+    }
     if (teamMatchesByCompetition.has(event.competition)) {
       const current = teamPointsByCompetition.get(event.competition) || 0;
       teamPointsByCompetition.set(
@@ -334,9 +456,11 @@ function renderPreviewRow(item) {
       ? "Team results updated"
       : item.leveledUp
         ? "Level up"
-        : rankClimbed
-          ? "Community rank climbed"
-          : "Community Points gained";
+        : item.gained
+          ? "Community Points gained"
+          : rankClimbed
+            ? "Community rank climbed"
+            : "Community Points gained";
 
   const recorded = new Date(item.created_at);
   const recordedLabel = Number.isNaN(recorded.getTime())
@@ -381,6 +505,26 @@ function renderPreviewRow(item) {
     `);
   });
   pointsEvents.forEach((event) => {
+    if (event.sourceMatch) {
+      const label = teamEventTitle(event, [event.sourceMatch]);
+      const points = Number(event.points_gained);
+      const matchDate = new Date(`${event.sourceMatch.played_on}T00:00:00`);
+      const matchDateLabel = Number.isNaN(matchDate.getTime())
+        ? String(event.sourceMatch.played_on || "Date unavailable")
+        : matchDate.toLocaleDateString([], { dateStyle: "medium" });
+      const opponent = opponentProfileLink(
+        event.sourceMatch.opponent_name,
+        item.player_key,
+      );
+      detailedEvents.push(`
+        <div class="stats-activity-event">
+          <strong>${escapeHtml(label)} · ${escapeHtml(event.season || "Season")}</strong>
+          <span>+${formatPoints(points)} Community ${points === 1 ? "Point" : "Points"}</span>
+          <ul><li>${escapeHtml(matchDateLabel)}${opponent ? ` · Played ${opponent}` : ""}</li></ul>
+        </div>
+      `);
+      return;
+    }
     const details = [
       `+${formatPoints(event.points_gained)} ${competitionPointsLabel(event.competition)}`,
     ];
@@ -555,7 +699,7 @@ async function fetchActivityBatch(supabase, startOffset, displayTarget) {
   }
   return {
     rawRows: rows,
-    displayRows: normalizeActivity(rows),
+    displayRows: attachTeamMatchToPoints(normalizeActivity(rows)),
     totalCount,
     hasMore,
   };
@@ -565,10 +709,15 @@ export async function renderStatsOverviewPage(supabase) {
   resetStatsOverview();
   overviewState.summary = null;
 
-  const [summaryResult, activityResult] = await Promise.all([
+  const [summaryResult, activityResult, playerKeysResult] = await Promise.all([
     loadSummary(supabase).catch((error) => ({ error })),
     fetchActivityBatch(supabase, 0, 50).catch((error) => ({ error })),
+    loadPlayerKeysByName(supabase).catch(() => new Map()),
   ]);
+
+  if (playerKeysResult instanceof Map) {
+    overviewState.playerKeysByName = playerKeysResult;
+  }
 
   if (!summaryResult.error) {
     overviewState.summary = summaryResult;
@@ -629,12 +778,16 @@ export function connectStatsOverviewControls(supabase) {
     }
 
     overviewState.rawRows.push(...batch.rawRows);
-    overviewState.displayRows.push(...batch.displayRows);
+    overviewState.displayRows = attachTeamMatchToPoints(
+      normalizeActivity(overviewState.rawRows),
+    );
     overviewState.hasMore = batch.hasMore;
     if (batch.totalCount) overviewState.totalCount = batch.totalCount;
 
     const tbody = document.querySelector("#stats-overview-rows");
-    if (tbody) tbody.insertAdjacentHTML("beforeend", renderPreviewRows(batch.displayRows));
+    if (tbody) {
+      tbody.innerHTML = renderPreviewRows(overviewState.displayRows);
+    }
 
     if (overviewState.displayRows.length) {
       document.querySelector("#stats-overview-empty")?.remove();

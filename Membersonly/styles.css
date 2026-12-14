@@ -2441,6 +2441,23 @@ a.friends-card-name:focus-visible {
   min-width: 540px;
 }
 
+#stats-overview-table .member-table td {
+  vertical-align: top;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+#stats-overview-table .member-table td:nth-child(2),
+#stats-overview-table .member-table td:nth-child(5) {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+#stats-overview-table .member-table ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
 .stats-section-heading {
   display: flex;
   align-items: baseline;
