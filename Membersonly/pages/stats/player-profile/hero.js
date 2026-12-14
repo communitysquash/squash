@@ -31,7 +31,7 @@ function renderFriendActionControl(profile, isOwnPlayerProfile) {
  * Renders the profile hero header bar: avatar, identity, stats (with tappable FRIENDS toggle),
  * friend action button, admin merge control, and the collapsible friends panel.
  */
-export function renderProfileHero(profile, avatarUrl, isOwnPlayerProfile, selectedTitle = null, registeredClubs = [], playerGroups = [], canSendPrivateMessage = false) {
+export function renderProfileHero(profile, avatarUrl, isOwnPlayerProfile, selectedTitle = null, registeredClubs = [], playerGroups = [], canSendPrivateMessage = false, presenceOnline = null) {
   const titleRankClass = getCommunityTitleRankClass(selectedTitle?.rank);
   const profileFriendLimit = profile.member_role === "Administrator"
     ? "unlimited"
@@ -70,7 +70,10 @@ export function renderProfileHero(profile, avatarUrl, isOwnPlayerProfile, select
         ${avatarUrl ? `<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(profile.player_name)}'s approved avatar" />` : '<span aria-label="No avatar uploaded">?</span>'}
       </div>
       <div class="player-profile-identity">
-        <p class="member-eyebrow">PLAYER PROFILE</p>
+        <div class="player-profile-eyebrow">
+          <p class="member-eyebrow">PLAYER PROFILE</p>
+          ${presenceOnline === null ? "" : `<span class="player-presence ${presenceOnline ? "is-online" : "is-offline"}">${presenceOnline ? "Online" : "Offline"}</span>`}
+        </div>
         <h1 id="player-profile-title">${escapeHtml(profile.player_name)}</h1>
         ${selectedTitle?.title ? `<p class="player-profile-title community-title-badge ${titleRankClass}">${escapeHtml(selectedTitle.title)}</p>` : ""}
       </div>

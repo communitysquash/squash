@@ -764,6 +764,28 @@ window.addEventListener("member-profile-updated", async () => {
   await renderContent();
 });
 
+async function sendPresenceHeartbeat() {
+  if (!supabase || document.visibilityState === "hidden") return;
+  try {
+    await supabase.rpc("community_heartbeat");
+  } catch {
+    // Presence is best-effort (e.g. before migration 075 is applied).
+  }
+}
+
+let presenceTimer = null;
+
+function startPresenceHeartbeat() {
+  if (presenceTimer) return;
+  sendPresenceHeartbeat();
+  presenceTimer = setInterval(sendPresenceHeartbeat, 2 * 60 * 1000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      sendPresenceHeartbeat();
+    }
+  });
+}
+
 async function startMemberSite() {
   if (!supabaseConfig.publishableKey.trim()) {
     window.location.replace(loginPath);
@@ -804,6 +826,7 @@ async function startMemberSite() {
   }
 
   renderHeader();
+  startPresenceHeartbeat();
   await renderContent();
 
   supabase.auth.onAuthStateChange((event, session) => {

@@ -787,6 +787,33 @@
   overflow-wrap: anywhere;
 }
 
+.player-profile-eyebrow {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.player-presence {
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 2px 8px;
+  text-transform: uppercase;
+}
+
+.player-presence.is-online {
+  border-color: rgba(213, 255, 63, 0.55);
+  color: #d5ff3f;
+}
+
+.player-presence.is-offline {
+  border-color: rgba(145, 162, 186, 0.4);
+  color: #91a2ba;
+}
+
 .player-profile-stats > div,
 .player-profile-stat-toggle {
   display: grid;

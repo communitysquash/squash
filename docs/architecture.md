@@ -91,6 +91,9 @@ Local dev: `$env:PORT=5500; node Public/preview.js` → `http://127.0.0.1:5500/`
   existing data, with write-time canonicalisation by source ID → alias →
   registry name → provisional auto-register. Stage 2 (migration 067) syncs
   the Players tab via the rules button; the backfill is a later stage.
+  Presence (migration 075): signed-in members heartbeat into
+  `community_presence` every two minutes; profiles show an Online/Offline
+  pill (15-minute window) beside the PLAYER PROFILE heading.
 - Clubs are rows in `public.clubs` (`lee`, `abshot`, `alverstoke`,
   `general`). `general` is a points bucket, not a joinable club, and never
   appears in club filters or the profile Clubs box.
