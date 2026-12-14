@@ -34,8 +34,8 @@ entries close at the event start ("on the night").
   and role changes generate system messages in the Messages page (header
   envelope flashes red while unread), each linking back to Groups.
   Members can also send private messages from the same page (Inbox/Sent
-  folders); the `private_messages` progression power remains available to
-  gate them later if wanted.
+  folders); sending requires the `private_messages` power (level 6,
+  migration 073), while receiving and system messages work at any level.
 - Members-area **Groups page**: my groups, create form (only if the
   power checks out), invites inbox, group detail page with members list.
 

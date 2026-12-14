@@ -31,12 +31,16 @@ function renderFriendActionControl(profile, isOwnPlayerProfile) {
  * Renders the profile hero header bar: avatar, identity, stats (with tappable FRIENDS toggle),
  * friend action button, admin merge control, and the collapsible friends panel.
  */
-export function renderProfileHero(profile, avatarUrl, isOwnPlayerProfile, selectedTitle = null, registeredClubs = [], playerGroups = []) {
+export function renderProfileHero(profile, avatarUrl, isOwnPlayerProfile, selectedTitle = null, registeredClubs = [], playerGroups = [], canSendPrivateMessage = false) {
   const titleRankClass = getCommunityTitleRankClass(selectedTitle?.rank);
   const profileFriendLimit = profile.member_role === "Administrator"
     ? "unlimited"
     : profile.friend_limit;
   const friendControl = renderFriendActionControl(profile, isOwnPlayerProfile);
+  const privateMessageButton =
+    canSendPrivateMessage && !isOwnPlayerProfile && profile.profile_user_id
+      ? `<button type="button" class="button button-outline" data-page-id="messages" data-private-message-user="${escapeHtml(profile.profile_user_id)}" data-private-message-name="${escapeHtml(profile.player_name || "")}">Send private message</button>`
+      : "";
   const mergeButton = profile.viewer_is_admin ? renderMergeButton() : "";
   const mergePanel = profile.viewer_is_admin ? renderMergePanel(profile) : "";
 
@@ -79,7 +83,7 @@ export function renderProfileHero(profile, avatarUrl, isOwnPlayerProfile, select
         ${friendsStatBlock}
       </div>
       ${profile.is_member ? renderFriendsPanelShell(profile.player_key, profile.friend_count) : ""}
-      ${friendControl || mergeButton ? `<div class="player-profile-actions">${friendControl}${mergeButton}</div>` : ""}
+      ${friendControl || mergeButton || privateMessageButton ? `<div class="player-profile-actions">${friendControl}${privateMessageButton}${mergeButton}</div>` : ""}
       ${mergePanel}
     </header>
   `;

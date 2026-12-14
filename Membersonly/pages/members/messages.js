@@ -2,6 +2,12 @@ import { escapeHtml } from "../../../shared/html.js";
 
 let activeFolder = "inbox";
 
+let pendingRecipient = null;
+
+export function setPendingMessageRecipient(userId, name) {
+  pendingRecipient = userId ? { userId, name: name || "Member" } : null;
+}
+
 async function rpcData(supabase, fn, args = {}) {
   const { data, error } = await supabase.rpc(fn, args);
   if (error) throw error;
@@ -42,8 +48,10 @@ export async function renderMessagesPage(supabase) {
   let friends = [];
   let inbox = [];
   let sent = [];
+  let canSendMessages = false;
+  let recipientOptionsHtml = `<option value="">Choose a friend…</option>`;
   try {
-    const [friendsResult, inboxRows, sentRows] = await Promise.all([
+    const [friendsResult, inboxRows, sentRows, canMessageResult] = await Promise.all([
       supabase.rpc("community_list_friends"),
       activeFolder === "inbox"
         ? rpcData(supabase, "community_list_my_messages", { limit_count: 50 })
@@ -51,6 +59,7 @@ export async function renderMessagesPage(supabase) {
       activeFolder === "sent"
         ? rpcData(supabase, "community_list_my_sent_messages", { limit_count: 50 })
         : Promise.resolve([]),
+      supabase.rpc("community_can_use", { ability: "private_messages" }),
     ]);
     if (!friendsResult.error) {
       friends = (friendsResult.data?.friends || []).filter(
@@ -59,6 +68,23 @@ export async function renderMessagesPage(supabase) {
     }
     inbox = inboxRows || [];
     sent = sentRows || [];
+    canSendMessages = canMessageResult.data === true;
+    const pending = pendingRecipient;
+    pendingRecipient = null;
+    const pendingInFriends = friends.some(
+      (friend) => friend.friend_user_id === pending?.userId,
+    );
+    recipientOptionsHtml =
+      `<option value="">Choose a friend…</option>` +
+      (pending && !pendingInFriends
+        ? `<option value="${escapeHtml(pending.userId)}" selected>${escapeHtml(pending.name)}</option>`
+        : "") +
+      friends
+        .map(
+          (friend) =>
+            `<option value="${escapeHtml(friend.friend_user_id)}"${pending && friend.friend_user_id === pending.userId ? " selected" : ""}>${escapeHtml(friend.friend_name)}</option>`,
+        )
+        .join("");
   } catch (error) {
     console.error("Messages load failed:", error.message);
     return `
@@ -110,34 +136,33 @@ export async function renderMessagesPage(supabase) {
         <section class="member-panel" aria-labelledby="messages-compose-title">
           <div class="member-kicker">NEW MESSAGE</div>
           <h2 id="messages-compose-title">Message a friend</h2>
-          <form id="message-compose-form" class="account-form message-compose-form">
-            <label>
-              <span>To</span>
-              <select name="recipient" required>
-                <option value="">Choose a friend…</option>
-                ${friends
-                  .map(
-                    (friend) =>
-                      `<option value="${escapeHtml(friend.friend_user_id)}">${escapeHtml(friend.friend_name)}</option>`,
-                  )
-                  .join("")}
-              </select>
-            </label>
-            <label>
-              <span>Subject</span>
-              <input name="subject" type="text" maxlength="120" required />
-            </label>
-            <label>
-              <span>Message</span>
-              <textarea name="body" rows="4" maxlength="5000" required></textarea>
-            </label>
-            <button type="submit" class="button button-primary">Send message</button>
-            <p class="message-form-status member-note" role="status" aria-live="polite"></p>
-          </form>
           ${
-            friends.length
-              ? ""
-              : `<p class="member-note">You can message someone once they are on your friends list.</p>`
+            canSendMessages
+              ? `
+                <form id="message-compose-form" class="account-form message-compose-form">
+                  <label>
+                    <span>To</span>
+                    <select name="recipient" required>
+                      ${recipientOptionsHtml}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Subject</span>
+                    <input name="subject" type="text" maxlength="120" required />
+                  </label>
+                  <label>
+                    <span>Message</span>
+                    <textarea name="body" rows="4" maxlength="5000" required></textarea>
+                  </label>
+                  <button type="submit" class="button button-primary">Send message</button>
+                  <p class="message-form-status member-note" role="status" aria-live="polite"></p>
+                </form>
+                ${
+                  friends.length || recipientOptionsHtml.includes("selected")
+                    ? ""
+                    : `<p class="member-note">You can message someone once they are on your friends list.</p>`
+                }`
+              : `<p class="member-copy">Private messaging unlocks at <strong>level 6</strong>. System messages (like group invitations) still reach you at any level.</p>`
           }
         </section>
       </div>

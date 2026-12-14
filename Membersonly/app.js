@@ -28,6 +28,7 @@ import {
   setPlayerProfileShoutsExpanded,
 } from "./pages/stats/stats.js";
 import { connectStatsOverviewControls } from "./pages/stats/overview.js";
+import { setPendingMessageRecipient } from "./pages/members/messages.js";
 import { loadCoachSessionPages } from "../Public/coach-sessions.js";
 import { connectPlayerProfileControls } from "./pages/stats/player-profile.js";
 
@@ -633,6 +634,13 @@ document.addEventListener("click", async (event) => {
   const communityPointsLink = event.target.closest("[data-community-points-link]");
   const logoutButton = event.target.closest("#logout-button");
   const playerProfileLink = event.target.closest("[data-player-profile-key]");
+  const privateMessageButton = event.target.closest("[data-private-message-user]");
+  if (privateMessageButton) {
+    setPendingMessageRecipient(
+      privateMessageButton.dataset.privateMessageUser,
+      privateMessageButton.dataset.privateMessageName,
+    );
+  }
   const profileBackButton = event.target.closest(".profile-back");
 
   if (playerProfileLink) {

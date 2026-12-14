@@ -58,7 +58,7 @@ export async function renderPlayerProfile(
     `;
   }
 
-  const [avatarUrl, titleResult, clubPointsResult, playerGroupsResult] = await Promise.all([
+  const [avatarUrl, titleResult, clubPointsResult, playerGroupsResult, canMessageResult] = await Promise.all([
     profile.approved_avatar_path
       ? getAvatarUrl(supabase, profile.approved_avatar_path)
       : Promise.resolve(null),
@@ -72,6 +72,7 @@ export async function renderPlayerProfile(
     supabase.rpc("community_player_groups", {
       target_player_key: profile.player_key,
     }),
+    supabase.rpc("community_can_use", { ability: "private_messages" }),
   ]);
   if (titleResult.error) {
     console.error("Player title load failed:", titleResult.error.message);
@@ -83,6 +84,7 @@ export async function renderPlayerProfile(
     console.error("Player groups load failed:", playerGroupsResult.error.message);
   }
   const playerGroups = playerGroupsResult.data || [];
+  const canSendPrivateMessage = canMessageResult.data === true;
   const selectedTitle = titleResult.data?.[0] || null;
   const pointsByClub = new Map();
   (clubPointsResult.data || []).forEach((row) => {
@@ -102,7 +104,7 @@ export async function renderPlayerProfile(
   const isOwnPlayerProfile = profile.player_key === profile.viewer_player_key;
 
   const [heroHtml, competitionsHtml, activityHtml, shoutboxHtml] = await Promise.all([
-    Promise.resolve(renderProfileHero(profile, avatarUrl, isOwnPlayerProfile, selectedTitle, registeredClubs, playerGroups)),
+    Promise.resolve(renderProfileHero(profile, avatarUrl, isOwnPlayerProfile, selectedTitle, registeredClubs, playerGroups, canSendPrivateMessage)),
     renderPlayerCompetitionsSection(supabase, profile.player_key, fullActivity),
     Promise.resolve(
       renderProfileActivityPanel(
