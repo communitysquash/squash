@@ -65,6 +65,24 @@ function formatPoints(value) {
   return Number.isFinite(points) ? points.toLocaleString() : "0";
 }
 
+// Larger Community Points gains get a stronger highlight so a big award stands
+// out at a glance.
+const communityPointsTiers = [
+  { threshold: 500, className: "is-major" },
+  { threshold: 100, className: "is-significant" },
+  { threshold: 50, className: "is-appealing" },
+  { threshold: 10, className: "is-minor" },
+];
+
+function communityPointsValue(points) {
+  const value = Number(points ?? 0);
+  const safeValue = Number.isFinite(value) ? value : 0;
+  const tier = communityPointsTiers.find(
+    (entry) => safeValue >= entry.threshold,
+  );
+  return `<strong class="stats-activity-points ${tier ? tier.className : "is-basic"}">+${formatPoints(safeValue)}</strong>`;
+}
+
 function formatNumber(value) {
   const number = Number(value);
   return Number.isFinite(number) ? number.toLocaleString() : "—";
@@ -442,13 +460,24 @@ function renderPreviewRow(item) {
       `Level ${formatNumber(item.previousLevel)} → ${formatNumber(item.newLevel)}`,
     );
   }
+
+  if (!changeParts.length) return "";
+
+  const changeLines = changeParts.map(
+    (part) => `<div class="stats-change-line">${escapeHtml(part)}</div>`,
+  );
   if (rankClimbed) {
-    changeParts.push(
-      `Community rank #${formatNumber(previousRank)} → #${formatNumber(newRank)}`,
+    changeLines.push(
+      `<div class="stats-change-line">` +
+        `<a class="stats-player-link" href="#page-leaderboard" data-page-id="leaderboard" data-highlight-player-key="${escapeHtml(item.player_key || "")}">Community rank</a>` +
+        ` #${formatNumber(previousRank)} → #${formatNumber(newRank)}` +
+        `</div>`,
     );
   }
 
-  if (!changeParts.length) return "";
+  // A team match reports through the points change, so label that row for the
+  // league the match was played in rather than as a generic points gain.
+  const gainedFromTeamMatch = pointsEvents.some((event) => event.sourceMatch);
 
   const updateLabel = titleEvents.length
     ? "Title unlocked"
@@ -456,11 +485,13 @@ function renderPreviewRow(item) {
       ? "Team results updated"
       : item.leveledUp
         ? "Level up"
-        : item.gained
-          ? "Community Points gained"
-          : rankClimbed
-            ? "Community rank climbed"
-            : "Community Points gained";
+        : item.gained && gainedFromTeamMatch
+          ? "Hampshire League Match"
+          : item.gained
+            ? "Community Points gained"
+            : rankClimbed
+              ? "Community rank climbed"
+              : "Community Points gained";
 
   const recorded = new Date(item.created_at);
   const recordedLabel = Number.isNaN(recorded.getTime())
@@ -482,25 +513,16 @@ function renderPreviewRow(item) {
     `);
   });
   titleEvents.forEach((event) => {
-    const details = [];
-    const rankValue = Number(event.rank);
-    if (
-      event.rank !== null &&
-      event.rank !== undefined &&
-      Number.isInteger(rankValue) &&
-      rankValue >= 0
-    ) {
-      details.push(`Rank ${formatNumber(rankValue)}`);
-    }
-    if (event.points_gained !== null && event.points_gained !== undefined) {
-      details.push(
-        `+${formatPoints(event.points_gained)} Community ${Number(event.points_gained) === 1 ? "Point" : "Points"}`,
-      );
-    }
+    // The title's internal rank is deliberately not shown to members.
+    const points = Number(event.points_gained);
+    const hasPoints =
+      event.points_gained !== null &&
+      event.points_gained !== undefined &&
+      Number.isFinite(points);
     detailedEvents.push(`
       <div class="stats-activity-event">
         <strong>Title unlocked: ${escapeHtml(event.title || "Title")}</strong>
-        ${details.length ? `<span>${details.map(escapeHtml).join(" · ")}</span>` : ""}
+        ${hasPoints ? `<span>${communityPointsValue(points)} Community ${points === 1 ? "Point" : "Points"}</span>` : ""}
       </div>
     `);
   });
@@ -519,20 +541,24 @@ function renderPreviewRow(item) {
       detailedEvents.push(`
         <div class="stats-activity-event">
           <strong>${escapeHtml(label)} · ${escapeHtml(event.season || "Season")}</strong>
-          <span>+${formatPoints(points)} Community ${points === 1 ? "Point" : "Points"}</span>
+          <span>${communityPointsValue(points)} Community ${points === 1 ? "Point" : "Points"}</span>
           <ul><li>${escapeHtml(matchDateLabel)}${opponent ? ` · Played ${opponent}` : ""}</li></ul>
         </div>
       `);
       return;
     }
+    const pointsLabel = competitionPointsLabel(event.competition);
+    const isCommunityPoints = pointsLabel === "Community Points";
     const details = [
-      `+${formatPoints(event.points_gained)} ${competitionPointsLabel(event.competition)}`,
+      isCommunityPoints
+        ? `${communityPointsValue(event.points_gained)} ${escapeHtml(pointsLabel)}`
+        : escapeHtml(`+${formatPoints(event.points_gained)} ${pointsLabel}`),
     ];
-    if (event.season) details.push(`${event.season} season`);
+    if (event.season) details.push(escapeHtml(`${event.season} season`));
     detailedEvents.push(`
       <div class="stats-activity-event">
         <strong>${escapeHtml(competitionName(event.competition))}</strong>
-        <span>${details.map(escapeHtml).join(" · ")}</span>
+        <span>${details.join(" · ")}</span>
       </div>
     `);
   });
@@ -549,7 +575,7 @@ function renderPreviewRow(item) {
     <tr>
       <td>${escapeHtml(updateLabel)}</td>
       <td>${playerProfileLink(item.player_name || "Community player", item.player_key)}</td>
-      <td>${changeParts.map(escapeHtml).join(" · ")}</td>
+      <td>${changeLines.join("")}</td>
       <td>${detailedEvents.length ? detailedEvents.join("") : "—"}</td>
       <td>${escapeHtml(recordedLabel)}</td>
     </tr>

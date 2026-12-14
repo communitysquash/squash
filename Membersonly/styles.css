@@ -1864,6 +1864,42 @@ a.profile-friends-item:focus-visible {
   font-size: 0.9em;
 }
 
+.stats-activity-points {
+  font-weight: 700;
+}
+
+.stats-activity-points.is-basic {
+  color: #c9d7e6;
+  font-weight: 600;
+}
+
+.stats-activity-points.is-minor {
+  color: #39a9ff;
+}
+
+.stats-activity-points.is-appealing {
+  color: #d5ff3f;
+  font-weight: 800;
+}
+
+.stats-activity-points.is-significant {
+  color: #ffc857;
+  font-weight: 800;
+  background: rgba(255, 200, 87, 0.12);
+  border: 1px solid rgba(255, 200, 87, 0.35);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+
+.stats-activity-points.is-major {
+  color: #071521;
+  font-weight: 900;
+  background: linear-gradient(120deg, #d5ff3f, #39a9ff);
+  border-radius: 999px;
+  padding: 1px 8px;
+  box-shadow: 0 0 10px rgba(213, 255, 63, 0.35);
+}
+
 @keyframes stats-row-highlight {
   0% {
     background: rgba(213, 255, 63, 0.3);
@@ -2456,6 +2492,10 @@ a.friends-card-name:focus-visible {
 #stats-overview-table .member-table ul {
   margin: 0;
   padding-left: 16px;
+}
+
+#stats-overview-table .member-table .stats-change-line + .stats-change-line {
+  margin-top: 2px;
 }
 
 .stats-section-heading {
