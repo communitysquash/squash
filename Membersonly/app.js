@@ -92,6 +92,135 @@ function getActivePage() {
 
 
 
+async function refreshMessageBadge() {
+  const button = document.querySelector("#message-centre-button");
+  const badge = document.querySelector("#message-unread-badge");
+  if (!button || !badge) return;
+  try {
+    const { data, error } = await supabase.rpc("community_my_unread_count");
+    if (error) throw error;
+    const count = Number(data) || 0;
+    badge.hidden = count === 0;
+    badge.textContent = count > 99 ? "99+" : String(count);
+    button.classList.toggle("has-unread", count > 0);
+    button.setAttribute(
+      "aria-label",
+      count ? `Messages, ${count} unread` : "Open messages",
+    );
+  } catch {
+    badge.hidden = true;
+    button.classList.remove("has-unread");
+  }
+}
+
+async function loadMessageCentre() {
+  const panel = document.querySelector("#message-centre-panel");
+  const list = panel?.querySelector("#message-list");
+  if (!panel || !list) return;
+
+  try {
+    const { data: friendsData } = await supabase.rpc("community_list_friends");
+    const recipientSelect = panel.querySelector("select[name='recipient']");
+    if (recipientSelect) {
+      const friends = (friendsData?.friends || []).filter(
+        (friend) => friend.friend_user_id && friend.profile_available,
+      );
+      recipientSelect.innerHTML =
+        `<option value="">Choose a friend…</option>` +
+        friends
+          .map(
+            (friend) =>
+              `<option value="${escapeHtml(friend.friend_user_id)}">${escapeHtml(friend.friend_name)}</option>`,
+          )
+          .join("");
+    }
+  } catch {
+    // Friends list is only for the compose dropdown; ignore failures.
+  }
+
+  try {
+    const { data, error } = await supabase.rpc("community_list_my_messages", {
+      limit_count: 20,
+    });
+    if (error) throw error;
+    const messages = data || [];
+    list.innerHTML = messages.length
+      ? messages
+          .map(
+            (message) => `
+              <article class="message-item${message.read_at ? "" : " is-unread"}">
+                <header>
+                  <strong>${escapeHtml(message.kind === "system" ? "System" : message.sender_name || "Member")} · ${escapeHtml(message.subject)}</strong>
+                  <time>${escapeHtml(new Date(message.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))}</time>
+                </header>
+                <p>${escapeHtml(message.body)}</p>
+                ${message.link_page ? `<button type="button" class="button button-outline" data-page-id="${escapeHtml(message.link_page)}">${escapeHtml(message.link_label || "Open")}</button>` : ""}
+              </article>`,
+          )
+          .join("")
+      : `<p class="member-note">No messages yet.</p>`;
+
+    await supabase.rpc("community_mark_messages_read");
+    refreshMessageBadge();
+  } catch (error) {
+    console.error("Messages load failed:", error.message);
+    list.innerHTML = `<p class="member-error">Messages could not be loaded. Please check that migration 071 has been applied.</p>`;
+  }
+}
+
+function connectMessageCentre() {
+  const button = document.querySelector("#message-centre-button");
+  const panel = document.querySelector("#message-centre-panel");
+  if (!button || !panel) return;
+
+  button.addEventListener("click", async () => {
+    const opening = panel.hidden;
+    panel.hidden = !opening;
+    if (opening) {
+      await loadMessageCentre();
+    }
+  });
+
+  panel.querySelector("[data-message-close]")?.addEventListener("click", () => {
+    panel.hidden = true;
+  });
+
+  panel.addEventListener("click", (event) => {
+    if (event.target.closest("[data-page-id]")) {
+      panel.hidden = true;
+    }
+  });
+
+  const form = panel.querySelector("#message-compose-form");
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const status = form.querySelector(".message-form-status");
+    const submitButton = form.querySelector('[type="submit"]');
+    const data = new FormData(form);
+    submitButton.disabled = true;
+    if (status) status.textContent = "";
+    try {
+      const { error } = await supabase.rpc("community_send_private_message", {
+        recipient_user_id: String(data.get("recipient") || ""),
+        message_subject: String(data.get("subject") || ""),
+        message_body: String(data.get("body") || ""),
+      });
+      if (error) throw error;
+      form.reset();
+      if (status) status.textContent = "Message sent.";
+      await loadMessageCentre();
+    } catch (error) {
+      console.error("Private message send failed:", error.message);
+      if (status) {
+        status.textContent = `Could not send: ${error.message}`;
+        status.classList.add("member-error");
+      }
+    } finally {
+      submitButton.disabled = false;
+    }
+  });
+}
+
 function renderHeader() {
   const visibleSections = sections
     .map((section) => ({ ...section, pages: getVisiblePages(section) }))
@@ -100,6 +229,8 @@ function renderHeader() {
   const displayName =
     currentProfile?.display_name || currentUser.email?.split("@")[0] || "Member";
   elements.account.innerHTML = renderMemberAccount(displayName, currentProfile?.player_key);
+  connectMessageCentre();
+  refreshMessageBadge();
   elements.sectionTabs.innerHTML = renderSectionTabs(
     visibleSections,
     activeSectionId,

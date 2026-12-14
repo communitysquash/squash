@@ -30,6 +30,12 @@ entries close at the event start ("on the night").
   create group (requires `community_can_use('create_group')`),
   invite member, respond to invite, leave group, list my groups,
   list group members, remove member (owner/admin).
+- **System messages** (migration 071): invites, applications, responses
+  and role changes generate system messages in the header message centre
+  (envelope flashes red while unread), each linking back to Groups.
+  Members can also send private messages from the same panel; the
+  `private_messages` progression power remains available to gate them
+  later if wanted.
 - Members-area **Groups page**: my groups, create form (only if the
   power checks out), invites inbox, group detail page with members list.
 
