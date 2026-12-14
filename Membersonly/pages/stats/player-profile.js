@@ -86,6 +86,7 @@ export async function renderPlayerProfile(
   const registeredClubs = [
     ["lee", "Lee"],
     ["abshot", "Abshot"],
+    ["alverstoke", "Alverstoke"],
   ]
     .filter(([clubId]) => (pointsByClub.get(clubId) || 0) > 0)
     .map(([, label]) => label);

@@ -252,7 +252,8 @@ export async function fetchCommunityPointsRules() {
 // General), read from the Competitions tab. Teams are not listed there:
 // team points follow the club of the team played for, in the database.
 const competitionBucketNames = {
-  peteroberts: ["wednesday handicap"],
+  peteroberts: ["wednesday handicap", "wednesday handicap 2022 and later"],
+  peteroberts_before_2022: ["wednesday handicap <2022", "wednesday handicap pre-2022"],
   juniorclubnight: ["junior handicap"],
   sltc: ["squash levels team challenge", "sltc"],
   racketballclubnight: ["racketball night", "racketball handicap"],
@@ -266,6 +267,7 @@ const competitionBucketNames = {
 const competitionBucketValues = {
   lee: "lee",
   abshot: "abshot",
+  alverstoke: "alverstoke",
   general: "general",
   dynamic: "dynamic",
 };
@@ -318,7 +320,7 @@ export async function fetchCompetitionBuckets() {
     const bucket = competitionBucketValues[normalizeLabel(bucketCell)];
     if (!bucket) {
       throw new Error(
-        `The Competitions sheet has an invalid bucket "${bucketCell}" for "${competitionName}". Use Lee, Abshot, General or Dynamic.`,
+        `The Competitions sheet has an invalid bucket "${bucketCell}" for "${competitionName}". Use Lee, Abshot, Alverstoke, General or Dynamic.`,
       );
     }
     const isTeamCompetition =
@@ -435,7 +437,9 @@ export async function syncCommunityRulesFromSpreadsheet(supabase, onProgress = (
     fetchCompetitionBuckets(),
   ]);
   Object.entries(competitionBuckets).forEach(([competitionId, bucket]) => {
-    if (rulesPayload.competitions[competitionId]) {
+    if (competitionId === "peteroberts_before_2022") {
+      rulesPayload.competitions.peteroberts.bucket_before_2022 = bucket;
+    } else if (rulesPayload.competitions[competitionId]) {
       rulesPayload.competitions[competitionId].bucket = bucket;
     }
   });
