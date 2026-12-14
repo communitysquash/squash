@@ -30,9 +30,11 @@ entries close at the event start ("on the night").
   create group (requires `community_can_use('create_group')`),
   invite member, respond to invite, leave group, list my groups,
   list group members, remove member (owner/admin).
-- **System messages** (migrations 071–072): invites, applications, responses
+- **System messages** (migrations 071–072, 080): invites, applications, responses
   and role changes generate system messages in the Messages page (header
-  envelope flashes red while unread), each linking back to Groups.
+  envelope flashes red while unread), each linking back to Groups. Every
+  new account also receives the same welcome system message at sign-up
+  (migration 080), waiting unread in the inbox until first sign-in.
   Members can also send private messages from the same page (Inbox/Sent
   folders); sending requires the `private_messages` power (level 6,
   migration 073), while receiving and system messages work at any level.
