@@ -38,8 +38,8 @@ export function renderProfileHero(profile, avatarUrl, isOwnPlayerProfile, select
     : profile.friend_limit;
   const friendControl = renderFriendActionControl(profile, isOwnPlayerProfile);
   const privateMessageButton =
-    canSendPrivateMessage && !isOwnPlayerProfile && profile.profile_user_id
-      ? `<button type="button" class="button button-outline" data-page-id="messages" data-private-message-user="${escapeHtml(profile.profile_user_id)}" data-private-message-name="${escapeHtml(profile.player_name || "")}">Send private message</button>`
+    canSendPrivateMessage && !isOwnPlayerProfile && profile.player_key
+      ? `<button type="button" class="button button-outline" data-page-id="messages" data-private-message-player="${escapeHtml(profile.player_key)}" data-private-message-name="${escapeHtml(profile.player_name || "")}">Send private message</button>`
       : "";
   const mergeButton = profile.viewer_is_admin ? renderMergeButton() : "";
   const mergePanel = profile.viewer_is_admin ? renderMergePanel(profile) : "";

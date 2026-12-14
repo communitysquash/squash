@@ -36,6 +36,9 @@ entries close at the event start ("on the night").
   Members can also send private messages from the same page (Inbox/Sent
   folders); sending requires the `private_messages` power (level 6,
   migration 073), while receiving and system messages work at any level.
+  Messages can also be addressed to a player with no account yet
+  (migration 074): they wait unread and appear in the inbox as soon as
+  that player is linked to a member account.
 - Members-area **Groups page**: my groups, create form (only if the
   power checks out), invites inbox, group detail page with members list.
 

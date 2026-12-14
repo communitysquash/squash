@@ -194,11 +194,18 @@ export function connectMessagesControls(supabase, onChange = () => {}) {
       status.classList.remove("member-error");
     }
     try {
-      const { error } = await supabase.rpc("community_send_private_message", {
-        recipient_user_id: String(data.get("recipient") || ""),
-        message_subject: String(data.get("subject") || ""),
-        message_body: String(data.get("body") || ""),
-      });
+      const recipient = String(data.get("recipient") || "");
+      const { error } = recipient.startsWith("player:")
+        ? await supabase.rpc("community_send_private_message_to_player", {
+            target_player_key: recipient.slice("player:".length),
+            message_subject: String(data.get("subject") || ""),
+            message_body: String(data.get("body") || ""),
+          })
+        : await supabase.rpc("community_send_private_message", {
+            recipient_user_id: recipient,
+            message_subject: String(data.get("subject") || ""),
+            message_body: String(data.get("body") || ""),
+          });
       if (error) throw error;
       activeFolder = "sent";
       await onChange();

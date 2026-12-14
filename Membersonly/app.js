@@ -634,10 +634,10 @@ document.addEventListener("click", async (event) => {
   const communityPointsLink = event.target.closest("[data-community-points-link]");
   const logoutButton = event.target.closest("#logout-button");
   const playerProfileLink = event.target.closest("[data-player-profile-key]");
-  const privateMessageButton = event.target.closest("[data-private-message-user]");
+  const privateMessageButton = event.target.closest("[data-private-message-player]");
   if (privateMessageButton) {
     setPendingMessageRecipient(
-      privateMessageButton.dataset.privateMessageUser,
+      `player:${privateMessageButton.dataset.privateMessagePlayer}`,
       privateMessageButton.dataset.privateMessageName,
     );
   }
