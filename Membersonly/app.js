@@ -108,7 +108,7 @@ function renderHeader() {
   elements.title.innerHTML = renderTitle(publicPath);
   const displayName =
     currentProfile?.display_name || currentUser.email?.split("@")[0] || "Member";
-  elements.account.innerHTML = renderMemberAccount(displayName);
+  elements.account.innerHTML = renderMemberAccount(displayName, currentProfile?.player_key);
   elements.sectionTabs.innerHTML = renderSectionTabs(
     visibleSections,
     activeSectionId,

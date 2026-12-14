@@ -10,6 +10,21 @@
   white-space: nowrap;
 }
 
+.account-name-button {
+  all: unset;
+  display: inline;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  transition: color 0.2s ease;
+}
+
+.account-name-button:hover,
+.account-name-button:focus {
+  color: #39a9ff;
+  text-decoration: underline;
+}
+
 .member-identity .button {
   min-height: 28px;
 }

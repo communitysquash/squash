@@ -1,4 +1,4 @@
-export function renderMemberAccount(displayName) {
+export function renderMemberAccount(displayName, playerKey) {
   const safeName = displayName.replace(/[&<>"']/g, (character) => {
     const entities = {
       "&": "&amp;",
@@ -12,7 +12,11 @@ export function renderMemberAccount(displayName) {
 
   return `
     <section class="account-card member-identity" aria-label="Signed-in account">
-      <h2>Welcome, ${safeName}</h2>
+      <h2>Welcome, ${
+        playerKey
+          ? `<button class="account-name-button" type="button" data-player-profile-key="${playerKey}" title="Go to your player profile">${safeName}</button>`
+          : `<button class="account-name-button" type="button" data-section-id="members" title="Go to your account profile">${safeName}</button>`
+      }</h2>
       <button id="logout-button" class="button button-outline button-full" type="button">
         Log out <span aria-hidden="true">↗</span>
       </button>
