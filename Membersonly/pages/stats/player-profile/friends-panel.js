@@ -92,11 +92,29 @@ export async function toggleProfileFriendsPanel(supabase, page, toggleButton) {
   inner.innerHTML = `<p class="profile-friends-status">Loading friends…</p>`;
 
   let data;
+  let friendedBy = [];
   let error;
   try {
-    ({ data, error } = await supabase.rpc("community_player_friends", {
-      target_player_key: playerKey,
-    }));
+    const [friendsResult, friendedByResult] = await Promise.all([
+      supabase.rpc("community_player_friends", {
+        target_player_key: playerKey,
+      }),
+      supabase.rpc("community_player_friended_by", {
+        target_player_key: playerKey,
+      }),
+    ]);
+    data = friendsResult.data;
+    error = friendsResult.error;
+    if (friendedByResult.error) {
+      console.error(
+        "Player friended-by list load failed:",
+        friendedByResult.error.message,
+      );
+    } else {
+      friendedBy = Array.isArray(friendedByResult.data)
+        ? friendedByResult.data
+        : [];
+    }
   } catch (requestError) {
     error = requestError;
   }
@@ -112,13 +130,26 @@ export async function toggleProfileFriendsPanel(supabase, page, toggleButton) {
   const friends = Array.isArray(data) ? data : [];
   panel.dataset.loaded = "true";
 
-  if (!friends.length) {
-    inner.innerHTML = `<p class="profile-friends-status">No friends added yet.</p>`;
+  if (!friends.length && !friendedBy.length) {
+    inner.innerHTML = `<p class="profile-friends-status">No friends added yet, and nobody has friended them yet.</p>`;
     return;
   }
 
-  const rows = await Promise.all(
-    friends.map((friend) => renderFriendRow(supabase, friend)),
-  );
-  inner.innerHTML = `<div class="profile-friends-list" role="list">${rows.join("")}</div>`;
+  const [friendRows, friendedByRows] = await Promise.all([
+    Promise.all(friends.map((friend) => renderFriendRow(supabase, friend))),
+    Promise.all(friendedBy.map((friend) => renderFriendRow(supabase, friend))),
+  ]);
+  inner.innerHTML = `
+    <h3 class="profile-friends-heading">Friends</h3>
+    ${
+      friendRows.length
+        ? `<div class="profile-friends-list" role="list">${friendRows.join("")}</div>`
+        : `<p class="profile-friends-status">No friends added yet.</p>`
+    }
+    <h3 class="profile-friends-heading">Friended by</h3>
+    ${
+      friendedByRows.length
+        ? `<div class="profile-friends-list" role="list">${friendedByRows.join("")}</div>`
+        : `<p class="profile-friends-status">Nobody has friended them yet.</p>`
+    }`;
 }

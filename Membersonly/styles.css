@@ -990,6 +990,18 @@ a.profile-friends-item:focus-visible {
   font-size: 13px;
 }
 
+.profile-friends-heading {
+  color: #91a5bd;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  margin: 10px 0 6px;
+  text-transform: uppercase;
+}
+
+.profile-friends-heading:first-child {
+  margin-top: 0;
+}
+
 .player-profile-actions {
   grid-column: 2 / -1;
   justify-self: end;
