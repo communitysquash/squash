@@ -10,6 +10,7 @@ export const sections = [
       { id: "my-competitions", label: "My Competitions" },
       { id: "friends", label: "Friends" },
       { id: "groups", label: "Groups" },
+      { id: "messages", label: "Messages" },
       { id: "community", label: "Community", linkedOnly: true },
       { id: "points", label: "Points" },
       { id: "admin", label: "Admin", adminOnly: true },

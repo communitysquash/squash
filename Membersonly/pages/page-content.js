@@ -15,6 +15,10 @@ import {
   renderGroupsPage,
 } from "./members/groups.js";
 import {
+  connectMessagesControls,
+  renderMessagesPage,
+} from "./members/messages.js";
+import {
   connectMemberPointsControls,
   renderMemberPoints,
 } from "./members/points.js";
@@ -35,6 +39,10 @@ export async function renderMemberPage(section, page, supabase, user, profile) {
 
   if (section.id === "members" && page.id === "groups") {
     return renderGroupsPage(supabase, profile);
+  }
+
+  if (section.id === "members" && page.id === "messages") {
+    return renderMessagesPage(supabase);
   }
 
   if (section.id === "members" && page.id === "community") {
@@ -59,4 +67,5 @@ export async function renderMemberPage(section, page, supabase, user, profile) {
 export { connectCommunityControls };
 export { connectMemberFriendsControls };
 export { connectGroupsControls };
+export { connectMessagesControls };
 export { connectMemberPointsControls };
