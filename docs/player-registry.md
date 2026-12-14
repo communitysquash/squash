@@ -100,6 +100,18 @@ Cleanup is by deciding, per duplicate pair, either:
 - add alias rows to the Players tab (bulk, reviewable in the sheet), or
 - use the existing Admin merge panel (one pair at a time).
 
+The sheet is the durable record and the sync is one-way (sheet →
+database): the Admin tool does **not** write back to the spreadsheet.
+A merge done only in the tool takes effect immediately in the database
+(existing rows are rewritten by the merge itself) but must then be
+mirrored onto the Players tab — add the alias row, and make sure the
+canonical player's self row carries the same display name the tool
+chose — or a later sheet sync could overwrite the tool's spelling with
+the sheet's older one. Prefer the sheet for planned cleanups (run the
+rules sync, then the next stats/team refresh routes historical rows
+through the canonicalisation triggers); use the tool for urgent one-offs
+and mirror them into the sheet afterwards.
+
 Merging rewrites stored rows through the canonicalisation triggers when
 they are next touched; a one-off backfill in the build migration updates
 existing `competition_stats`/`team_match_stats` rows to canonical
