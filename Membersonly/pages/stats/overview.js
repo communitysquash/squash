@@ -13,6 +13,9 @@ const overviewState = {
   loading: false,
   summary: null,
   playerKeysByName: new Map(),
+  clubs: [],
+  friendKeys: null,
+  filters: { search: "", club: "all", friendsOnly: false },
 };
 
 export function resetStatsOverview() {
@@ -22,6 +25,9 @@ export function resetStatsOverview() {
   overviewState.hasMore = false;
   overviewState.loading = false;
   overviewState.playerKeysByName = new Map();
+  overviewState.clubs = [];
+  overviewState.friendKeys = null;
+  overviewState.filters = { search: "", club: "all", friendsOnly: false };
 }
 
 function playerProfileLink(name, playerKey) {
@@ -45,6 +51,139 @@ function opponentProfileLink(name, fallbackKey) {
     fallbackKey;
   if (!playerKey) return escapeHtml(displayName);
   return `<a class="stats-player-link" href="#player-profile" data-player-profile-key="${escapeHtml(playerKey)}">${escapeHtml(displayName)}</a>`;
+}
+
+function clubIdFromTeamName(teamName) {
+  const normalized = normalizePlayerName(teamName);
+  if (!normalized) return null;
+  const matches = overviewState.clubs
+    .filter((club) => club.club_id !== "general")
+    .filter((club) =>
+      normalized.startsWith(normalizePlayerName(club.display_name)),
+    )
+    .sort(
+      (left, right) => right.display_name.length - left.display_name.length,
+    );
+  if (matches.length) return matches[0].club_id;
+  if (normalized.startsWith("abshot")) return "abshot";
+  if (normalized.startsWith("alverstoke")) return "alverstoke";
+  if (normalized.startsWith("lee")) return "lee";
+  return null;
+}
+
+function seasonStartYear(season) {
+  const match = String(season || "").match(/^(\d{4})\//);
+  return match ? Number(match[1]) : null;
+}
+
+// Clubs a row belongs to, for the club filter: the player's own club tags
+// (every club bucket they have scored points in), as returned on the row.
+// Older rows without player_clubs fall back to the match team names.
+function rowClubIds(item) {
+  if (Array.isArray(item.player_clubs)) {
+    return new Set(item.player_clubs);
+  }
+  const ids = new Set();
+  const addFromMatch = (match) => {
+    const clubId = clubIdFromTeamName(match?.team_name);
+    if (clubId) ids.add(clubId);
+  };
+  (item.events || []).forEach((event) => {
+    if (event.club_id && event.club_id !== "general") {
+      ids.add(event.club_id);
+      return;
+    }
+    if (event.sourceMatch) {
+      addFromMatch(event.sourceMatch);
+      return;
+    }
+    if (Array.isArray(event.matches) && event.matches.length) {
+      event.matches.forEach(addFromMatch);
+      return;
+    }
+    if (event.kind === "points") {
+      if (event.competition === "peteroberts") {
+        const year = seasonStartYear(event.season);
+        if (year !== null && year < 2022) ids.add("alverstoke");
+      } else if (
+        [
+          "juniorclubnight",
+          "racketballclubnight",
+          "boxleagues",
+          "generationcup",
+        ].includes(event.competition)
+      ) {
+        ids.add("lee");
+      }
+    }
+  });
+  return ids;
+}
+
+function isFilterActive() {
+  const { search, club, friendsOnly } = overviewState.filters;
+  return Boolean(search.trim() || club !== "all" || friendsOnly);
+}
+
+function rowSearchText(item) {
+  const parts = [
+    item.player_name,
+    item.player_key,
+    item.created_at,
+    item.gained ? "Community Points gained" : "",
+    item.leveledUp ? "Level up" : "",
+    (item.player_clubs || [])
+      .map((clubId) => {
+        const club = overviewState.clubs.find((entry) => entry.club_id === clubId);
+        return `${clubId} ${club?.display_name || ""}`;
+      })
+      .join(" "),
+    item.events?.some((event) => event.sourceMatch)
+      ? "Hampshire League Match Team Match Played"
+      : "",
+  ];
+  (item.events || []).forEach((event) => {
+    const club = overviewState.clubs.find((entry) => entry.club_id === event.club_id);
+    parts.push(
+      event.kind,
+      event.competition,
+      competitionName(event.competition),
+      event.season,
+      event.club_id,
+      club?.display_name,
+      event.title,
+      event.points_gained,
+    );
+    const matches = [
+      event.sourceMatch,
+      ...(Array.isArray(event.matches) ? event.matches : []),
+    ].filter(Boolean);
+    matches.forEach((match) => {
+      parts.push(
+        match.team_name,
+        match.opponent_name,
+        match.opponent_team_name,
+        match.division_name,
+        match.result,
+        match.played_on,
+      );
+    });
+  });
+  return parts.join(" ").toLowerCase();
+}
+
+function rowMatchesFilters(item) {
+  const { search, club, friendsOnly } = overviewState.filters;
+  if (club !== "all" && !rowClubIds(item).has(club)) return false;
+  if (friendsOnly && !overviewState.friendKeys?.has(item.player_key)) {
+    return false;
+  }
+  const term = search.trim().toLowerCase();
+  return !term || rowSearchText(item).includes(term);
+}
+
+function filteredDisplayRows() {
+  return overviewState.displayRows.filter(rowMatchesFilters);
 }
 
 function escapeHtml(value) {
@@ -171,6 +310,35 @@ async function loadPlayerKeysByName(supabase) {
     keys.set(name, row.player_key);
   });
   return keys;
+}
+
+const clubFilterOrder = { lee: 0, abshot: 1, alverstoke: 2, general: 3 };
+
+async function loadClubs(supabase) {
+  const { data, error } = await supabase
+    .from("clubs")
+    .select("club_id, display_name");
+  if (error) throw error;
+  return (data || [])
+    .filter((club) => club.club_id && club.display_name && club.club_id !== "general")
+    .sort((left, right) => {
+      const leftOrder = clubFilterOrder[left.club_id] ?? 99;
+      const rightOrder = clubFilterOrder[right.club_id] ?? 99;
+      return (
+        leftOrder - rightOrder ||
+        left.display_name.localeCompare(right.display_name)
+      );
+    });
+}
+
+async function loadFriendKeys(supabase) {
+  const { data, error } = await supabase.rpc("community_list_friends");
+  if (error) throw error;
+  return new Set(
+    (data?.friends || [])
+      .filter((friend) => friend.profile_available && friend.player_key)
+      .map((friend) => friend.player_key),
+  );
 }
 
 async function loadSummary(supabase) {
@@ -553,7 +721,7 @@ function renderPreviewRow(item) {
   }
 
   return `
-    <tr>
+    <tr data-player-key="${escapeHtml(item.player_key || "")}" data-club-ids="${[...rowClubIds(item)].join(" ")}">
       <td>${escapeHtml(updateLabel)}</td>
       <td>${playerProfileLink(item.player_name || "Community player", item.player_key)}</td>
       <td>${changeLines.join("")}</td>
@@ -568,9 +736,9 @@ function renderPreviewRows(rows) {
 }
 
 function renderOverviewPage() {
-  const rows = overviewState.displayRows;
+  const rows = filteredDisplayRows();
   const summary = overviewState.summary;
-  const emptyNotice = rows.length
+  const emptyNotice = overviewState.displayRows.length
     ? ""
     : `
       <div id="stats-overview-empty" class="stats-empty">
@@ -628,13 +796,30 @@ function renderOverviewPage() {
       <div class="member-panel stats-table-panel">
         <div class="stats-section-heading">
           <h2>Recent Member Activity</h2>
-          <span id="stats-overview-count">${overviewState.totalCount ? overviewState.totalCount.toLocaleString() : rows.length.toLocaleString()} updates${overviewState.hasMore ? " so far" : ""}</span>
+          <div class="stats-overview-filters">
+            <input id="stats-overview-search" type="search" placeholder="Search activity…" aria-label="Search activity" />
+            <select id="stats-overview-club-filter" aria-label="Filter by club">
+              <option value="all">All clubs</option>
+              ${overviewState.clubs
+                .map(
+                  (club) =>
+                    `<option value="${escapeHtml(club.club_id)}">${escapeHtml(club.display_name)}</option>`,
+                )
+                .join("")}
+            </select>
+            <label class="stats-overview-friends-filter">
+              <input id="stats-overview-friends-filter" type="checkbox" ${overviewState.friendKeys ? "" : "disabled"} />
+              Friends only
+            </label>
+            <span id="stats-overview-count">${overviewState.totalCount ? overviewState.totalCount.toLocaleString() : rows.length.toLocaleString()} updates${overviewState.hasMore ? " so far" : ""}</span>
+          </div>
         </div>
         <p class="member-copy stats-section-copy">
           Points earned, team results, title unlocks and level-ups. Newest first.
         </p>
         ${emptyNotice}
         ${tableMarkup}
+        <p id="stats-overview-filter-empty" class="member-note" hidden>No loaded updates match your search and filters. Try loading more updates, or clear the filters.</p>
         ${
           overviewState.hasMore
             ? `<button id="stats-overview-load-more" class="button button-outline stats-activity-load-more" type="button">Load more updates</button>`
@@ -675,10 +860,21 @@ async function fetchActivityBatch(supabase, startOffset, displayTarget) {
   let hasMore = false;
   let totalCount = 0;
   let pages = 0;
-  while (pages < 20) {
-    const remaining = displayTarget - rows.length;
-    if (remaining <= 0) break;
-    const requested = Math.min(Math.max(remaining, 1), activityFetchSize);
+  while (pages < 100) {
+    // With filters active, keep fetching until displayTarget rows match
+    // them (counted across everything loaded so far), not just until
+    // displayTarget raw rows have been read.
+    const loadedDisplay = attachTeamMatchToPoints(
+      normalizeActivity([...overviewState.rawRows, ...rows]),
+    );
+    const matched = isFilterActive()
+      ? loadedDisplay.filter(rowMatchesFilters).length
+      : loadedDisplay.length;
+    if (matched >= displayTarget || (pages > 0 && !hasMore)) break;
+
+    const requested = isFilterActive()
+      ? activityFetchSize
+      : Math.min(Math.max(displayTarget - matched, 1), activityFetchSize);
     const { data, error } = await supabase.rpc(
       "community_stats_overview_activity",
       {
@@ -688,21 +884,19 @@ async function fetchActivityBatch(supabase, startOffset, displayTarget) {
     );
     if (error) throw error;
     const fetchedRows = data || [];
+    if (!fetchedRows.length) {
+      hasMore = false;
+      break;
+    }
     rows.push(...fetchedRows);
     pages += 1;
 
-    const total = fetchedRows.length
-      ? Number(fetchedRows[0].total_count)
-      : NaN;
+    const total = Number(fetchedRows[0].total_count);
     if (Number.isFinite(total)) totalCount = total;
 
-    hasMore = fetchedRows.length
-      ? Number.isFinite(total)
-        ? startOffset + rows.length < total
-        : fetchedRows.length === requested
-      : false;
-
-    if (rows.length >= displayTarget || !fetchedRows.length || !hasMore) break;
+    hasMore = Number.isFinite(total)
+      ? startOffset + rows.length < total
+      : fetchedRows.length === requested;
   }
   return {
     rawRows: rows,
@@ -716,15 +910,20 @@ export async function renderStatsOverviewPage(supabase) {
   resetStatsOverview();
   overviewState.summary = null;
 
-  const [summaryResult, activityResult, playerKeysResult] = await Promise.all([
+  const [summaryResult, activityResult, playerKeysResult, clubsResult, friendKeysResult] = await Promise.all([
     loadSummary(supabase).catch((error) => ({ error })),
     fetchActivityBatch(supabase, 0, 50).catch((error) => ({ error })),
     loadPlayerKeysByName(supabase).catch(() => new Map()),
+    loadClubs(supabase).catch(() => []),
+    loadFriendKeys(supabase).catch(() => null),
   ]);
 
   if (playerKeysResult instanceof Map) {
     overviewState.playerKeysByName = playerKeysResult;
   }
+  overviewState.clubs = Array.isArray(clubsResult) ? clubsResult : [];
+  overviewState.friendKeys =
+    friendKeysResult instanceof Set ? friendKeysResult : null;
 
   if (!summaryResult.error) {
     overviewState.summary = summaryResult;
@@ -748,7 +947,112 @@ export async function renderStatsOverviewPage(supabase) {
   return renderOverviewPage();
 }
 
+function renderFilteredRows() {
+  const filtered = filteredDisplayRows();
+  const tbody = document.querySelector("#stats-overview-rows");
+  if (tbody) tbody.innerHTML = renderPreviewRows(filtered);
+
+  const table = document.querySelector("#stats-overview-table");
+  if (table) table.hidden = filtered.length === 0;
+
+  const empty = document.querySelector("#stats-overview-empty");
+  if (empty) empty.hidden = overviewState.displayRows.length > 0;
+
+  const filterEmpty = document.querySelector("#stats-overview-filter-empty");
+  if (filterEmpty) filterEmpty.hidden = filtered.length > 0;
+
+  return filtered.length;
+}
+
+function updateOverviewLoadMoreUI() {
+  const count = document.querySelector("#stats-overview-count");
+  if (count) {
+    const visibleCount =
+      overviewState.totalCount || overviewState.displayRows.length;
+    count.textContent = `${visibleCount.toLocaleString()} updates${overviewState.hasMore ? " so far" : ""}`;
+  }
+
+  const button = document.querySelector("#stats-overview-load-more");
+  if (!button) return;
+  if (overviewState.hasMore) {
+    button.disabled = false;
+    button.textContent = "Load more updates";
+  } else {
+    button.replaceWith(
+      Object.assign(document.createElement("p"), {
+        className: "member-note",
+        textContent: "You are viewing the complete update history.",
+      }),
+    );
+  }
+}
+
+async function applyOverviewFilters(supabase) {
+  renderFilteredRows();
+  if (
+    filteredDisplayRows().length >= 50 ||
+    !overviewState.hasMore ||
+    overviewState.loading
+  ) {
+    return;
+  }
+
+  overviewState.loading = true;
+  const status = document.querySelector("#stats-overview-status");
+  if (status) {
+    status.textContent = "Loading matching updates…";
+    status.classList.remove("member-error");
+  }
+
+  try {
+    const batch = await fetchActivityBatch(
+      supabase,
+      overviewState.rawRows.length,
+      50,
+    );
+    overviewState.rawRows.push(...batch.rawRows);
+    overviewState.displayRows = attachTeamMatchToPoints(
+      normalizeActivity(overviewState.rawRows),
+    );
+    overviewState.hasMore = batch.hasMore;
+    if (batch.totalCount) overviewState.totalCount = batch.totalCount;
+    if (status) status.textContent = "";
+  } catch (error) {
+    console.error("Filtered overview load failed:", error.message);
+    if (status) {
+      status.textContent =
+        "Matching updates could not be loaded. Check your connection and try again.";
+      status.classList.add("member-error");
+    }
+  }
+
+  overviewState.loading = false;
+  updateOverviewLoadMoreUI();
+  renderFilteredRows();
+}
+
 export function connectStatsOverviewControls(supabase) {
+  const searchInput = document.querySelector("#stats-overview-search");
+  let searchTimer = null;
+  searchInput?.addEventListener("input", () => {
+    overviewState.filters.search = searchInput.value;
+    renderFilteredRows();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => applyOverviewFilters(supabase), 250);
+  });
+
+  const clubFilter = document.querySelector("#stats-overview-club-filter");
+  clubFilter?.addEventListener("change", () => {
+    overviewState.filters.club = clubFilter.value;
+    applyOverviewFilters(supabase);
+  });
+
+  const friendsFilter = document.querySelector("#stats-overview-friends-filter");
+  friendsFilter?.addEventListener("change", () => {
+    overviewState.filters.friendsOnly = friendsFilter.checked;
+    applyOverviewFilters(supabase);
+  });
+
   const button = document.querySelector("#stats-overview-load-more");
   if (!button) return;
 
@@ -766,7 +1070,7 @@ export function connectStatsOverviewControls(supabase) {
       batch = await fetchActivityBatch(
         supabase,
         overviewState.rawRows.length,
-        25,
+        filteredDisplayRows().length + 25,
       );
     } catch (error) {
       console.error(
@@ -791,34 +1095,8 @@ export function connectStatsOverviewControls(supabase) {
     overviewState.hasMore = batch.hasMore;
     if (batch.totalCount) overviewState.totalCount = batch.totalCount;
 
-    const tbody = document.querySelector("#stats-overview-rows");
-    if (tbody) {
-      tbody.innerHTML = renderPreviewRows(overviewState.displayRows);
-    }
-
-    if (overviewState.displayRows.length) {
-      document.querySelector("#stats-overview-empty")?.remove();
-      document.querySelector("#stats-overview-table")?.removeAttribute("hidden");
-    }
-
-    const count = document.querySelector("#stats-overview-count");
-    if (count) {
-      const visibleCount = overviewState.totalCount || overviewState.displayRows.length;
-      count.textContent = `${visibleCount.toLocaleString()} updates${overviewState.hasMore ? " so far" : ""}`;
-    }
-
-
-    if (overviewState.hasMore) {
-      button.disabled = false;
-      button.textContent = "Load more updates";
-    } else {
-      button.replaceWith(
-        Object.assign(document.createElement("p"), {
-          className: "member-note",
-          textContent: "You are viewing the complete update history.",
-        }),
-      );
-    }
+    renderFilteredRows();
+    updateOverviewLoadMoreUI();
 
     overviewState.loading = false;
   });

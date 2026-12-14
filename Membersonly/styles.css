@@ -2505,10 +2505,47 @@ a.friends-card-name:focus-visible {
 
 .stats-section-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   padding: 19px 21px 8px;
+}
+
+.stats-overview-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.stats-overview-filters input[type="search"],
+.stats-overview-filters select {
+  background: rgba(8, 15, 24, 0.72);
+  border: 1px solid rgba(145, 162, 186, 0.28);
+  border-radius: 8px;
+  color: #dbe7f5;
+  font-size: 12px;
+  padding: 7px 9px;
+}
+
+.stats-overview-filters input[type="search"] {
+  min-width: 150px;
+}
+
+.stats-overview-friends-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #c9d6e5;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.stats-overview-friends-filter input:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 .stats-section-heading h2 {
