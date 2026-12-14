@@ -138,14 +138,14 @@ export async function renderMemberAccount(supabase, user, profile) {
                     <label><span>Title shown on your player profile</span>
                       <select name="title_id">
                         <option value="">No title selected</option>
-                        ${titles.map((title) => `<option value="${escapeHtml(title.title_id)}" ${selectedTitle?.title_id === title.title_id ? "selected" : ""}>${escapeHtml(title.title)} · Rank ${escapeHtml(title.rank)}</option>`).join("")}
+                        ${titles.map((title) => `<option value="${escapeHtml(title.title_id)}" ${selectedTitle?.title_id === title.title_id ? "selected" : ""}>${escapeHtml(title.title)}</option>`).join("")}
                       </select>
                     </label>
                     <button class="button button-outline" type="submit" ${titles.length ? "" : "disabled"}>Save title</button>
                     <p class="account-form-status member-note" role="status" aria-live="polite"></p>
                   </form>
                   ${titles.length
-                    ? `<ul class="account-request-list">${titles.map((title) => `<li><span><strong>${escapeHtml(title.title)}</strong><small>${title.awarded_at ? `Rank ${escapeHtml(title.rank)} · Unlocked ${escapeHtml(new Date(title.awarded_at).toLocaleDateString())}` : `Rank ${escapeHtml(title.rank)} · Unlocked for administrators`}</small></span><strong>${title.awarded_at ? `${escapeHtml(Number(title.community_points).toLocaleString())} CP` : "Admin access"}</strong></li>`).join("")}</ul>`
+                    ? `<ul class="account-request-list">${titles.map((title) => `<li><span><strong>${escapeHtml(title.title)}</strong><small>${title.awarded_at ? `Unlocked ${escapeHtml(new Date(title.awarded_at).toLocaleDateString())}` : "Unlocked for administrators"}</small></span><strong>${title.awarded_at ? `${escapeHtml(Number(title.community_points).toLocaleString())} CP` : "Admin access"}</strong></li>`).join("")}</ul>`
                     : ""}
                 `
                 : '<p class="member-note">A linked player profile is required to unlock and select titles.</p>'
