@@ -170,6 +170,24 @@ function numericRowsAfter(rows, column, section, label) {
   return entries;
 }
 
+// Finds a rules section by its heading anywhere in the sheet, so sections
+// can be added or moved without breaking the parser's column offsets.
+function findSectionColumn(rows, sectionName) {
+  const target = normalizeLabel(sectionName);
+  for (const row of rows) {
+    for (let column = 0; column < row.length; column += 1) {
+      const cell = normalizeLabel(row[column]);
+      if (
+        cell === target ||
+        (sectionName === "Wednesday Handicap" && cell.includes(target))
+      ) {
+        return column;
+      }
+    }
+  }
+  throw new Error(`The Community Points sheet is missing the "${sectionName}" section.`);
+}
+
 export async function fetchCommunityPointsRules() {
   const url = new URL(
     `https://docs.google.com/spreadsheets/d/${communityPointsSpreadsheetId}/gviz/tq`,
@@ -185,6 +203,15 @@ export async function fetchCommunityPointsRules() {
     throw new Error("Google returned a web page instead of the Community Points rules CSV.");
   }
   const rows = parseCsv(text);
+  const columns = {
+    peteroberts: findSectionColumn(rows, "Wednesday Handicap"),
+    juniorclubnight: findSectionColumn(rows, "Junior Handicap"),
+    sltc: findSectionColumn(rows, "SLTC"),
+    teams: findSectionColumn(rows, "Teams"),
+    racketballclubnight: findSectionColumn(rows, "Racketball Handicap"),
+    boxleagues: findSectionColumn(rows, "Box Leagues"),
+    generationcup: findSectionColumn(rows, "Generation cup"),
+  };
   const placementLabels = ["1st", "2nd", "3rd", "4th"];
   const seasonPlacements = (column, section, labels = placementLabels) =>
     placementValues(rows, column, section, labels);
@@ -192,56 +219,56 @@ export async function fetchCommunityPointsRules() {
     rounding: "floor",
     competitions: {
       peteroberts: {
-        win_match: sectionValue(rows, 0, "Wednesday Handicap", "Win Match"),
-        weekly_wins: sectionValue(rows, 0, "Wednesday Handicap", "Weekly Wins"),
-        weekly_runner_up: sectionValue(rows, 0, "Wednesday Handicap", "Weekly RU"),
-        weeks_played: sectionValue(rows, 0, "Wednesday Handicap", "Weeks Played"),
+        win_match: sectionValue(rows, columns.peteroberts, "Wednesday Handicap", "Win Match"),
+        weekly_wins: sectionValue(rows, columns.peteroberts, "Wednesday Handicap", "Weekly Wins"),
+        weekly_runner_up: sectionValue(rows, columns.peteroberts, "Wednesday Handicap", "Weekly RU"),
+        weeks_played: sectionValue(rows, columns.peteroberts, "Wednesday Handicap", "Weeks Played"),
         season_placements: seasonPlacements(
-          0,
+          columns.peteroberts,
           "Wednesday Handicap",
           ["1st", "2nd", "3rd", "4th", "5th"],
         ),
         season_ranges: placementRanges(
           rows,
-          0,
+          columns.peteroberts,
           "Wednesday Handicap",
           ["6-10", "11-25", "26-50"],
         ),
       },
       juniorclubnight: {
-        each_week_played: sectionValue(rows, 3, "Junior Handicap", "Each Week played"),
-        each_point: sectionValue(rows, 3, "Junior Handicap", "Each point"),
+        each_week_played: sectionValue(rows, columns.juniorclubnight, "Junior Handicap", "Each Week played"),
+        each_point: sectionValue(rows, columns.juniorclubnight, "Junior Handicap", "Each point"),
         season_placements: seasonPlacements(
-          3,
+          columns.juniorclubnight,
           "Junior Handicap",
           ["1st", "2nd", "3rd", "4th", "5th"],
         ),
       },
       sltc: {
-        each_point: sectionValue(rows, 6, "SLTC", "Points"),
-        season_placements: seasonPlacements(6, "SLTC"),
+        each_point: sectionValue(rows, columns.sltc, "SLTC", "Points"),
+        season_placements: seasonPlacements(columns.sltc, "SLTC"),
       },
       teams: {
-        matches_played: sectionValue(rows, 9, "Teams", "matches play"),
-        games_won: sectionValue(rows, 9, "Teams", "Games won"),
-        matches_won: sectionValue(rows, 9, "Teams", "Matches won"),
-        team_multipliers: numericRowsAfter(rows, 9, "Teams", "Team multiplier"),
+        matches_played: sectionValue(rows, columns.teams, "Teams", "matches play"),
+        games_won: sectionValue(rows, columns.teams, "Teams", "Games won"),
+        matches_won: sectionValue(rows, columns.teams, "Teams", "Matches won"),
+        team_multipliers: numericRowsAfter(rows, columns.teams, "Teams", "Team multiplier"),
       },
       racketballclubnight: {
-        each_point: sectionValue(rows, 12, "Racketball Handicap", "Each point"),
-        season_placements: seasonPlacements(12, "Racketball Handicap"),
+        each_point: sectionValue(rows, columns.racketballclubnight, "Racketball Handicap", "Each point"),
+        season_placements: seasonPlacements(columns.racketballclubnight, "Racketball Handicap"),
       },
       boxleagues: {
-        seasons_played: sectionValue(rows, 0, "Box Leagues", "Seasons played"),
-        matches_played: sectionValue(rows, 0, "Box Leagues", "Matches played"),
-        matches_won: sectionValue(rows, 0, "Box Leagues", "Matches won"),
-        league_points: sectionValue(rows, 0, "Box Leagues", "League points"),
-        league_championships: sectionValue(rows, 0, "Box Leagues", "League Championships"),
-        highest_league_bonus: numericRowsAfter(rows, 0, "Box Leagues", "Highest league bonus"),
+        seasons_played: sectionValue(rows, columns.boxleagues, "Box Leagues", "Seasons played"),
+        matches_played: sectionValue(rows, columns.boxleagues, "Box Leagues", "Matches played"),
+        matches_won: sectionValue(rows, columns.boxleagues, "Box Leagues", "Matches won"),
+        league_points: sectionValue(rows, columns.boxleagues, "Box Leagues", "League points"),
+        league_championships: sectionValue(rows, columns.boxleagues, "Box Leagues", "League Championships"),
+        highest_league_bonus: numericRowsAfter(rows, columns.boxleagues, "Box Leagues", "Highest league bonus"),
       },
       generationcup: {
-        each_point: sectionValue(rows, 3, "Generation cup", "Points"),
-        season_placements: seasonPlacements(3, "Generation cup"),
+        each_point: sectionValue(rows, columns.generationcup, "Generation cup", "Points"),
+        season_placements: seasonPlacements(columns.generationcup, "Generation cup"),
       },
     },
   };
@@ -357,6 +384,150 @@ export async function fetchCompetitionBuckets() {
   return buckets;
 }
 
+// Optional "Competition sources" tab in the rules spreadsheet: one row per
+// competition season (Competition, Season, Spreadsheet, Gid), so a new
+// season is a spreadsheet edit rather than a code change. When the tab is
+// absent the built-in configuration is used unchanged.
+const competitionSourcesSheetName = "Competition sources";
+
+export async function fetchCompetitionSources() {
+  let text;
+  try {
+    const url = new URL(
+      `https://docs.google.com/spreadsheets/d/${communityPointsSpreadsheetId}/gviz/tq`,
+    );
+    url.searchParams.set("tqx", "out:csv");
+    url.searchParams.set("sheet", competitionSourcesSheetName);
+    const response = await fetch(url);
+    if (!response.ok) return null;
+    text = await response.text();
+  } catch {
+    return null;
+  }
+  if (/^\s*</.test(text)) return null;
+
+  const rows = parseCsv(text).filter((row) => row.some((cell) => cell.trim()));
+  if (!rows.length) return null;
+
+  // Tolerate the whole block pasted into a single cell: split any row that
+  // arrived as one comma-filled cell back into columns.
+  const splitRows = rows.map((row) => {
+    const populated = row.filter((cell) => String(cell || "").trim());
+    if (populated.length === 1 && populated[0].includes(",")) {
+      return populated[0].split(",").map((cell) => cell.trim());
+    }
+    return row;
+  });
+
+  const headerIndex = splitRows.findIndex((row) => {
+    const headings = row.map(normalizeLabel);
+    return (
+      headings.some((cell) => cell.includes("competition")) &&
+      headings.some((cell) => cell.includes("season")) &&
+      headings.some((cell) => cell.includes("spreadsheet")) &&
+      headings.some(
+        (cell) =>
+          cell === "gid" ||
+          cell.includes("gid") ||
+          cell === "tab" ||
+          cell.includes("tab id") ||
+          cell.includes("tab gid"),
+      )
+    );
+  });
+  if (headerIndex < 0) {
+    // Google returns the first tab when the named tab does not exist yet;
+    // recognise the rules sheet coming back and treat it as "no registry".
+    const looksLikeRulesSheet = splitRows
+      .flat()
+      .some((cell) => normalizeLabel(cell).includes("rules for website points"));
+    if (looksLikeRulesSheet) return null;
+    throw new Error(
+      `The "${competitionSourcesSheetName}" tab must have Competition, Season, Spreadsheet and Gid columns.`,
+    );
+  }
+  const headings = splitRows[headerIndex].map(normalizeLabel);
+  const competitionColumn = headings.findIndex((cell) =>
+    cell.includes("competition"),
+  );
+  const seasonColumn = headings.findIndex((cell) => cell.includes("season"));
+  const spreadsheetColumn = headings.findIndex((cell) =>
+    cell.includes("spreadsheet"),
+  );
+  const gidColumn = headings.findIndex(
+    (cell) =>
+      cell === "gid" ||
+      cell.includes("gid") ||
+      cell === "tab" ||
+      cell.includes("tab id") ||
+      cell.includes("tab gid"),
+  );
+
+  const aliasToCompetitionId = new Map();
+  Object.entries(competitionBucketNames).forEach(([competitionId, names]) => {
+    if (competitionId === "peteroberts_before_2022") return;
+    if (!CONFIGURATION.competitions.some((entry) => entry.id === competitionId)) {
+      return;
+    }
+    names.forEach((name) => aliasToCompetitionId.set(name, competitionId));
+    aliasToCompetitionId.set(normalizeLabel(competitionId), competitionId);
+  });
+
+  const sources = {};
+  const seen = new Set();
+  splitRows.slice(headerIndex + 1).forEach((row, offset) => {
+    const rowNumber = headerIndex + offset + 2;
+    const competitionName = String(row[competitionColumn] || "").trim();
+    const season = String(row[seasonColumn] || "").trim();
+    const spreadsheetId = String(row[spreadsheetColumn] || "").trim();
+    const gid = String(row[gidColumn] || "").trim();
+    if (!competitionName && !season && !spreadsheetId && !gid) return;
+    if (!competitionName || !season || !spreadsheetId || !gid) {
+      throw new Error(
+        `The "${competitionSourcesSheetName}" tab row ${rowNumber} is missing a competition, season, spreadsheet or gid.`,
+      );
+    }
+    const competitionId = aliasToCompetitionId.get(
+      normalizeLabel(competitionName),
+    );
+    if (!competitionId) {
+      throw new Error(
+        `The "${competitionSourcesSheetName}" tab lists "${competitionName}" on row ${rowNumber}, which is not a known spreadsheet competition.`,
+      );
+    }
+    if (!/^(\d{4}\/\d{2,4}|[A-Za-z0-9_-]+)$/.test(season)) {
+      throw new Error(
+        `The "${competitionSourcesSheetName}" tab row ${rowNumber} has an invalid season "${season}" (use e.g. 2026/27, or alltime).`,
+      );
+    }
+    if (!/^[A-Za-z0-9_-]{10,}$/.test(spreadsheetId)) {
+      throw new Error(
+        `The "${competitionSourcesSheetName}" tab row ${rowNumber} has an invalid spreadsheet ID.`,
+      );
+    }
+    if (!/^\d+$/.test(gid)) {
+      throw new Error(
+        `The "${competitionSourcesSheetName}" tab row ${rowNumber} has an invalid tab gid "${gid}".`,
+      );
+    }
+    const seenKey = `${competitionId}|${season}`;
+    if (seen.has(seenKey)) {
+      throw new Error(
+        `The "${competitionSourcesSheetName}" tab lists ${competitionName} ${season} more than once.`,
+      );
+    }
+    seen.add(seenKey);
+
+    sources[competitionId] ||= {
+      spreadsheetId,
+      seasons: [],
+    };
+    sources[competitionId].seasons.push({ season, gid, spreadsheetId });
+  });
+
+  return Object.keys(sources).length ? sources : null;
+}
+
 export async function fetchCommunityTitles() {
   const url = new URL(
     `https://docs.google.com/spreadsheets/d/${communityPointsSpreadsheetId}/gviz/tq`,
@@ -431,11 +602,21 @@ export async function fetchCommunityTitles() {
 
 export async function syncCommunityRulesFromSpreadsheet(supabase, onProgress = () => {}) {
   onProgress("Reading points rules, competition buckets and title catalogue…");
-  const [rulesPayload, titleRows, competitionBuckets] = await Promise.all([
-    fetchCommunityPointsRules(),
-    fetchCommunityTitles(),
-    fetchCompetitionBuckets(),
-  ]);
+  const [rulesPayload, titleRows, competitionBuckets, competitionSources] =
+    await Promise.all([
+      fetchCommunityPointsRules(),
+      fetchCommunityTitles(),
+      fetchCompetitionBuckets(),
+      fetchCompetitionSources(),
+    ]);
+  let sourceSeasonCount = 0;
+  if (competitionSources) {
+    rulesPayload.sources = competitionSources;
+    sourceSeasonCount = Object.values(competitionSources).reduce(
+      (count, entry) => count + entry.seasons.length,
+      0,
+    );
+  }
   Object.entries(competitionBuckets).forEach(([competitionId, bucket]) => {
     if (competitionId === "peteroberts_before_2022") {
       rulesPayload.competitions.peteroberts.bucket_before_2022 = bucket;
@@ -460,12 +641,13 @@ export async function syncCommunityRulesFromSpreadsheet(supabase, onProgress = (
   return {
     titleCount: Number(result?.title_count) || titleRows.length,
     playerCount: Number(result?.player_count) || 0,
+    sourceSeasonCount,
   };
 }
 
 async function fetchSeasonRows(competition, season) {
   const url = new URL(
-    `https://docs.google.com/spreadsheets/d/${competition.spreadsheetId}/gviz/tq`,
+    `https://docs.google.com/spreadsheets/d/${season.spreadsheetId || competition.spreadsheetId}/gviz/tq`,
   );
   url.searchParams.set("tqx", "out:csv");
   url.searchParams.set("gid", season.gid);
@@ -486,11 +668,24 @@ async function fetchSeasonRows(competition, season) {
   return parseCsv(text);
 }
 
-export async function buildCompetitionImport() {
+function competitionsWithSources(sources) {
+  if (!sources) return CONFIGURATION.competitions;
+  return CONFIGURATION.competitions.map((competition) => {
+    const registered = sources[competition.id];
+    if (!registered?.seasons?.length) return competition;
+    return {
+      ...competition,
+      spreadsheetId: registered.spreadsheetId || competition.spreadsheetId,
+      seasons: registered.seasons,
+    };
+  });
+}
+
+export async function buildCompetitionImport(sources = null) {
   const statRows = [];
   let sheetCount = 0;
 
-  for (const competition of CONFIGURATION.competitions) {
+  for (const competition of competitionsWithSources(sources)) {
     for (const season of competition.seasons) {
       const rows = await fetchSeasonRows(competition, season);
       sheetCount += 1;
@@ -541,7 +736,9 @@ export async function importCompetitionData(supabase, onProgress = () => {}) {
   }
 
   onProgress("Reading the historic competition spreadsheets…");
-  const { statRows, sheetCount } = await buildCompetitionImport();
+  const { statRows, sheetCount } = await buildCompetitionImport(
+    communityPointsRules.sources || null,
+  );
   if (!statRows.length) {
     throw new Error("No competition records were found. Existing stats were not changed.");
   }
