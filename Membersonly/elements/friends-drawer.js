@@ -10,6 +10,7 @@ let bodyElement = null;
 let pollTimer = null;
 let currentUserId = null;
 let chatUserId = null;
+let chatPlayerKey = null;
 let chatName = "";
 let canChat = null;
 
@@ -45,7 +46,7 @@ function startPolling(supabase) {
     ) {
       return;
     }
-    if (chatUserId) {
+    if (chatUserId || chatPlayerKey) {
       await renderChat(supabase, { preserveScroll: true });
     } else {
       await renderFriendList(supabase);
@@ -60,7 +61,7 @@ async function renderFriendList(supabase) {
     friends = (await rpcData(supabase, "community_friends_with_presence")) || [];
   } catch (error) {
     console.error("Friends drawer load failed:", error.message);
-    bodyElement.innerHTML = `<p class="member-error">Friends could not be loaded. Please check that migration 076 has been applied.</p>`;
+    bodyElement.innerHTML = `<p class="member-error">Friends could not be loaded. Please check that migration 077 has been applied.</p>`;
     return;
   }
 
@@ -79,7 +80,13 @@ async function renderFriendList(supabase) {
           : `<span class="friends-drawer-name">${escapeHtml(friend.friend_name)}</span>`
       }
       ${Number(friend.unread_count) > 0 ? `<span class="friends-unread-badge">${escapeHtml(Number(friend.unread_count) > 99 ? "99+" : friend.unread_count)}</span>` : ""}
-      <button type="button" class="button button-outline friends-chat-button" data-chat-user="${escapeHtml(friend.friend_user_id)}" data-chat-name="${escapeHtml(friend.friend_name)}">Chat</button>
+      ${
+        friend.friend_user_id
+          ? `<button type="button" class="button button-outline friends-chat-button" data-chat-user="${escapeHtml(friend.friend_user_id)}" data-chat-name="${escapeHtml(friend.friend_name)}">Chat</button>`
+          : friend.friend_key
+            ? `<button type="button" class="button button-outline friends-chat-button" data-chat-player="${escapeHtml(friend.friend_key)}" data-chat-name="${escapeHtml(friend.friend_name)}">Chat</button>`
+            : ""
+      }
     </li>`;
 
   const online = friends.filter((friend) => friend.online);
@@ -101,10 +108,15 @@ async function renderChat(supabase, { preserveScroll = false } = {}) {
   let messages = [];
   try {
     messages =
-      (await rpcData(supabase, "community_conversation_with", {
-        target_user_id: chatUserId,
-        limit_count: 100,
-      })) || [];
+      (await rpcData(
+        supabase,
+        chatPlayerKey
+          ? "community_conversation_with_player"
+          : "community_conversation_with",
+        chatPlayerKey
+          ? { target_player_key: chatPlayerKey, limit_count: 100 }
+          : { target_user_id: chatUserId, limit_count: 100 },
+      )) || [];
   } catch (error) {
     console.error("Conversation load failed:", error.message);
     bodyElement.innerHTML = `<p class="member-error">This conversation could not be loaded.</p>`;
@@ -159,14 +171,17 @@ async function renderChat(supabase, { preserveScroll = false } = {}) {
     scroller.scrollTop = scroller.scrollHeight;
   }
 
-  await rpcData(supabase, "community_mark_conversation_read", {
-    target_user_id: chatUserId,
-  }).catch(() => {});
+  if (!chatPlayerKey) {
+    await rpcData(supabase, "community_mark_conversation_read", {
+      target_user_id: chatUserId,
+    }).catch(() => {});
+  }
   window.dispatchEvent(new CustomEvent("messages-read"));
 }
 
-async function openChat(supabase, userId, name) {
+async function openChat(supabase, { userId = null, playerKey = null, name = "" } = {}) {
   chatUserId = userId;
+  chatPlayerKey = playerKey;
   chatName = name || "Member";
   await renderChat(supabase);
 }
@@ -182,7 +197,7 @@ async function toggleDrawer(supabase) {
   const opening = drawerElement.hidden;
   drawerElement.hidden = !opening;
   if (opening) {
-    if (chatUserId) {
+    if (chatUserId || chatPlayerKey) {
       await renderChat(supabase);
     } else {
       await renderFriendList(supabase);
@@ -244,33 +259,40 @@ export function initFriendsDrawer(supabase, userId) {
     }
     if (event.target.closest("[data-chat-back]")) {
       chatUserId = null;
+      chatPlayerKey = null;
       chatName = "";
       await renderFriendList(supabase);
       return;
     }
-    const chatButton = event.target.closest("[data-chat-user]");
+    const chatButton = event.target.closest("[data-chat-user], [data-chat-player]");
     if (chatButton) {
-      await openChat(
-        supabase,
-        chatButton.dataset.chatUser,
-        chatButton.dataset.chatName,
-      );
+      await openChat(supabase, {
+        userId: chatButton.dataset.chatUser || null,
+        playerKey: chatButton.dataset.chatPlayer || null,
+        name: chatButton.dataset.chatName,
+      });
     }
   });
 
   drawerElement.addEventListener("submit", async (event) => {
     const form = event.target.closest("#friends-chat-form");
-    if (!form || !chatUserId) return;
+    if (!form || (!chatUserId && !chatPlayerKey)) return;
     event.preventDefault();
     const textarea = form.querySelector("textarea[name='body']");
     const body = String(textarea?.value || "").trim();
     if (!body) return;
     try {
-      const { error } = await supabase.rpc("community_send_private_message", {
-        recipient_user_id: chatUserId,
-        message_subject: "Message",
-        message_body: body,
-      });
+      const { error } = chatPlayerKey
+        ? await supabase.rpc("community_send_private_message_to_player", {
+            target_player_key: chatPlayerKey,
+            message_subject: "Message",
+            message_body: body,
+          })
+        : await supabase.rpc("community_send_private_message", {
+            recipient_user_id: chatUserId,
+            message_subject: "Message",
+            message_body: body,
+          });
       if (error) throw error;
       textarea.value = "";
       await renderChat(supabase);
