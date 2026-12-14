@@ -639,7 +639,9 @@ export async function fetchPlayerRegistry() {
     }
     const canonicalKey = canonicalKeyRaw.toLowerCase();
     const aliasKey = name.toLowerCase();
-    if (!/^[a-z0-9][a-z0-9 _-]*$/.test(canonicalKey)) {
+    // Player keys are lowercased names, so they can contain characters
+    // such as brackets and apostrophes ("chris (steve's friend)").
+    if (!canonicalKey || /[\r\n]/.test(canonicalKey)) {
       throw new Error(
         `The "${playerRegistrySheetName}" tab row ${rowNumber} has an invalid canonical key "${canonicalKeyRaw}".`,
       );
