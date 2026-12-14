@@ -1,15 +1,5 @@
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (character) => {
-    const entities = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    };
-    return entities[character];
-  });
-}
+import { escapeHtml } from "../../shared/html.js";
+
 
 function formatGuestbookDate(value) {
   const date = new Date(value);

@@ -1,3 +1,5 @@
+import { escapeHtml, playerProfileLink } from "../../../shared/html.js";
+import { loadRows } from "../../../shared/data.js";
 import { renderPlayerProfile } from "./player-profile.js";
 import { renderCommunityPointsPage } from "./points-formula.js";
 import {
@@ -23,18 +25,7 @@ const pageCompetitionIds = {
 
 const competitionStatsOrder = ["result_id"];
 
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (character) => {
-    const entities = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    };
-    return entities[character];
-  });
-}
+
 
 function formatNumber(value) {
   const number = Number(value);
@@ -55,29 +46,10 @@ function formatPoints(value) {
   return formatNumber(value);
 }
 
-function playerProfileLink(name, playerKey) {
-  const safeName = escapeHtml(name);
-  if (!playerKey || name === "Anonymous player") return safeName;
-  return `<a class="stats-player-link" href="#player-profile" data-player-profile-key="${escapeHtml(playerKey)}">${safeName}</a>`;
-}
+
 
 async function loadView(supabase, view, select = "*", orderBy = []) {
-  const allRows = [];
-  const pageSize = 1000;
-  for (let offset = 0; ; offset += pageSize) {
-    let query = supabase.from(view).select(select);
-    for (const column of orderBy) {
-      query = query.order(column, { ascending: true });
-    }
-    const { data, error } = await query.range(offset, offset + pageSize - 1);
-    if (error) {
-      console.error(`${view} load failed:`, error.message);
-      throw new Error("Competition information could not be loaded.");
-    }
-    allRows.push(...(data || []));
-    if (!data || data.length < pageSize) break;
-  }
-  return allRows;
+  return loadRows(supabase, view, { select, orderBy });
 }
 
 function renderError(message) {

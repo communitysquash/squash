@@ -1,17 +1,7 @@
+import { escapeHtml } from "../../../shared/html.js";
 import { getAvatarUrl } from "./avatars.js";
 
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (character) => {
-    const entities = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    };
-    return entities[character];
-  });
-}
+
 
 function initials(name) {
   return String(name || "Player")

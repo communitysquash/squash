@@ -1,17 +1,7 @@
+import { escapeHtml } from "../../../shared/html.js";
 import { competitionPointsLabel } from "../competition-points.js";
 
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (character) => {
-    const entities = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    };
-    return entities[character];
-  });
-}
+
 
 function formatNumber(value) {
   if (value === null || value === undefined || value === "") return "—";

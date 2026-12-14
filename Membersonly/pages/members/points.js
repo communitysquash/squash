@@ -1,21 +1,11 @@
+import { escapeHtml } from "../../../shared/html.js";
 import {
   competitionName,
   competitionPointsLabel,
 } from "../competition-points.js";
 import { mergeDuplicateTitleActivity } from "../stats/player-profile/utils.js";
 
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (character) => {
-    const entities = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    };
-    return entities[character];
-  });
-}
+
 
 function formatPoints(value) {
   const points = Number(value ?? 0);

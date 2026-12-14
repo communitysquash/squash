@@ -1,3 +1,4 @@
+import { escapeHtml } from "../shared/html.js";
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 import { renderTitle } from "../Public/elements/title/title.js";
 import { renderSectionTabs } from "../Public/elements/section/section.js";
@@ -88,18 +89,7 @@ function getActivePage() {
   return getVisiblePages(getActiveSection()).find((page) => page.id === activePageId);
 }
 
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (character) => {
-    const entities = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    };
-    return entities[character];
-  });
-}
+
 
 function renderHeader() {
   const visibleSections = sections

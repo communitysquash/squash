@@ -1,18 +1,8 @@
+import { escapeHtml } from "../../../shared/html.js";
 import { renderAvatarReviewPanel } from "../../../Admin/admin.js";
 import { getAvatarUrl } from "./avatars.js";
 
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (character) => {
-    const entities = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    };
-    return entities[character];
-  });
-}
+
 
 function formatDate(value) {
   const date = new Date(value);

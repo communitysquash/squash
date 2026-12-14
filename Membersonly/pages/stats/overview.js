@@ -1,7 +1,10 @@
+import { escapeHtml, playerProfileLink } from "../../../shared/html.js";
+import { loadRows } from "../../../shared/data.js";
 import {
   competitionName,
   competitionPointsLabel,
 } from "../competition-points.js";
+import { formatTeamMatch } from "./team-match.js";
 
 const activityFetchSize = 101;
 
@@ -32,11 +35,7 @@ export function resetStatsOverview() {
   overviewState.filters = { search: "", club: "all", friendsOnly: false };
 }
 
-function playerProfileLink(name, playerKey) {
-  const safeName = escapeHtml(name);
-  if (!playerKey || name === "Anonymous player") return safeName;
-  return `<a class="stats-player-link" href="#player-profile" data-player-profile-key="${escapeHtml(playerKey)}">${safeName}</a>`;
-}
+
 
 function normalizePlayerName(value) {
   return String(value || "")
@@ -193,18 +192,7 @@ function filteredDisplayRows() {
   return overviewState.displayRows.filter(rowMatchesFilters);
 }
 
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (character) => {
-    const entities = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    };
-    return entities[character];
-  });
-}
+
 
 function formatPoints(value) {
   const points = Number(value ?? 0);
@@ -234,22 +222,7 @@ function formatNumber(value) {
   return Number.isFinite(number) ? number.toLocaleString() : "—";
 }
 
-function formatTeamMatch(match) {
-  const date = new Date(`${match.played_on}T00:00:00`);
-  const dateLabel = Number.isNaN(date.getTime())
-    ? String(match.played_on || "Date unavailable")
-    : date.toLocaleDateString([], { dateStyle: "medium" });
-  const division = match.division_name || (
-    match.division_number ? `Division ${match.division_number}` : "Division unavailable"
-  );
-  const gameScore =
-    match.games_won !== null && match.games_won !== undefined &&
-    match.games_lost !== null && match.games_lost !== undefined
-      ? ` · ${formatPoints(match.games_won)}–${formatPoints(match.games_lost)}`
-      : "";
-  const result = match.result ? `${match.result}${gameScore}` : "Result pending";
-  return `${dateLabel} · ${match.team_name || `Team ${match.team_number}`} vs ${match.opponent_team_name || "opponents"} · ${match.opponent_name || "Opponent unavailable"} · ${division} · String ${formatNumber(match.string_position)} · ${result}`;
-}
+
 
 const teamCompetitionLabels = {
   teams: "Main team results",
@@ -288,18 +261,7 @@ function teamEventTitle(event, matches) {
 }
 
 async function loadColumn(supabase, view, select) {
-  const rows = [];
-  const pageSize = 1000;
-  for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await supabase
-      .from(view)
-      .select(select)
-      .range(offset, offset + pageSize - 1);
-    if (error) throw error;
-    rows.push(...(data || []));
-    if (!data || data.length < pageSize) break;
-  }
-  return rows;
+  return loadRows(supabase, view, { select });
 }
 
 async function loadPlayerKeysByName(supabase) {

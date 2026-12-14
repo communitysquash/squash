@@ -1,19 +1,10 @@
+import { escapeHtml } from "../../../../shared/html.js";
 /**
  * Shared formatting and escaping utilities for player profile modules.
  */
 
-export function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (character) => {
-    const entities = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    };
-    return entities[character];
-  });
-}
+export { escapeHtml };
+
 
 export function getInitials(name, fallback = "?") {
   const result = String(name || "")

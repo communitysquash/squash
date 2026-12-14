@@ -1,3 +1,4 @@
+import { escapeHtml } from "../shared/html.js";
 import { renderTitleConcepts } from "../Public/elements/title/title.js";
 import { getAvatarUrl } from "../Membersonly/pages/members/avatars.js";
 import {
@@ -8,18 +9,7 @@ import { resetStatsOverview } from "../Membersonly/pages/stats/overview.js";
 import { markSpreadsheetId, syncMarkCoachSessions } from "./coach-session-import.js";
 import { loadCoachSessionPages } from "../Public/coach-sessions.js";
 
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (character) => {
-    const entities = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    };
-    return entities[character];
-  });
-}
+
 
 function nameParts(name) {
   const parts = String(name || "").toLowerCase().replace(/[^a-z\s-]/g, "")

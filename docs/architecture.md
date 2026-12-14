@@ -1,0 +1,117 @@
+# Architecture — how the site fits together
+
+Read `AGENTS.md` first (working rules, deploy flow, migrations). This file is
+the map of the system as built. Keep both current when behaviour changes.
+
+## Shape of the site
+
+Plain HTML/CSS/JS, ES modules, **no build step**. Three browser apps share
+one Supabase database:
+
+- `Public/` — signed-out site. Sections/pages in `Public/config.js`; page
+  renderers in `Public/pages/<section>/*.js`, registered in
+  `Public/pages/page-content.js`. Coach-session tabs are additional pages
+  generated from database rows (see below).
+- `Membersonly/` — signed-in members area (`app.js` shell). Sections mirror
+  the public ones plus `stats` and `members`. Stats pages are render
+  functions in `Membersonly/pages/stats/`; Admin loads only inside here.
+- `Admin/` — admin panel, loaded only in the members area.
+- `loginsystem/` — sign-in app plus **all database migrations** and Edge
+  Functions. Migrations are numbered files (`001`…latest), run manually in
+  the Supabase SQL Editor in order; never edit an applied one.
+- `shared/` — dependency-free helpers imported by all three apps:
+  `html.js` (`escapeHtml`, `playerProfileLink`) and `data.js` (`loadRows`,
+  the paged whole-view reader). Do not copy-paste new local copies.
+- `squash/scripts/configuration.js` — legacy folder kept because live code
+  imports the competition/season registry fallback from it. Most other
+  legacy folders at the root are pre-rebuild site copies, not live code;
+  check references before moving anything (see AGENTS.md).
+
+Local dev: `$env:PORT=5500; node Public/preview.js` → `http://127.0.0.1:5500/`.
+
+## Data flow (spreadsheet → database → site)
+
+1. **Rules spreadsheet** (one workbook, several tabs) is the non-coder
+   control surface, synced by Admin "Update rules spreadsheet"
+   (`Membersonly/pages/stats/import.js` →
+   `admin_sync_community_rules`):
+   - Rules tab: points values per competition, found **by section heading**
+     anywhere on the sheet.
+   - Titles tab: `rank, title, CP` rows → title catalogue.
+   - Competitions tab: competition → points bucket (Lee / Abshot /
+     Alverstoke / General / Dynamic). Wednesday Handicap is split by era:
+     `<2022` → Alverstoke, `2022 and later` → General.
+   - Competition sources tab (optional): one row per competition season
+     (Competition, Season, Spreadsheet, Gid). When present it replaces the
+     built-in `configuration.js` season list at stats-refresh time.
+2. **Competition spreadsheets** (one workbook per competition, tab per
+   season) are read by "Refresh competition stats"
+   (`admin_import_community_points`). Every refresh deletes and re-inserts
+   that data, so sheet changes (values *or buckets*) apply on the next
+   refresh after a rules sync.
+3. **LeagueMaster team results** are scraped by the `refresh-team-stats`
+   Edge Function (Lee + Abshot, Main + Ladies). It is deployed by pasting
+   `loginsystem/supabase/functions/refresh-team-stats/index.ts` in the
+   Supabase dashboard; a copy lives in the old `leesquash` folder.
+4. **Points engine** (`community_points_rebuild`, latest in migration 054):
+   team points are rebuilt per club bucket from match rows; spreadsheet
+   points carry the bucket stamped at import; titles/site points are
+   General. Combined totals sum all buckets — buckets never change totals,
+   only attribution. Every rebuild writes `stats_activity` rows.
+5. **Messages store**: a trigger syncs each activity into
+   `community_progress_messages` (`community_progress_sync_activity`).
+   Team imports create no message of their own since migration 055 — the
+   points message carries the earning match (`team_matches`). The Stats
+   overview, player feed and title announcements all read this store.
+6. **Coach session spreadsheets** (Admin coach-session import): tabs become
+   rows in `community_coach_sessions`, rendered as extra public tabs.
+
+## Identity and clubs
+
+- A player's key is their lowercased name today; `community_resolve_player_key`
+  folds merged/variant keys. Merged-account fixes are a known deferred
+  piece of work — discuss with Paul before touching identity.
+- Clubs are rows in `public.clubs` (`lee`, `abshot`, `alverstoke`,
+  `general`). `general` is a points bucket, not a joinable club, and never
+  appears in club filters or the profile Clubs box.
+- A player's **club tags** (profile Clubs box, overview club filter) are
+  derived, not stored: every club bucket in which they have scored points
+  (`competition_stats.club_id`, points > 0). The overview RPC returns them
+  per row as `player_clubs` (migration 063).
+- Team points attribute to the club of the team actually played for
+  ("Dynamic" on the Competitions sheet).
+
+## Pages and sections
+
+- Public sections/pages: `Public/config.js`. Members area reuses them and
+  adds Stats/Members (`Membersonly/config.js`). Page content renderers are
+  JS functions returning HTML strings; there is no CMS.
+- Coach-session pages are the exception: spreadsheet tabs → DB rows →
+  generated tabs in the Racketball section (`Public/coach-sessions.js`).
+
+## Conventions
+
+- Shared browser helpers live in `shared/`; stats-only helpers
+  (`formatTeamMatch`) in `Membersonly/pages/stats/team-match.js`.
+- Database functions are `security definer` with
+  `revoke all … from public, anon, authenticated`, then grant to
+  `authenticated`. Match that pattern in new migrations.
+- New migrations continue the numbering; Paul runs them in the SQL Editor
+  (copy also goes to the matching path under the old `leesquash` folder).
+  Code that needs a migration must say so, and must degrade gracefully
+  before it runs.
+- Verify every change: `node --check` on changed JS, exercise the page,
+  wait for the GitHub Actions deploy to go green, one deploy at a time.
+
+## Known ceilings (documented, not yet addressed)
+
+- Adding a *new competition type* still needs code in several places:
+  registry fallback, rules parser section, SQL points formula branch
+  (`community_points_for_result`), labels (`competition-points.js`,
+  `stats.js`, `activity-feed.js`) and the Points page text. Adding a
+  *season* to an existing competition is a spreadsheet row (registry tab).
+- Stats pages load whole views into the browser; fine at current volumes,
+  revisit with server-side paging if row counts grow ~10×.
+- 60+ migration files define today's schema by accretion; the latest
+  definition of each function wins. Prefer reading the highest-numbered
+  definition over reconstructing the chain.

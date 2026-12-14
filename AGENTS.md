@@ -38,6 +38,11 @@ on GitHub Pages, so match folder/file case exactly (`Public`,
 - `loginsystem/` — sign-in (`index.html`, `app.js`, `config.js` with the
   public publishable key only — **never commit a service-role key or any
   secret**), plus `supabase/migrations/` and `supabase/functions/`.
+- `shared/` — dependency-free browser helpers shared by Public, Membersonly
+  and Admin (`html.js`: escaping/links; `data.js`: paged view loader).
+  Import from here instead of copy-pasting helpers into pages.
+- `docs/architecture.md` — concise system map (data flow, buckets, identity,
+  conventions). Read it after this file; keep both current.
 - `squash/` and the loose legacy folders at the root
   (`achievements/`, `competitions/`, `scripts/`, etc.) — **do not
   delete, move or rename these**, even though they look duplicated.
@@ -89,12 +94,19 @@ hard-reload (Ctrl+F5) if something looks stale.
   staging for Paul only; `squash-repo` remains the canonical version.
   Code that depends on a migration must not be pushed as if it were
   already applied — tell Paul to run it first.
-- Current state (December 2026): migrations up to `053` are applied.
+- Current state (December 2026): migrations up to `063` are applied.
   Highlights: `048` messages store (`community_progress_messages`),
   `049` rebuild no longer records rank-only changes, `050` player feed
   from messages, `051` live Stats overview from messages, `052` coach
   session pages from spreadsheets, `053` scoped tool grants
-  (`member_tool_grants`, `has_tool_grant()`).
+  (`member_tool_grants`, `has_tool_grant()`), `054` club buckets for team
+  points (Lee/Abshot), `055` team matches report only through the points
+  change (match carried on the points message), `056`–`057` player feed
+  team-match wording + backfill, `058` default titles for unlinked
+  profiles, `059` spreadsheet competition buckets
+  (Lee/Abshot/Alverstoke/General), `060` bucket on the stats view,
+  `061` Wednesday Handicap pre-2022 = Alverstoke bucket, `062` overview
+  event buckets, `063` overview rows carry the player's club tags.
 
 ### Access model
 
