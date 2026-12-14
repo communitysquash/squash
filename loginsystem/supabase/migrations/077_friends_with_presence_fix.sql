@@ -25,6 +25,8 @@ stable
 security definer
 set search_path = ''
 as $$
+  select *
+  from (
   select
     friendship.friend_user_id,
     coalesce(friendship.friend_player_key, profile.player_key) as friend_key,
@@ -88,7 +90,8 @@ as $$
       )
       or friendship.friend_user_id is not null
     )
-  order by online desc, lower(friend_name), friendship.friend_user_id;
+  ) as friend_rows_list
+  order by online desc, lower(friend_name), friend_user_id;
 $$;
 
 create or replace function public.community_conversation_with_player(
