@@ -2459,6 +2459,11 @@ a.friends-card-name:focus-visible {
   font-size: 10px;
 }
 
+.stats-section-copy {
+  margin: 0;
+  padding: 0 21px 14px;
+}
+
 .stats-empty {
   display: grid;
   min-height: 280px;

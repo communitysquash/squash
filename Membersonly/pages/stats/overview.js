@@ -8,6 +8,7 @@ const activityFetchSize = 101;
 const overviewState = {
   rawRows: [],
   displayRows: [],
+  totalCount: 0,
   hasMore: false,
   loading: false,
   summary: null,
@@ -16,6 +17,7 @@ const overviewState = {
 export function resetStatsOverview() {
   overviewState.rawRows = [];
   overviewState.displayRows = [];
+  overviewState.totalCount = 0;
   overviewState.hasMore = false;
   overviewState.loading = false;
 }
@@ -375,16 +377,15 @@ function renderOverviewPage() {
               </article>
             </div>
           `
-          : `<p class="member-note">The summary counts could not be loaded, but the progress history below is still available.</p>`
+          : `<p class="member-note">The summary counts could not be loaded, but the recent member activity below is still available.</p>`
       }
       <div class="member-panel stats-table-panel">
         <div class="stats-section-heading">
-          <h2>Player progress history</h2>
-          <span id="stats-overview-count">${rows.length.toLocaleString()} updates${overviewState.hasMore ? " so far" : ""}</span>
+          <h2>Recent Member Activity</h2>
+          <span id="stats-overview-count">${overviewState.totalCount ? overviewState.totalCount.toLocaleString() : rows.length.toLocaleString()} updates${overviewState.hasMore ? " so far" : ""}</span>
         </div>
-        <p class="member-copy">
-          Points earned, team results, title unlocks and level-ups, newest first.
-          Rank rises caused only by other players dropping are hidden.
+        <p class="member-copy stats-section-copy">
+          Points earned, team results, title unlocks and level-ups. Newest first.
         </p>
         ${emptyNotice}
         ${tableMarkup}
@@ -426,6 +427,7 @@ function renderOverviewError(message) {
 async function fetchActivityBatch(supabase, startOffset, displayTarget) {
   const rows = [];
   let hasMore = false;
+  let totalCount = 0;
   let pages = 0;
   while (pages < 20) {
     const remaining = displayTarget - rows.length;
@@ -446,6 +448,8 @@ async function fetchActivityBatch(supabase, startOffset, displayTarget) {
     const total = fetchedRows.length
       ? Number(fetchedRows[0].total_count)
       : NaN;
+    if (Number.isFinite(total)) totalCount = total;
+
     hasMore = fetchedRows.length
       ? Number.isFinite(total)
         ? startOffset + rows.length < total
@@ -457,6 +461,7 @@ async function fetchActivityBatch(supabase, startOffset, displayTarget) {
   return {
     rawRows: rows,
     displayRows: normalizeActivity(rows),
+    totalCount,
     hasMore,
   };
 }
@@ -480,12 +485,13 @@ export async function renderStatsOverviewPage(supabase) {
       activityResult.error.message,
     );
     return renderOverviewError(
-      "Player progress history could not be loaded. Please try again.",
+      "Recent member activity could not be loaded. Please try again.",
     );
   }
 
   overviewState.rawRows = activityResult.rawRows;
   overviewState.displayRows = activityResult.displayRows;
+  overviewState.totalCount = activityResult.totalCount;
   overviewState.hasMore = activityResult.hasMore;
 
   return renderOverviewPage();
@@ -530,6 +536,7 @@ export function connectStatsOverviewControls(supabase) {
     overviewState.rawRows.push(...batch.rawRows);
     overviewState.displayRows.push(...batch.displayRows);
     overviewState.hasMore = batch.hasMore;
+    if (batch.totalCount) overviewState.totalCount = batch.totalCount;
 
     const tbody = document.querySelector("#stats-overview-rows");
     if (tbody) tbody.insertAdjacentHTML("beforeend", renderPreviewRows(batch.displayRows));
@@ -541,7 +548,8 @@ export function connectStatsOverviewControls(supabase) {
 
     const count = document.querySelector("#stats-overview-count");
     if (count) {
-      count.textContent = `${overviewState.displayRows.length.toLocaleString()} updates${overviewState.hasMore ? " so far" : ""}`;
+      const visibleCount = overviewState.totalCount || overviewState.displayRows.length;
+      count.textContent = `${visibleCount.toLocaleString()} updates${overviewState.hasMore ? " so far" : ""}`;
     }
 
 
