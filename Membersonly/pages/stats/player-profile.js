@@ -58,24 +58,43 @@ export async function renderPlayerProfile(
     `;
   }
 
-  const [avatarUrl, titleResult] = await Promise.all([
+  const [avatarUrl, titleResult, clubPointsResult] = await Promise.all([
     profile.approved_avatar_path
       ? getAvatarUrl(supabase, profile.approved_avatar_path)
       : Promise.resolve(null),
     supabase.rpc("community_player_selected_title", {
       target_player_key: profile.player_key,
     }),
+    supabase
+      .from("member_competition_stats")
+      .select("club_id, points")
+      .eq("player_key", profile.player_key),
   ]);
   if (titleResult.error) {
     console.error("Player title load failed:", titleResult.error.message);
   }
+  if (clubPointsResult.error) {
+    console.error("Player club points load failed:", clubPointsResult.error.message);
+  }
   const selectedTitle = titleResult.data?.[0] || null;
+  const pointsByClub = new Map();
+  (clubPointsResult.data || []).forEach((row) => {
+    const points = Number(row.points);
+    if (!row.club_id || !Number.isFinite(points)) return;
+    pointsByClub.set(row.club_id, (pointsByClub.get(row.club_id) || 0) + points);
+  });
+  const registeredClubs = [
+    ["lee", "Lee"],
+    ["abshot", "Abshot"],
+  ]
+    .filter(([clubId]) => (pointsByClub.get(clubId) || 0) > 0)
+    .map(([, label]) => label);
   const fullActivity = activityResult.data || [];
   const feedActivity = showAllActivity ? fullActivity : fullActivity.slice(0, 5);
   const isOwnPlayerProfile = profile.player_key === profile.viewer_player_key;
 
   const [heroHtml, competitionsHtml, activityHtml, shoutboxHtml] = await Promise.all([
-    Promise.resolve(renderProfileHero(profile, avatarUrl, isOwnPlayerProfile, selectedTitle)),
+    Promise.resolve(renderProfileHero(profile, avatarUrl, isOwnPlayerProfile, selectedTitle, registeredClubs)),
     renderPlayerCompetitionsSection(supabase, profile.player_key, fullActivity),
     Promise.resolve(
       renderProfileActivityPanel(
