@@ -3408,6 +3408,12 @@ a.friends-card-name:focus-visible {
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .message-centre-button.has-unread {
+    animation: none;
+  }
+}
+
 .message-unread-badge {
   background: #e5484d;
   border-radius: 999px;
