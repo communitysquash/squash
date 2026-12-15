@@ -390,6 +390,7 @@ async function renderGroupChat(supabase, { preserveScroll = false } = {}) {
       target_chat_id: groupChatId,
     }).catch(() => {});
     window.dispatchEvent(new CustomEvent("messages-read"));
+    refreshFriendsOnlineCount(supabase);
   }
 }
 
@@ -510,6 +511,7 @@ async function renderChat(supabase, { preserveScroll = false } = {}) {
       target_user_id: chatUserId,
     }).catch(() => {});
     window.dispatchEvent(new CustomEvent("messages-read"));
+    refreshFriendsOnlineCount(supabase);
   }
 }
 
