@@ -3381,9 +3381,10 @@ a.friends-card-name:focus-visible {
 
 .level-badge {
   align-items: center;
-  background: #d5ff3f;
+  background: rgba(213, 255, 63, 0.08);
+  border: 1.5px solid #d5ff3f;
   border-radius: 999px;
-  color: #0b1420;
+  color: #d5ff3f;
   display: inline-flex;
   flex: none;
   font-size: 11px;
