@@ -30,6 +30,7 @@ import {
   connectStatsPageControls,
 } from "../Admin/admin.js";
 import {
+  connectSltcEnterResultsControls,
   connectSltcScorecardControls,
   getActivePlayerProfileKey,
   setActivePlayerProfile,
@@ -474,6 +475,9 @@ async function renderContent() {
     connectSltcScorecardControls(supabase, async () => {
       await renderContent();
     });
+  }
+  if (section.id === "stats" && page.id === "sltc-enter-results") {
+    connectSltcEnterResultsControls(supabase);
   }
   if (pendingStatsHighlightPlayerKey && section.id === "stats" && page.id !== "points") {
     const targetKey = pendingStatsHighlightPlayerKey;

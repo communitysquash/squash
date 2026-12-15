@@ -733,7 +733,7 @@ async function renderSltcPage(supabase, rows, profile = null) {
           <p class="member-eyebrow">MEMBER STATS</p>
           <h1>Squash Levels Team Challenge</h1>
           <p class="member-copy">Team results by season first, then every player's points below. Choose a season to narrow the team table.</p>
-          ${profile ? `<p><button type="button" class="button button-primary" data-page-id="sltc-scorecards">View SLTC scorecards</button></p>` : ""}
+          ${profile ? `<p><button type="button" class="button button-primary" data-page-id="sltc-enter-results">Enter results</button> <button type="button" class="button button-outline" data-page-id="sltc-scorecards">View SLTC scorecards</button></p>` : ""}
         </div>
         <span class="stats-count">${rows.length.toLocaleString()} results</span>
       </div>
@@ -1262,6 +1262,572 @@ export function connectSltcScorecardControls(supabase, onChange = () => {}) {
   });
 }
 
+function loadSltcEntrySelections() {
+  try {
+    return JSON.parse(localStorage.getItem("sltc-entry-selections") || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+
+function saveSltcEntrySelections(patch) {
+  try {
+    localStorage.setItem(
+      "sltc-entry-selections",
+      JSON.stringify({ ...loadSltcEntrySelections(), ...patch }),
+    );
+  } catch {}
+}
+
+async function renderSltcEnterResultsPage(supabase, profile) {
+  let events = [];
+  let scorecards = [];
+  try {
+    const { data, error } = await supabase.rpc("community_list_sltc_events");
+    if (!error) events = data || [];
+  } catch {}
+  try {
+    const { data, error } = await supabase.rpc("community_sltc_scorecards");
+    if (!error) scorecards = data || [];
+  } catch {}
+
+  const teamsByEvent = {};
+  for (const card of scorecards) {
+    teamsByEvent[card.event_id] = (card.teams || []).map((team) => ({
+      entry_id: team.entry_id,
+      team_name: team.team_name,
+      group_id: team.group_id,
+      players: [],
+    }));
+  }
+  await Promise.all(
+    scorecards.map(async (card) => {
+      try {
+        const { data, error } = await supabase.rpc(
+          "community_sltc_event_players",
+          { target_event_id: card.event_id },
+        );
+        if (error) return;
+        for (const player of data || []) {
+          if (!player.user_id) continue;
+          const team = (teamsByEvent[card.event_id] || []).find(
+            (candidate) => candidate.entry_id === player.entry_id,
+          );
+          if (team) {
+            team.players.push({
+              user_id: player.user_id,
+              name: player.display_name || "Member",
+            });
+          }
+        }
+      } catch {}
+    }),
+  );
+
+  const saved = loadSltcEntrySelections();
+  const now = Date.now();
+  const openEvent = events.find(
+    (event) =>
+      now >= new Date(event.starts_at).getTime() &&
+      (!event.scores_close_at ||
+        now <= new Date(event.scores_close_at).getTime()) &&
+      !event.scores_closed,
+  );
+  const upcomingEvent = events.find(
+    (event) => new Date(event.starts_at).getTime() > now,
+  );
+  const defaultEventId = events.some(
+    (event) => event.event_id === saved.stageId,
+  )
+    ? saved.stageId
+    : openEvent?.event_id || upcomingEvent?.event_id || events[0]?.event_id || "";
+  const defaultTeams = teamsByEvent[defaultEventId] || [];
+  const defaultP1Entry =
+    defaultTeams.find((team) => team.entry_id === saved.p1EntryId)?.entry_id ||
+    defaultTeams[0]?.entry_id ||
+    "";
+  const defaultP2Entry =
+    defaultTeams.find((team) => team.entry_id === saved.p2EntryId)?.entry_id ||
+    defaultTeams.find((team) => team.entry_id !== defaultP1Entry)?.entry_id ||
+    "";
+  const teamPlayers = (entryId) =>
+    defaultTeams.find((team) => team.entry_id === entryId)?.players || [];
+  const defaultP1User = teamPlayers(defaultP1Entry).some(
+    (player) => player.user_id === saved.p1UserId,
+  )
+    ? saved.p1UserId
+    : "";
+  const defaultP2User = teamPlayers(defaultP2Entry).some(
+    (player) => player.user_id === saved.p2UserId,
+  )
+    ? saved.p2UserId
+    : "";
+
+  const teamSelectOptions = (selectedEntryId) =>
+    `<option value="">Choose a team…</option>` +
+    defaultTeams
+      .map(
+        (team) =>
+          `<option value="${escapeHtml(team.entry_id)}"${team.entry_id === selectedEntryId ? " selected" : ""}>${escapeHtml(team.team_name || "Team")}</option>`,
+      )
+      .join("");
+
+  const defaultP1TeamName =
+    defaultTeams.find((team) => team.entry_id === defaultP1Entry)?.team_name ||
+    "";
+  const defaultP2TeamName =
+    defaultTeams.find((team) => team.entry_id === defaultP2Entry)?.team_name ||
+    "";
+  const playerOptions = (entryId, selectedUserId) =>
+    `<option value="">Choose a player…</option>` +
+    teamPlayers(entryId)
+      .map(
+        (player) =>
+          `<option value="${escapeHtml(player.user_id)}"${player.user_id === selectedUserId ? " selected" : ""}>${escapeHtml(player.name)}</option>`,
+      )
+      .join("");
+
+  const entryData = {
+    events: events.map((event) => ({ event_id: event.event_id })),
+    teamsByEvent,
+  };
+
+  return `
+    <section class="stats-results sltc-enter-results-page">
+      <div class="stats-page-heading">
+        <div>
+          <p class="member-eyebrow">MEMBER STATS</p>
+          <h1>Enter SLTC Results</h1>
+          <p class="member-copy">On the night: pick the stage, both players and their teams, type each game's score in the middle boxes (the cursor moves on by itself), then Submit. The match goes straight onto that stage's scorecard. Dropdowns sit above text boxes — pick from a dropdown to fill its box, or just type team/player names instead; whatever you choose or type stays in the fields for the next match.</p>
+        </div>
+      </div>
+      <p id="sltc-entry-status" class="member-note" role="status" aria-live="polite"></p>
+      <form id="sltc-entry-form">
+        <div class="sltc-entry-stage-row">
+          <label><span>SLTC stage</span>
+            <select name="stage" id="sltc-entry-stage">
+              ${events
+                .map(
+                  (event) =>
+                    `<option value="${escapeHtml(event.event_id)}"${event.event_id === defaultEventId ? " selected" : ""}>${escapeHtml(scorecardDateLabel(event.starts_at))}${event.season ? ` (${escapeHtml(event.season)})` : ""}</option>`,
+                )
+                .join("")}
+            </select></label>
+        </div>
+        ${
+          events.length
+            ? `
+        <div class="sltc-entry-grid">
+          <div class="sltc-entry-side">
+            <h2>Player 1</h2>
+            <label><span>Team</span><select name="p1_team_select" id="sltc-p1-team-select">${teamSelectOptions(defaultP1Entry)}</select></label>
+            <label><span>Team name</span><input name="p1_team" id="sltc-p1-team" type="text" autocomplete="off" value="${escapeHtml(saved.p1TeamText || defaultP1TeamName)}" placeholder="…or type the team name" /></label>
+            <label><span>Player</span><select name="p1_player" id="sltc-p1-player">${playerOptions(defaultP1Entry, defaultP1User)}</select></label>
+            <label><span>Player name</span><input name="p1_name" id="sltc-p1-name" type="text" maxlength="120" value="${escapeHtml(saved.p1Name || "")}" placeholder="…or type the name" /></label>
+          </div>
+          <div class="sltc-entry-scores">
+            <h2>Scores</h2>
+            ${[0, 1, 2]
+              .map(
+                (gameIndex) => `
+            <div class="sltc-entry-score-row">
+              <span>Game ${gameIndex + 1}</span>
+              <input name="score_${gameIndex * 2 + 1}" class="sltc-score-box" type="text" inputmode="numeric" autocomplete="off" aria-label="Game ${gameIndex + 1} player 1 score" />
+              <span aria-hidden="true">–</span>
+              <input name="score_${gameIndex * 2 + 2}" class="sltc-score-box" type="text" inputmode="numeric" autocomplete="off" aria-label="Game ${gameIndex + 1} player 2 score" />
+            </div>`,
+              )
+              .join("")}
+            <button type="submit" class="button button-primary">Submit match</button>
+            <p class="member-note">Type a score and the cursor moves to the next box. Leave later games blank for a 2–0 win.</p>
+          </div>
+          <div class="sltc-entry-side">
+            <h2>Player 2</h2>
+            <label><span>Team</span><select name="p2_team_select" id="sltc-p2-team-select">${teamSelectOptions(defaultP2Entry)}</select></label>
+            <label><span>Team name</span><input name="p2_team" id="sltc-p2-team" type="text" autocomplete="off" value="${escapeHtml(saved.p2TeamText || defaultP2TeamName)}" placeholder="…or type the team name" /></label>
+            <label><span>Player</span><select name="p2_player" id="sltc-p2-player">${playerOptions(defaultP2Entry, defaultP2User)}</select></label>
+            <label><span>Player name</span><input name="p2_name" id="sltc-p2-name" type="text" maxlength="120" value="${escapeHtml(saved.p2Name || "")}" placeholder="…or type the name" /></label>
+          </div>
+        </div>`
+            : `<p class="member-copy">No SLTC stages are scheduled yet.</p>`
+        }
+      </form>
+      <script type="application/json" id="sltc-entry-data">${JSON.stringify(entryData).replace(/</g, "\\u003c")}</script>
+    </section>`;
+}
+
+export function connectSltcEnterResultsControls(supabase) {
+  const page = document.querySelector(".sltc-enter-results-page");
+  const form = document.querySelector("#sltc-entry-form");
+  if (!page || !form) return;
+
+  let entryData = { teamsByEvent: {} };
+  try {
+    entryData =
+      JSON.parse(document.querySelector("#sltc-entry-data")?.textContent || "{}") ||
+      entryData;
+  } catch {}
+
+  const stageSelect = form.querySelector("#sltc-entry-stage");
+  const p1TeamSelect = form.querySelector("#sltc-p1-team-select");
+  const p1Team = form.querySelector("#sltc-p1-team");
+  const p1Player = form.querySelector("#sltc-p1-player");
+  const p1Name = form.querySelector("#sltc-p1-name");
+  const p2TeamSelect = form.querySelector("#sltc-p2-team-select");
+  const p2Team = form.querySelector("#sltc-p2-team");
+  const p2Player = form.querySelector("#sltc-p2-player");
+  const p2Name = form.querySelector("#sltc-p2-name");
+  const scoreBoxes = [...form.querySelectorAll(".sltc-score-box")];
+  const status = page.querySelector("#sltc-entry-status");
+  const setStatus = (message, isError = false) => {
+    if (!status) return;
+    status.textContent = message;
+    status.classList.toggle("member-error", isError);
+  };
+
+  const teamsForStage = () =>
+    entryData.teamsByEvent?.[stageSelect?.value || ""] || [];
+  const resolveTeam = (input) => {
+    const text = (input?.value || "").trim().toLowerCase();
+    if (!text) return null;
+    return (
+      teamsForStage().find(
+        (team) => (team.team_name || "").trim().toLowerCase() === text,
+      ) || null
+    );
+  };
+  const fillTeamSelect = (select, preferredEntryId = "", excludeEntryId = "") => {
+    const teams = teamsForStage();
+    select.innerHTML =
+      `<option value="">Choose a team…</option>` +
+      teams
+        .map(
+          (team) =>
+            `<option value="${escapeHtml(team.entry_id)}">${escapeHtml(team.team_name || "Team")}</option>`,
+        )
+        .join("");
+    const wanted =
+      teams.find((team) => team.entry_id === preferredEntryId)?.entry_id ||
+      teams.find((team) => team.entry_id !== excludeEntryId)?.entry_id ||
+      "";
+    select.value = wanted;
+    return wanted;
+  };
+  const resolvePlayer = (teamObj, playerSelect, nameInput) => {
+    const text = nameInput.value.trim();
+    if (text) {
+      const match = (teamObj?.players || []).find(
+        (player) => player.name.trim().toLowerCase() === text.toLowerCase(),
+      );
+      return match
+        ? { user_id: match.user_id, name: null }
+        : { user_id: null, name: text };
+    }
+    return { user_id: playerSelect.value || null, name: null };
+  };
+  const fillPlayerSelect = (entryId, playerSelect, preferredUserId = "") => {
+    const team = teamsForStage().find(
+      (candidate) => candidate.entry_id === entryId,
+    );
+    playerSelect.innerHTML =
+      `<option value="">Choose a player…</option>` +
+      (team?.players || [])
+        .map(
+          (player) =>
+            `<option value="${escapeHtml(player.user_id)}">${escapeHtml(player.name)}</option>`,
+        )
+        .join("");
+    if (
+      preferredUserId &&
+      (team?.players || []).some(
+        (player) => player.user_id === preferredUserId,
+      )
+    ) {
+      playerSelect.value = preferredUserId;
+    }
+  };
+  const persist = () => {
+    saveSltcEntrySelections({
+      stageId: stageSelect?.value || "",
+      p1EntryId: resolveTeam(p1Team)?.entry_id || "",
+      p2EntryId: resolveTeam(p2Team)?.entry_id || "",
+      p1TeamText: p1Team?.value || "",
+      p2TeamText: p2Team?.value || "",
+      p1UserId: p1Player?.value || "",
+      p2UserId: p2Player?.value || "",
+      p1Name: p1Name?.value || "",
+      p2Name: p2Name?.value || "",
+    });
+  };
+  const settleSide = (
+    teamSelect,
+    teamInput,
+    playerSelect,
+    nameInput,
+    savedEntryId,
+    savedUserId,
+  ) => {
+    const team = resolveTeam(teamInput);
+    if (teamSelect) teamSelect.value = team?.entry_id || "";
+    fillPlayerSelect(
+      team?.entry_id || "",
+      playerSelect,
+      team && team.entry_id === savedEntryId ? savedUserId : "",
+    );
+    if (!nameInput.value.trim() && playerSelect.value) {
+      nameInput.value =
+        playerSelect.options[playerSelect.selectedIndex]?.text || "";
+    }
+    return team;
+  };
+
+  const initialSaved = loadSltcEntrySelections();
+  settleSide(
+    p1TeamSelect,
+    p1Team,
+    p1Player,
+    p1Name,
+    initialSaved.p1EntryId,
+    initialSaved.p1UserId,
+  );
+  settleSide(
+    p2TeamSelect,
+    p2Team,
+    p2Player,
+    p2Name,
+    initialSaved.p2EntryId,
+    initialSaved.p2UserId,
+  );
+
+  stageSelect?.addEventListener("change", () => {
+    const saved = loadSltcEntrySelections();
+    const teams = teamsForStage();
+    const p1EntryId = fillTeamSelect(p1TeamSelect, saved.p1EntryId);
+    const p1TeamObj =
+      teams.find((team) => team.entry_id === p1EntryId) || null;
+    if (p1Team) p1Team.value = p1TeamObj?.team_name || "";
+    fillPlayerSelect(
+      p1EntryId,
+      p1Player,
+      p1TeamObj && p1TeamObj.entry_id === saved.p1EntryId
+        ? saved.p1UserId
+        : "",
+    );
+    if (p1Player.value && p1Name) {
+      p1Name.value =
+        p1Player.options[p1Player.selectedIndex]?.text || p1Name.value;
+    }
+    const p2EntryId = fillTeamSelect(
+      p2TeamSelect,
+      saved.p2EntryId,
+      p1EntryId,
+    );
+    const p2TeamObj =
+      teams.find((team) => team.entry_id === p2EntryId) || null;
+    if (p2Team) p2Team.value = p2TeamObj?.team_name || "";
+    fillPlayerSelect(
+      p2EntryId,
+      p2Player,
+      p2TeamObj && p2TeamObj.entry_id === saved.p2EntryId
+        ? saved.p2UserId
+        : "",
+    );
+    if (p2Player.value && p2Name) {
+      p2Name.value =
+        p2Player.options[p2Player.selectedIndex]?.text || p2Name.value;
+    }
+    persist();
+    scoreBoxes[0]?.focus();
+  });
+  const syncFromTeamSelect = (
+    teamSelect,
+    teamInput,
+    playerSelect,
+    nameInput,
+    savedEntryKey,
+    savedUserKey,
+  ) => () => {
+    const team =
+      teamsForStage().find(
+        (candidate) => candidate.entry_id === teamSelect.value,
+      ) || null;
+    if (teamInput) teamInput.value = team?.team_name || "";
+    const saved = loadSltcEntrySelections();
+    fillPlayerSelect(
+      team?.entry_id || "",
+      playerSelect,
+      team && team.entry_id === saved[savedEntryKey] ? saved[savedUserKey] : "",
+    );
+    if (playerSelect.value && nameInput) {
+      nameInput.value =
+        playerSelect.options[playerSelect.selectedIndex]?.text || "";
+    }
+    persist();
+    playerSelect?.focus();
+  };
+  const syncFromTeamText = (
+    teamSelect,
+    teamInput,
+    playerSelect,
+    savedEntryKey,
+    savedUserKey,
+  ) => () => {
+    const team = resolveTeam(teamInput);
+    if (teamSelect) teamSelect.value = team?.entry_id || "";
+    const saved = loadSltcEntrySelections();
+    fillPlayerSelect(
+      team?.entry_id || "",
+      playerSelect,
+      team && team.entry_id === saved[savedEntryKey] ? saved[savedUserKey] : "",
+    );
+    persist();
+  };
+  p1TeamSelect?.addEventListener(
+    "change",
+    syncFromTeamSelect(p1TeamSelect, p1Team, p1Player, p1Name, "p1EntryId", "p1UserId"),
+  );
+  p2TeamSelect?.addEventListener(
+    "change",
+    syncFromTeamSelect(p2TeamSelect, p2Team, p2Player, p2Name, "p2EntryId", "p2UserId"),
+  );
+  p1Team?.addEventListener(
+    "change",
+    syncFromTeamText(p1TeamSelect, p1Team, p1Player, "p1EntryId", "p1UserId"),
+  );
+  p2Team?.addEventListener(
+    "change",
+    syncFromTeamText(p2TeamSelect, p2Team, p2Player, "p2EntryId", "p2UserId"),
+  );
+  const onPlayerSelectChange = (playerSelect, nameInput) => () => {
+    if (playerSelect.value && nameInput) {
+      nameInput.value =
+        playerSelect.options[playerSelect.selectedIndex]?.text || "";
+    }
+    persist();
+  };
+  p1Player?.addEventListener(
+    "change",
+    onPlayerSelectChange(p1Player, p1Name),
+  );
+  p2Player?.addEventListener(
+    "change",
+    onPlayerSelectChange(p2Player, p2Name),
+  );
+  p1Name?.addEventListener("change", persist);
+  p2Name?.addEventListener("change", persist);
+  p1Name?.addEventListener("input", persist);
+  p2Name?.addEventListener("input", persist);
+
+  scoreBoxes.forEach((box, index) => {
+    box.addEventListener("input", () => {
+      box.value = box.value.replace(/\D/g, "").slice(0, 2);
+      clearTimeout(box._sltcAdvanceTimer);
+      if (box.value.length === 2) {
+        scoreBoxes[index + 1]?.focus();
+        scoreBoxes[index + 1]?.select();
+      } else if (box.value.length === 1) {
+        box._sltcAdvanceTimer = setTimeout(() => {
+          if (document.activeElement === box && box.value.length === 1) {
+            scoreBoxes[index + 1]?.focus();
+            scoreBoxes[index + 1]?.select();
+          }
+        }, 650);
+      }
+    });
+    box.addEventListener("keydown", (event) => {
+      if (event.key === "Backspace" && !box.value) {
+        event.preventDefault();
+        scoreBoxes[index - 1]?.focus();
+        scoreBoxes[index - 1]?.select();
+      }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        form.requestSubmit();
+      }
+    });
+  });
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const games = [];
+    for (let gameIndex = 0; gameIndex < 3; gameIndex += 1) {
+      const first = scoreBoxes[gameIndex * 2]?.value.trim() || "";
+      const second = scoreBoxes[gameIndex * 2 + 1]?.value.trim() || "";
+      if (!first && !second) {
+        if (
+          scoreBoxes
+            .slice(gameIndex * 2)
+            .some((box) => box.value.trim() !== "")
+        ) {
+          setStatus(`Enter the game ${gameIndex + 1} score first.`, true);
+          return;
+        }
+        break;
+      }
+      if (!first || !second) {
+        setStatus(
+          `Game ${gameIndex + 1} needs both scores (player 1 and player 2).`,
+          true,
+        );
+        return;
+      }
+      games.push({ player: Number(first), opponent: Number(second) });
+    }
+    if (!games.length) {
+      setStatus("Enter at least one game score, like 11-9.", true);
+      return;
+    }
+
+    const p1EntryTeam = resolveTeam(p1Team);
+    const p2EntryTeam = resolveTeam(p2Team);
+    if (!p1EntryTeam) {
+      setStatus(
+        "Choose player 1's entered team — pick it above, or type its exact name.",
+        true,
+      );
+      return;
+    }
+    const p1Resolved = resolvePlayer(p1EntryTeam, p1Player, p1Name);
+    const p2Resolved = resolvePlayer(p2EntryTeam, p2Player, p2Name);
+    if (!p1Resolved.user_id && !p1Resolved.name) {
+      setStatus("Choose player 1, or type their name.", true);
+      return;
+    }
+    if (!p2Resolved.user_id && !p2Resolved.name) {
+      setStatus("Choose player 2, or type their name.", true);
+      return;
+    }
+
+    persist();
+    const { error } = await supabase.rpc("community_record_sltc_match", {
+      target_event_id: stageSelect.value,
+      target_entry_id: p1EntryTeam.entry_id,
+      player_user_id: p1Resolved.user_id,
+      player_name: p1Resolved.name,
+      opponent_user_id: p2Resolved.user_id,
+      opponent_name: p2Resolved.name,
+      opponent_entry_id: p2Resolved.name ? null : p2EntryTeam?.entry_id || null,
+      game_scores: games,
+    });
+    if (error) {
+      console.error("SLTC match entry failed:", error.message);
+      setStatus(
+        `Could not record match: ${error.message} (if this mentions a missing function, check migration 132 has been applied)`,
+        true,
+      );
+      return;
+    }
+    const gamesWon = games.filter((game) => game.player > game.opponent).length;
+    setStatus(
+      `Match recorded — ${formatSltcGameScores(games)} (${gamesWon} game${gamesWon === 1 ? "" : "s"} to player 1). Stage, teams and players are left selected for the next match.`,
+    );
+    scoreBoxes.forEach((box) => {
+      box.value = "";
+    });
+    scoreBoxes[0]?.focus();
+  });
+}
+
 export async function renderStatsPage(supabase, page, profile = null) {
   try {
     if (page.id === "leaderboard" && activePlayerProfileKey) {
@@ -1302,6 +1868,10 @@ export async function renderStatsPage(supabase, page, profile = null) {
 
     if (page.id === "sltc-scorecards") {
       return await renderSltcScorecardsPage(supabase, profile);
+    }
+
+    if (page.id === "sltc-enter-results") {
+      return await renderSltcEnterResultsPage(supabase, profile);
     }
 
     const rows = await loadView(

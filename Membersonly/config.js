@@ -31,6 +31,7 @@ export const sections = [
         label: "Squash Levels Team Challenge",
       },
       { id: "sltc-scorecards", label: "SLTC Scorecards", tabHidden: true },
+      { id: "sltc-enter-results", label: "Enter SLTC Results", tabHidden: true },
       { id: "wednesday-handicap", label: "Wednesday Handicap" },
       { id: "teams", label: "Teams" },
     ],
