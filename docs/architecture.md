@@ -94,8 +94,11 @@ Local dev: `$env:PORT=5500; node Public/preview.js` → `http://127.0.0.1:5500/`
   Presence (migration 075): signed-in members heartbeat into
   `community_presence` every two minutes; profiles show an Online/Offline
   pill (15-minute window) beside the PLAYER PROFILE heading, and the
-  header Friends drawer lists online friends first (migration 076) with
-  per-friend chat threads over `community_messages`.
+  header Friends drawer lists online friends first (migration 076;
+  admins pinned first and virtually present in everyone's list without
+  using a friend slot since 096) with 1:1 chat threads (their own `chat`
+  stream since 092, polled every 5 seconds while the drawer is open)
+  and level-8 group chats (086).
   Non-player accounts (migration 079): parents/helpers sign up with
   `account_kind` parent/helper and get a synthetic `member-<id>` player
   key, so points, levels, presence, groups and messaging all work without

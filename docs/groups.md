@@ -39,17 +39,24 @@ entries close at the event start ("on the night").
   and is editable from Admin → Welcome message (blank switched off);
   members can delete their own messages from the Messages page (per-person
   deletion since migration 088 — deleting your copy never removes the
-  other person's).
+  other person's). Admins also get a system message on each new
+  registration (098), and members when someone adds them as a friend
+  (099). Inbox messages can be pinned to the top of the recipient's
+  inbox (102, `recipient_pinned_at`; Pin button at the left of each
+  inbox row).
 - **1:1 chat is its own system** (migration 092): friends-drawer conversations
   use kind `chat` and never appear in the Messages page; chat unread signals
-  are the per-friend/drawer/Friends-button badges only. Formal PMs composed
-  on the Messages page remain kind `private` in the message centre.
+  are the drawer-header and Friends-button totals (hover labels break out
+  direct vs group counts) plus a count on the Group chats tab — the envelope
+  never counts chat (097). Formal PMs composed on the Messages page remain
+  kind `private` in the message centre.
 - **Group chats** (migration 086): WhatsApp-style multi-person threads in
   the Friends drawer (Friends / Group chats tabs). Creating one needs the
   `create_group_chat` power (level 8); anyone in the chat can add friends
   or post. Group-chat messages are stored in `community_messages` with
   kind `group_chat` and do not appear in the Messages inbox; the envelope
-  unread count includes them.
+  excludes them (097). Sender names in group chats link to player
+  profiles (100), as do forum author names (101).
   Members can also send private messages from the same page (Inbox/Sent
   folders); sending requires the `private_messages` power (level 6,
   migration 073), while receiving and system messages work at any level.
