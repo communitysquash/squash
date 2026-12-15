@@ -3655,6 +3655,23 @@ a.profile-friends-item:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.sltc-scorecard-select {
+  margin: 12px 0;
+}
+
+.sltc-scorecard-edit-form {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.sltc-scorecard-edit-form label {
+  display: grid;
+  gap: 3px;
+}
+
 .sltc-player-heading {
   margin: 18px 0 0;
 }

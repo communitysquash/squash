@@ -30,6 +30,7 @@ import {
   connectStatsPageControls,
 } from "../Admin/admin.js";
 import {
+  connectSltcScorecardControls,
   getActivePlayerProfileKey,
   setActivePlayerProfile,
   setPlayerProfileActivityExpanded,
@@ -468,6 +469,11 @@ async function renderContent() {
   }
   if (section.id === "stats" && page.id !== "stats-overview") {
     connectStatsFilters();
+  }
+  if (section.id === "stats" && page.id === "sltc-scorecards") {
+    connectSltcScorecardControls(supabase, async () => {
+      await renderContent();
+    });
   }
   if (pendingStatsHighlightPlayerKey && section.id === "stats" && page.id !== "points") {
     const targetKey = pendingStatsHighlightPlayerKey;

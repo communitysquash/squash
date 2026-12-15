@@ -57,7 +57,7 @@ export async function renderMemberPage(section, page, supabase, user, profile) {
   }
 
   if (section.id === "stats") {
-    return renderStatsPage(supabase, page);
+    return renderStatsPage(supabase, page, profile);
   }
 
   return renderPublicPageContent(section, page);

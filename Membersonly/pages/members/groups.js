@@ -1051,6 +1051,7 @@ async function renderGroupsList(supabase, profile) {
           <p class="member-eyebrow">TEAMS AND CLUBS OF PLAYERS</p>
           <h1>Groups</h1>
           <p class="member-copy">Squash groups inside the members area: form a team, invite players, plan in your group forum tab in Community, and enter Squash Levels Team Challenge events. Creating a group unlocks at level 10.</p>
+          <p><button type="button" class="button button-outline" data-page-id="sltc-scorecards">SLTC scorecards</button></p>
         </div>
       </header>
 

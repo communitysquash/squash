@@ -30,6 +30,7 @@ export const sections = [
         id: "squash-levels-team-challenge",
         label: "Squash Levels Team Challenge",
       },
+      { id: "sltc-scorecards", label: "SLTC Scorecards", tabHidden: true },
       { id: "wednesday-handicap", label: "Wednesday Handicap" },
       { id: "teams", label: "Teams" },
     ],
