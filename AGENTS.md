@@ -112,6 +112,27 @@ hard-reload (Ctrl+F5) if something looks stale.
   `061` Wednesday Handicap pre-2022 = Alverstoke bucket, `062` overview
   event buckets, `063` overview rows carry the player's club tags,
   `064` generic weighted-fields points formula.
+  Migrations `065`–`098` (applied by Paul through Dec 2026; `087` was
+  skipped, never existed): player registry + Players-tab sync (065–067),
+  groups/forums/SLTC entries (068–070, ownership transfer 069), messages
+  + envelope (071–074), presence + friends drawer (075–078), parent/
+  guardian accounts + power controls (079), editable welcome message
+  (080–082), points/stats labels (083–084), title-unlock notices (085),
+  level-8 group chats (086), per-person message deletion (088),
+  duplicate-send guard (089) + ambiguity fix (090) + player-addressed
+  delete fix (091), independent 1:1 chat (`kind='chat'`, drawer-only;
+  092 + stray sweep 093), level badges (094), Your Titles page catalogue
+  (095), admins virtually in everyone's friends list without using a
+  friend slot (096), envelope counts message centre only (097), admin
+  system message on each new registration (098). Chat facts worth
+  knowing: the drawer polls every 5s while open (drafts/cursor/scroll
+  preserved); badges refresh in the background every 15s (`app.js`
+  `startBadgeRefresh`) so indicators appear without a page reload once
+  the tab has current code; GitHub Pages caches code ~10 minutes, so
+  after a deploy during testing one hard refresh may still lag once;
+  the drawer resets to the main Friends view on open/expand. Paul is
+  actively testing with invited testers from Dec 2026 — expect
+  in-product feedback via the tester account chat/forum.
 
 ### Access model
 
