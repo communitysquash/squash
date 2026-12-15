@@ -8,7 +8,7 @@ import { renderMemberAccount } from "./elements/account/account.js";
 import {
   connectFriendsDrawerButton,
   initFriendsDrawer,
-  refreshFriendsOnlineCount,
+  refreshFriendsBadges,
 } from "./elements/friends-drawer.js";
 import { sections } from "./config.js";
 import {
@@ -786,7 +786,7 @@ function startBadgeRefresh() {
   if (badgeTimer) return;
   const refresh = () => {
     refreshMessageBadge();
-    refreshFriendsOnlineCount(supabase);
+    refreshFriendsBadges(supabase);
   };
   badgeTimer = setInterval(refresh, 15000);
   document.addEventListener("visibilitychange", () => {

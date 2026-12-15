@@ -143,7 +143,7 @@ function startPolling(supabase) {
     } else {
       await renderFriendList(supabase);
     }
-    refreshFriendsOnlineCount(supabase);
+    refreshFriendsBadges(supabase);
   }, 5000);
 }
 
@@ -406,7 +406,7 @@ async function renderGroupChat(supabase, { preserveScroll = false } = {}) {
       target_chat_id: groupChatId,
     }).catch(() => {});
     window.dispatchEvent(new CustomEvent("messages-read"));
-    refreshFriendsOnlineCount(supabase);
+    refreshFriendsBadges(supabase);
   }
 }
 
@@ -516,7 +516,7 @@ async function renderChat(supabase, { preserveScroll = false } = {}) {
       target_user_id: chatUserId,
     }).catch(() => {});
     window.dispatchEvent(new CustomEvent("messages-read"));
-    refreshFriendsOnlineCount(supabase);
+    refreshFriendsBadges(supabase);
   }
 }
 
@@ -569,7 +569,7 @@ async function toggleDrawer(supabase) {
   } else {
     stopPolling();
   }
-  refreshFriendsOnlineCount(supabase);
+  refreshFriendsBadges(supabase);
 }
 
 function applyUnreadBadges() {
@@ -609,7 +609,7 @@ function applyUnreadBadges() {
   }
 }
 
-export async function refreshFriendsOnlineCount(supabase) {
+export async function refreshFriendsBadges(supabase) {
   const badge = document.querySelector("#friends-online-count");
   if (!badge && !document.querySelector("#friends-unread-badge")) return;
   try {
@@ -885,5 +885,5 @@ export function connectFriendsDrawerButton(supabase) {
   if (!button || button.dataset.connected) return;
   button.dataset.connected = "true";
   button.addEventListener("click", () => toggleDrawer(supabase));
-  refreshFriendsOnlineCount(supabase);
+  refreshFriendsBadges(supabase);
 }
