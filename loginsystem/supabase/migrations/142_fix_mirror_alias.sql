@@ -1,4 +1,6 @@
-﻿-- Fix ambiguous game_el in match mirroring (migration 141).
+﻿-- Fix ambiguous game_el in match mirroring (migration 142).
+-- Identical fix to 141, reissued because the 141 paste may have
+-- predated the alias patch; running this replaces both functions.
 --
 -- 135's mirror block aliased the jsonb_array_elements column
 -- AS games(game_el, ordinality) while a PL/pgSQL variable
