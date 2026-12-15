@@ -977,6 +977,18 @@ async function renderSltcScorecardsPage(supabase, profile) {
                 : `<p class="member-note">No matches recorded yet.</p>`
           }
           ${
+            games.length && players.some((player) => player.won != null)
+              ? `<p class="member-note"><strong>Match data:</strong></p><ul class="sltc-scorecard-games">${players
+                  .filter((player) => player.won != null)
+                  .map(
+                    (player) => `
+                    <li><span><strong>${escapeHtml(player.name)}</strong>
+                    <small>Played ${escapeHtml(player.played ?? 0)} · Won ${escapeHtml(player.won)} · Games won ${escapeHtml(player.points ?? 0)} · Points ${escapeHtml(player.points ?? 0)}</small></span></li>`,
+                  )
+                  .join("")}</ul>`
+              : ""
+          }
+          ${
             isAdmin
               ? `
           <form data-scorecard-add-form data-event-id="${escapeHtml(card.event_id)}" data-entry-id="${escapeHtml(team.entry_id)}" class="sltc-scorecard-edit-form">
