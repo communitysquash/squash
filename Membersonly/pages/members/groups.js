@@ -9,6 +9,7 @@ let groupEntered = false;
 let currentGroupLogoPath = null;
 let currentGroupName = null;
 let savedBrandHtml = null;
+let lastSltcScoreEntry = null;
 
 export function getGroupEntered() {
   return groupEntered;
@@ -57,6 +58,36 @@ export function setActiveGroupProfile(groupId) {
     groupProfileTab = "overview";
     groupEntered = false;
   }
+}
+
+function parseSltcGameScores(text, targetScore) {
+  const parts = String(text || "")
+    .split(/[,;]/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (!parts.length) {
+    throw new Error("Enter the game scores, like 11-9, 8-11, 11-7.");
+  }
+  return parts.map((part) => {
+    const match = part.match(/^(\d+)\s*-\s*(\d+)$/);
+    if (!match) {
+      throw new Error(`"${part}" isn't a game score — use pairs like 11-9.`);
+    }
+    const player = Number(match[1]);
+    const opponent = Number(match[2]);
+    const hi = Math.max(player, opponent);
+    const lo = Math.min(player, opponent);
+    if (hi < targetScore || hi - lo < 2 || (hi > targetScore && hi - lo !== 2)) {
+      throw new Error(
+        `${part} isn't a valid first-to-${targetScore} game (two clear points needed).`,
+      );
+    }
+    return { player, opponent };
+  });
+}
+
+function formatSltcGameScores(games) {
+  return (games || []).map((game) => `${game.player}-${game.opponent}`).join(", ");
 }
 
 function formatDate(value) {
@@ -454,6 +485,11 @@ export async function renderGroupProfilePage(supabase, profile) {
         (groupPlayers || []).filter((player) => player.user_id),
       ])
       .filter(([, groupPlayers]) => groupPlayers.length);
+    const retained =
+      lastSltcScoreEntry?.eventId === event.event_id &&
+      lastSltcScoreEntry?.entryId === entryId
+        ? lastSltcScoreEntry
+        : null;
     return `
           <form data-sltc-score-form data-event-id="${escapeHtml(event.event_id)}" data-entry-id="${escapeHtml(entryId)}" class="sltc-score-form">
             ${
@@ -461,25 +497,26 @@ export async function renderGroupProfilePage(supabase, profile) {
                 ? `<label><span>Your player</span>
               <select name="player_user">
                 <option value="">Choose a squad player…</option>
-                ${squadPlayers.map((player) => `<option value="${escapeHtml(player.user_id)}">${escapeHtml(player.display_name || "Member")}</option>`).join("")}
+                ${squadPlayers.map((player) => `<option value="${escapeHtml(player.user_id)}"${retained?.playerUserId === player.user_id ? " selected" : ""}>${escapeHtml(player.display_name || "Member")}</option>`).join("")}
               </select></label>`
                 : ""
             }
-            <label><span>${squadPlayers.length ? "…or type the player name" : "Player name"}</span><input name="player_name" type="text" maxlength="120" placeholder="${squadPlayers.length ? "Late / unregistered player" : "Who played (not in an entered squad)"}" /></label>
+            <label><span>${squadPlayers.length ? "…or type the player name" : "Player name"}</span><input name="player_name" type="text" maxlength="120" value="${escapeHtml(retained?.playerName || "")}" placeholder="${squadPlayers.length ? "Late / unregistered player" : "Who played (not in an entered squad)"}" /></label>
             ${
               opponentEntries.length
                 ? `<label><span>Opponent</span>
               <select name="opponent">
                 <option value="">Choose an entered player…</option>
-                ${opponentEntries.map(([groupName, groupPlayers]) => `<optgroup label="${escapeHtml(groupName)}">${groupPlayers.map((player) => `<option value="${escapeHtml(player.entry_id)}|${escapeHtml(player.user_id)}">${escapeHtml(player.display_name || "Member")}</option>`).join("")}</optgroup>`).join("")}
+                ${opponentEntries.map(([groupName, groupPlayers]) => `<optgroup label="${escapeHtml(groupName)}">${groupPlayers.map((player) => `<option value="${escapeHtml(player.entry_id)}|${escapeHtml(player.user_id)}"${retained?.opponentRaw === `${player.entry_id}|${player.user_id}` ? " selected" : ""}>${escapeHtml(player.display_name || "Member")}</option>`).join("")}</optgroup>`).join("")}
               </select></label>`
                 : ""
             }
             <label><span>${opponentEntries.length ? "…or type the opponent name" : "Opponent name"}</span><input name="opponent_name" type="text" maxlength="120" placeholder="${opponentEntries.length ? "Late / unentered opponent" : "Who they played"}" /></label>
-            <label><span>Points won</span><input name="points" type="number" step="any" min="-100" max="100" required /></label>
-            <label><span>Result</span><select name="result"><option value="">Won/Lost not recorded</option><option value="won">Player won</option><option value="lost">Player lost</option></select></label>
-            <button type="submit" class="button button-primary">Add game</button>
-          </form>`;
+            <label><span>Game scores</span><input name="game_scores" type="text" required placeholder="11-9, 8-11, 11-7" /></label>
+            <label><span>Games are first to</span><select name="target_score"><option value="11"${retained?.targetScore === 11 ? " selected" : ""}>11 points</option><option value="15"${retained?.targetScore === 15 ? " selected" : ""}>15 points</option></select></label>
+            <button type="submit" class="button button-primary">Add match</button>
+          </form>
+          <p class="member-note">Enter each game's score — games won and the result are worked out for you. Your player stays filled in for the next match; just pick the next opponent and score.</p>`;
   };
 
   const matchListHtml = (scores) =>
@@ -489,7 +526,7 @@ export async function renderGroupProfilePage(supabase, profile) {
             (score) => `
             <li>
               <span><strong>${escapeHtml(score.player_name)}</strong>
-              <small>vs ${escapeHtml(score.opponent_name)} · ${Number(score.points) > 0 ? "+" : ""}${escapeHtml(Number(score.points).toLocaleString())} pts${score.player_won === true ? " · Won" : score.player_won === false ? " · Lost" : ""}</small></span>
+              <small>vs ${escapeHtml(score.opponent_name)} · ${score.games?.length ? `${escapeHtml(formatSltcGameScores(score.games))} · ` : ""}${Number(score.points) > 0 ? "+" : ""}${escapeHtml(Number(score.points).toLocaleString())} pt${Number(score.points) === 1 ? "" : "s"}${score.player_won === true ? " · Won" : score.player_won === false ? " · Lost" : ""}</small></span>
               ${score.can_remove ? `<button type="button" class="button button-outline" data-sltc-score-remove="${escapeHtml(score.match_score_id)}">Remove</button>` : ""}
             </li>`,
           )
@@ -1569,9 +1606,30 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
         setStatus("Choose an opponent from the dropdown, or type a name.", true);
         return;
       }
+      const targetScore = Number(data.get("target_score") || 11);
+      let gameScores;
+      try {
+        gameScores = parseSltcGameScores(
+          String(data.get("game_scores") || ""),
+          targetScore,
+        );
+      } catch (error) {
+        setStatus(error.message, true);
+        return;
+      }
+      lastSltcScoreEntry = {
+        eventId: form.dataset.eventId,
+        entryId: form.dataset.entryId,
+        playerUserId: playerName
+          ? null
+          : String(data.get("player_user") || "") || null,
+        playerName: playerName || "",
+        opponentRaw: opponentName ? "" : opponentRaw,
+        targetScore,
+      };
       await run(
         () =>
-          rpcData(supabase, "community_add_sltc_match_score", {
+          rpcData(supabase, "community_record_sltc_match", {
             target_event_id: form.dataset.eventId,
             target_entry_id: form.dataset.entryId,
             player_user_id: playerName
@@ -1585,15 +1643,10 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
             opponent_entry_id: opponentName
               ? null
               : opponentEntryId || null,
-            score_points: Number(data.get("points")),
-            new_player_won:
-              String(data.get("result") || "") === "won"
-                ? true
-                : String(data.get("result") || "") === "lost"
-                  ? false
-                  : null,
+            game_scores: gameScores,
+            target_score: targetScore,
           }),
-        "Game recorded.",
+        "Match recorded.",
       );
       return;
     }

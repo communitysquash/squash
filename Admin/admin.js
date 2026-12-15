@@ -474,6 +474,36 @@ function connectWelcomeControls(supabase) {
   });
 }
 
+function parseSltcGameScores(text, targetScore) {
+  const parts = String(text || "")
+    .split(/[,;]/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (!parts.length) {
+    throw new Error("Enter the game scores, like 11-9, 8-11, 11-7.");
+  }
+  return parts.map((part) => {
+    const match = part.match(/^(\d+)\s*-\s*(\d+)$/);
+    if (!match) {
+      throw new Error(`"${part}" isn't a game score — use pairs like 11-9.`);
+    }
+    const player = Number(match[1]);
+    const opponent = Number(match[2]);
+    const hi = Math.max(player, opponent);
+    const lo = Math.min(player, opponent);
+    if (hi < targetScore || hi - lo < 2 || (hi > targetScore && hi - lo !== 2)) {
+      throw new Error(
+        `${part} isn't a valid first-to-${targetScore} game (two clear points needed).`,
+      );
+    }
+    return { player, opponent };
+  });
+}
+
+function formatSltcGameScores(games) {
+  return (games || []).map((game) => `${game.player}-${game.opponent}`).join(", ");
+}
+
 function sltcDateTimeLocalValue(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
@@ -591,11 +621,11 @@ async function loadSltcEntriesPanel(supabase) {
                       <label><span>${ownPlayers.length ? "…or type the player name" : "Player name"}</span><input name="player_name" type="text" maxlength="120" placeholder="${ownPlayers.length ? "Late / unregistered player" : "Who played (not in an entered squad)"}" /></label>
                       ${opponentGroups.size ? `<label><span>Opponent</span><select name="opponent"><option value="">Choose an entered player…</option>${[...opponentGroups.entries()].map(([groupName, groupPlayers]) => `<optgroup label="${escapeHtml(groupName)}">${groupPlayers.map((player) => `<option value="${escapeHtml(player.entry_id)}|${escapeHtml(player.user_id)}">${escapeHtml(player.display_name || "Member")}</option>`).join("")}</optgroup>`).join("")}</select></label>` : ""}
                       <label><span>${opponentGroups.size ? "…or type the opponent name" : "Opponent name"}</span><input name="opponent_name" type="text" maxlength="120" placeholder="${opponentGroups.size ? "Late / unentered opponent" : "Who they played"}" /></label>
-                      <label><span>Points won</span><input name="points" type="number" step="any" min="-100" max="100" required /></label>
-                      <label><span>Result</span><select name="result"><option value="">Won/Lost not recorded</option><option value="won">Player won</option><option value="lost">Player lost</option></select></label>
-                      <button class="button button-outline" type="submit">Add game</button>
+                      <label><span>Game scores</span><input name="game_scores" type="text" required placeholder="11-9, 8-11, 11-7" /></label>
+                      <label><span>Games are first to</span><select name="target_score"><option value="11">11 points</option><option value="15">15 points</option></select></label>
+                      <button class="button button-outline" type="submit">Add match</button>
                     </form>
-                    ${entryScores.length ? `<ul class="group-member-list sltc-match-list">${entryScores.map((score) => `<li><span><strong>${escapeHtml(score.player_name)}</strong><small>vs ${escapeHtml(score.opponent_name)} · ${Number(score.points) > 0 ? "+" : ""}${escapeHtml(Number(score.points).toLocaleString())} pts${score.player_won === true ? " · Won" : score.player_won === false ? " · Lost" : ""}</small></span><button type="button" class="button button-outline" data-admin-sltc-score-remove="${escapeHtml(score.match_score_id)}">Remove</button></li>`).join("")}</ul>` : ""}
+                    ${entryScores.length ? `<ul class="group-member-list sltc-match-list">${entryScores.map((score) => `<li><span><strong>${escapeHtml(score.player_name)}</strong><small>vs ${escapeHtml(score.opponent_name)} · ${score.games?.length ? `${escapeHtml(formatSltcGameScores(score.games))} · ` : ""}${Number(score.points) > 0 ? "+" : ""}${escapeHtml(Number(score.points).toLocaleString())} pt${Number(score.points) === 1 ? "" : "s"}${score.player_won === true ? " · Won" : score.player_won === false ? " · Lost" : ""}</small></span><button type="button" class="button button-outline" data-admin-sltc-score-remove="${escapeHtml(score.match_score_id)}">Remove</button></li>`).join("")}</ul>` : ""}
                   </li>`;
                 })
                 .join("")}</ul>`
@@ -722,7 +752,18 @@ function connectSltcResultsControls(supabase, onChange = () => {}) {
         setStatus("Choose an opponent from the dropdown, or type a name.", true);
         return;
       }
-      const { error } = await supabase.rpc("community_add_sltc_match_score", {
+      const targetScore = Number(data.get("target_score") || 11);
+      let gameScores;
+      try {
+        gameScores = parseSltcGameScores(
+          String(data.get("game_scores") || ""),
+          targetScore,
+        );
+      } catch (parseError) {
+        setStatus(parseError.message, true);
+        return;
+      }
+      const { error } = await supabase.rpc("community_record_sltc_match", {
         target_event_id: scoreForm.dataset.eventId,
         target_entry_id: scoreForm.dataset.entryId,
         player_user_id: playerName
@@ -732,20 +773,15 @@ function connectSltcResultsControls(supabase, onChange = () => {}) {
         opponent_user_id: opponentName ? null : opponentUserId || null,
         opponent_name: opponentName || null,
         opponent_entry_id: opponentName ? null : opponentEntryId || null,
-        score_points: Number(data.get("points")),
-        new_player_won:
-          String(data.get("result") || "") === "won"
-            ? true
-            : String(data.get("result") || "") === "lost"
-              ? false
-              : null,
+        game_scores: gameScores,
+        target_score: targetScore,
       });
       if (error) {
         console.error("SLTC score entry failed:", error.message);
-        setStatus(`Could not add game: ${error.message} (check migration 118 has been applied)`, true);
+        setStatus(`Could not add match: ${error.message} (check migration 132 has been applied)`, true);
         return;
       }
-      setStatus("Game added.");
+      setStatus("Match added.");
       await onChange();
       return;
     }
