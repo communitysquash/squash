@@ -803,25 +803,6 @@ async function renderSltcScorecardsPage(supabase, profile) {
     if (!error) scorecards = data || [];
   } catch {}
 
-  let adminGroups = [];
-  if (isAdmin) {
-    try {
-      const { data, error } = await supabase.rpc("community_list_groups");
-      if (!error) adminGroups = data || [];
-    } catch {}
-  }
-  const adminGroupOptions = adminGroups
-    .map(
-      (group) =>
-        `<option value="${escapeHtml(group.group_id)}">${escapeHtml(group.name)}</option>`,
-    )
-    .join("");
-
-  const resultOptionsHtml = (value) => `
-                        <option value=""${value == null ? " selected" : ""}>Won/Lost not recorded</option>
-                        <option value="won"${value === true ? " selected" : ""}>Player won</option>
-                        <option value="lost"${value === false ? " selected" : ""}>Player lost</option>`;
-
   const playerFieldsHtml = (player, pointsRequired) => `
                         <label><span>Player</span><input name="player_name" type="text" maxlength="120" required value="${escapeHtml(player.name || "")}"${isAdmin ? "" : " disabled"} /></label>
                         <label><span>Points</span><input name="points" type="number" step="any" min="-1000" max="1000" value="${player.points != null ? escapeHtml(player.points) : ""}" placeholder="Points"${pointsRequired ? " required" : ""}${isAdmin ? "" : " disabled"} /></label>
@@ -832,7 +813,7 @@ async function renderSltcScorecardsPage(supabase, profile) {
     const scoreText = game.games?.length
       ? `${escapeHtml(formatSltcGameScores(game.games))} · ${escapeHtml(formatPoints(game.points))} pt${Number(game.points) === 1 ? "" : "s"}`
       : `${escapeHtml(formatPoints(game.points))} pts`;
-    const summary = `<span><strong>${escapeHtml(game.player)}</strong> v ${escapeHtml(game.opponent)}${game.opponent_team ? ` (${escapeHtml(game.opponent_team)})` : ""} — ${scoreText}${game.player_won === true ? " · Won" : game.player_won === false ? " · Lost" : ""}</span>`;
+    const summary = `<span><strong>${escapeHtml(game.player)}</strong> v ${escapeHtml(game.opponent)}${game.opponent_team ? ` (${escapeHtml(game.opponent_team)})` : ""} — <span data-scorecard-score-text>${scoreText}</span>${game.player_won === true ? " · Won" : game.player_won === false ? " · Lost" : ""}</span>`;
     if (!editable) {
       return `
                     <li>${summary}</li>`;
@@ -840,16 +821,13 @@ async function renderSltcScorecardsPage(supabase, profile) {
     return `
                     <li>
                       ${summary}
-                      <button type="button" class="button button-outline" data-scorecard-edit-toggle="${escapeHtml(game.match_score_id)}">Edit</button>
-                      <form data-scorecard-edit-form data-match-score-id="${escapeHtml(game.match_score_id)}" data-scorecard-edit-panel="${escapeHtml(game.match_score_id)}" class="sltc-scorecard-edit-form" hidden>
-                        <label><span>Player</span><input name="player_name" type="text" maxlength="120" required value="${escapeHtml(game.player || "")}" /></label>
-                        <label><span>Opponent</span><input name="opponent_name" type="text" maxlength="120" required value="${escapeHtml(game.opponent || "")}" /></label>
-                        <label><span>Game scores</span><input name="game_scores" type="text" value="${escapeHtml(formatSltcGameScores(game.games))}" placeholder="11-9, 8-11 — blank keeps points entry" /></label>
-                        <label><span>Points</span><input name="points" type="number" step="any" min="-100" max="100" value="${escapeHtml(game.points)}" /></label>
-                        <label><span>Result</span><select name="result">${resultOptionsHtml(game.player_won)}</select></label>
-                        <button type="submit" class="button button-primary">Save</button>
+                      <button type="button" class="button button-outline" data-scorecard-inline-toggle="${escapeHtml(game.match_score_id)}">Edit</button>
+                      <span data-scorecard-inline-editor="${escapeHtml(game.match_score_id)}" hidden>
+                        <input data-scorecard-inline-input type="text" value="${escapeHtml(formatSltcGameScores(game.games))}" placeholder="11-9, 8-11" aria-label="Game scores" />
+                        <button type="button" class="button button-primary" data-scorecard-inline-save="${escapeHtml(game.match_score_id)}" data-player-name="${escapeHtml(game.player || "")}" data-opponent-name="${escapeHtml(game.opponent || "")}">Save</button>
+                        <button type="button" class="button button-outline" data-scorecard-inline-cancel="${escapeHtml(game.match_score_id)}">Cancel</button>
                         <button type="button" class="button button-outline" data-scorecard-remove="${escapeHtml(game.match_score_id)}">Remove</button>
-                      </form>
+                      </span>
                     </li>`;
   };
 
@@ -1070,18 +1048,8 @@ async function renderSltcScorecardsPage(supabase, profile) {
         ${
           hasMatches
             ? `<p class="member-note"><strong>Matches:</strong></p><ul class="sltc-scorecard-games">${fixtures
-                .map((game) => gameHtml(game, true))
+                .map((game) => gameHtml(game, isAdmin))
                 .join("")}</ul>`
-            : ""
-        }
-        ${
-          isAdmin
-            ? `
-        <form data-scorecard-add-team-form data-event-id="${escapeHtml(card.event_id)}" class="sltc-scorecard-edit-form">
-          <label><span>Team name</span><input name="team_name" type="text" maxlength="120" placeholder="For a team with no group" /></label>
-          <label><span>Existing group (optional)</span><select name="group_id"><option value="">No group — ad-hoc team</option>${adminGroupOptions}</select></label>
-          <button type="submit" class="button button-outline">Add team entry</button>
-        </form>`
             : ""
         }
       </section>`;
@@ -1166,15 +1134,58 @@ export function connectSltcScorecardControls(supabase, onChange = () => {}) {
       await onChange();
       return;
     }
-    const editToggle = event.target.closest("[data-scorecard-edit-toggle]");
-    if (editToggle) {
-      const panel = page.querySelector(
-        `[data-scorecard-edit-panel="${CSS.escape(editToggle.dataset.scorecardEditToggle)}"]`,
-      );
-      if (panel) {
-        panel.hidden = !panel.hidden;
-        editToggle.textContent = panel.hidden ? "Edit" : "Close";
+    const inlineToggle = event.target.closest("[data-scorecard-inline-toggle]");
+    if (inlineToggle) {
+      const item = inlineToggle.closest("li");
+      const scoreText = item?.querySelector("[data-scorecard-score-text]");
+      const editor = item?.querySelector("[data-scorecard-inline-editor]");
+      const input = editor?.querySelector("[data-scorecard-inline-input]");
+      if (scoreText) scoreText.hidden = true;
+      if (editor) editor.hidden = false;
+      inlineToggle.hidden = true;
+      input?.focus();
+      input?.select();
+      return;
+    }
+    const inlineCancel = event.target.closest("[data-scorecard-inline-cancel]");
+    if (inlineCancel) {
+      const item = inlineCancel.closest("li");
+      const scoreText = item?.querySelector("[data-scorecard-score-text]");
+      const editor = item?.querySelector("[data-scorecard-inline-editor]");
+      const toggle = item?.querySelector("[data-scorecard-inline-toggle]");
+      if (scoreText) scoreText.hidden = false;
+      if (editor) editor.hidden = true;
+      if (toggle) toggle.hidden = false;
+      return;
+    }
+    const inlineSave = event.target.closest("[data-scorecard-inline-save]");
+    if (inlineSave) {
+      const item = inlineSave.closest("li");
+      const input = item?.querySelector("[data-scorecard-inline-input]");
+      let games;
+      try {
+        games = parseSltcGameScores(input?.value || "", 11);
+      } catch (parseError) {
+        setStatus(parseError.message, true);
+        return;
       }
+      const { error } = await supabase.rpc(
+        "community_update_sltc_match_score",
+        {
+          target_match_score_id: Number(inlineSave.dataset.scorecardInlineSave),
+          new_player_name: inlineSave.dataset.playerName || "",
+          new_opponent_name: inlineSave.dataset.opponentName || "",
+          new_score_points: 0,
+          new_player_won: null,
+          new_games: games,
+        },
+      );
+      if (error) {
+        saveFailed("save score", error);
+        return;
+      }
+      setStatus("Score saved.");
+      await onChange();
       return;
     }
     const removeButton = event.target.closest("[data-scorecard-remove]");
@@ -1197,48 +1208,6 @@ export function connectSltcScorecardControls(supabase, onChange = () => {}) {
 
   page.addEventListener("submit", async (event) => {
     const form = event.target;
-
-    const editForm = form.closest?.("[data-scorecard-edit-form]");
-    if (editForm) {
-      event.preventDefault();
-      const data = new FormData(editForm);
-      const gamesText = String(data.get("game_scores") || "").trim();
-      let parsedGames = null;
-      if (gamesText) {
-        try {
-          parsedGames = parseSltcGameScores(gamesText, 11);
-        } catch (parseError) {
-          setStatus(parseError.message, true);
-          return;
-        }
-      } else if (String(data.get("points") ?? "").trim() === "") {
-        setStatus("Enter game scores, or a points value.", true);
-        return;
-      }
-      const { error } = await supabase.rpc(
-        "community_update_sltc_match_score",
-        {
-          target_match_score_id: Number(editForm.dataset.matchScoreId),
-          new_player_name: String(data.get("player_name") || ""),
-          new_opponent_name: String(data.get("opponent_name") || ""),
-          new_score_points: Number(data.get("points") || 0),
-          new_player_won:
-            String(data.get("result") || "") === "won"
-              ? true
-              : String(data.get("result") || "") === "lost"
-                ? false
-                : null,
-          new_games: parsedGames,
-        },
-      );
-      if (error) {
-        saveFailed("save game", error);
-        return;
-      }
-      setStatus("Game saved.");
-      await onChange();
-      return;
-    }
 
     const addForm = form.closest?.("[data-scorecard-add-form]");
     if (addForm) {
