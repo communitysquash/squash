@@ -25,7 +25,7 @@ function renderInboxMessage(message) {
   return `
     <details class="message-item${message.read_at ? "" : " is-unread"}${message.pinned_at ? " is-pinned" : ""}">
       <summary>
-        <button type="button" class="button button-outline message-pin-button" data-message-pin="${escapeHtml(message.message_id)}" data-pinned="${message.pinned_at ? "true" : "false}">${message.pinned_at ? "Unpin" : "Pin"}</button>
+        <button type="button" class="button button-outline message-pin-button" data-message-pin="${escapeHtml(message.message_id)}" data-pinned="${message.pinned_at ? "true" : "false"}">${message.pinned_at ? "Unpin" : "Pin"}</button>
         <span class="message-item-heading">
           ${message.pinned_at ? `<span class="message-pinned-flag">Pinned</span>` : ""}
           <strong>${escapeHtml(message.kind === "system" ? "System" : message.sender_name || "Member")} · ${escapeHtml(message.subject)}</strong>
