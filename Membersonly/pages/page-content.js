@@ -11,6 +11,7 @@ import {
   getActiveGroupProfileId,
   renderGroupProfilePage,
   renderGroupsPage,
+  resetGroupEntered,
   setActiveGroupProfile,
 } from "./members/groups.js";
 import {
@@ -64,6 +65,6 @@ export async function renderMemberPage(section, page, supabase, user, profile) {
 }
 
 export { connectCommunityControls, setActiveForumThread };
-export { connectGroupsControls, getActiveGroupProfileId, setActiveGroupProfile };
+export { connectGroupsControls, getActiveGroupProfileId, resetGroupEntered, setActiveGroupProfile };
 export { connectMessagesControls };
 export { connectMemberPointsControls };

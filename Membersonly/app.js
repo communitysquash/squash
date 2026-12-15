@@ -20,6 +20,7 @@ import {
   setActiveForumThread,
   connectMemberPointsControls,
   renderMemberPage,
+  resetGroupEntered,
 } from "./pages/page-content.js";
 import {
   connectMemberAccountControls,
@@ -369,6 +370,9 @@ async function renderContent() {
     section.id === "stats" && activeStatsPageOverride === "points"
       ? { id: "points", label: "Community Points" }
       : navigationPage;
+  if (!(section.id === "members" && navigationPage?.id === "group-profile")) {
+    void resetGroupEntered(supabase);
+  }
   if (section.id === "racketball") {
     try {
       await loadCoachSessionPages(supabase, { force: true });

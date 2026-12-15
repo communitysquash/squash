@@ -46,6 +46,11 @@ async function applyGroupBrand(supabase) {
   }
 }
 
+export async function resetGroupEntered(supabase) {
+  groupEntered = false;
+  await applyGroupBrand(supabase);
+}
+
 export function getActiveGroupProfileId() {
   return activeGroupProfileId;
 }
@@ -120,6 +125,7 @@ export async function renderGroupProfilePage(supabase, profile) {
     activeGroupId = null;
     activeGroupProfileId = null;
     groupEntered = false;
+    await applyGroupBrand(supabase);
     return renderGroupsList(supabase, profile);
   }
 
@@ -963,6 +969,7 @@ export async function renderGroupProfilePage(supabase, profile) {
 }
 
 async function renderGroupsList(supabase, profile) {
+  await resetGroupEntered(supabase);
   const [groups, myRequests, canCreate] = await Promise.all([
     rpcData(supabase, "community_list_groups"),
     rpcData(supabase, "community_my_group_requests").catch(() => []),
