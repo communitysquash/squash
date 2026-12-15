@@ -3037,7 +3037,8 @@ a.friends-card-name:focus-visible {
 .titles-heading-button,
 .friends-chat-name-link,
 .friends-chat-sender-link,
-.friends-drawer-title-button {
+.friends-drawer-title-button,
+.platform-online-name {
   background: none;
   border: 0;
   color: inherit;
@@ -3056,7 +3057,9 @@ a.friends-card-name:focus-visible {
 .friends-chat-sender-link:hover,
 .friends-chat-sender-link:focus-visible,
 .friends-drawer-title-button:hover,
-.friends-drawer-title-button:focus-visible {
+.friends-drawer-title-button:focus-visible,
+.platform-online-name:hover,
+.platform-online-name:focus-visible {
   color: #39a9ff;
   text-decoration: underline;
 }
@@ -3068,6 +3071,91 @@ a.friends-card-name:focus-visible {
 
 .forum-author-name.forum-author-link {
   font-size: 11px;
+}
+
+.platform-stats {
+  background: rgba(8, 15, 24, 0.55);
+  border-top: 1px solid rgba(145, 162, 186, 0.14);
+  position: relative;
+}
+
+.platform-stats[hidden] {
+  display: none;
+}
+
+.platform-stats-inner {
+  align-items: center;
+  color: #91a2ba;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 6px 18px;
+  padding: 6px 16px;
+  position: relative;
+}
+
+.platform-stats-inner strong {
+  color: #edf4ff;
+}
+
+.platform-online-button {
+  background: none;
+  border: 0;
+  color: #39a9ff;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+}
+
+.platform-online-button:hover,
+.platform-online-button:focus-visible {
+  text-decoration: underline;
+}
+
+.platform-online-panel {
+  background: #0b1420;
+  border: 1px solid rgba(145, 162, 186, 0.35);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  position: absolute;
+  right: 16px;
+  top: calc(100% + 6px);
+  width: min(320px, 92vw);
+  z-index: 130;
+}
+
+.platform-online-panel[hidden] {
+  display: none;
+}
+
+.platform-online-list {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.platform-online-list li {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.platform-online-list .friends-presence-dot {
+  background: #d5ff3f;
+  box-shadow: 0 0 6px rgba(213, 255, 63, 0.8);
+}
+
+.platform-admin-flag {
+  color: #39a9ff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .forum-author-title,

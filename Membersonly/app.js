@@ -43,6 +43,12 @@ const elements = {
   sectionTabs: document.querySelector("#section-navigation"),
   pageTabs: document.querySelector("#page-navigation"),
   pageContent: document.querySelector("#page-content"),
+  platformStats: document.querySelector("#platform-stats"),
+  platformRegistered: document.querySelector("#platform-registered-count"),
+  platformOnlineCount: document.querySelector("#platform-online-count"),
+  platformPeak: document.querySelector("#platform-peak-count"),
+  platformOnlineButton: document.querySelector("#platform-online-button"),
+  platformOnlinePanel: document.querySelector("#platform-online-panel"),
 };
 
 const loginPath = "../loginsystem/index.html?view=login";
@@ -122,6 +128,92 @@ async function refreshMessageBadge() {
     badge.hidden = true;
     button.classList.remove("has-unread");
   }
+}
+
+let platformPanelOpen = false;
+
+async function renderOnlineMembers() {
+  const panel = elements.platformOnlinePanel;
+  if (!panel) return;
+  try {
+    const { data, error } = await supabase.rpc(
+      "community_list_online_members",
+    );
+    if (error) throw error;
+    const members = data || [];
+    panel.innerHTML = members.length
+      ? `<ul class="platform-online-list">${members
+          .map(
+            (member) => `
+              <li>
+                <span class="friends-presence-dot" aria-hidden="true"></span>
+                ${
+                  member.player_key
+                    ? `<button type="button" class="platform-online-name" data-player-profile-key="${escapeHtml(member.player_key)}">${escapeHtml(member.display_name || "Member")}</button>`
+                    : `<strong>${escapeHtml(member.display_name || "Member")}</strong>`
+                }
+                ${member.is_admin ? `<span class="platform-admin-flag">Admin</span>` : ""}
+              </li>`,
+          )
+          .join("")}</ul>`
+      : `<p class="member-note">No one is online right now.</p>`;
+  } catch {
+    panel.innerHTML = `<p class="member-note">Online list unavailable.</p>`;
+  }
+}
+
+function setPlatformPanelOpen(open) {
+  if (!elements.platformOnlinePanel || !elements.platformOnlineButton) return;
+  platformPanelOpen = open;
+  elements.platformOnlinePanel.hidden = !open;
+  elements.platformOnlineButton.setAttribute("aria-expanded", String(open));
+  if (open) renderOnlineMembers();
+}
+
+async function refreshPlatformStats() {
+  if (!elements.platformStats) return;
+  try {
+    const { data, error } = await supabase.rpc("community_platform_stats");
+    if (error) throw error;
+    const stats = data?.[0];
+    if (!stats) throw new Error("Platform stats unavailable");
+    elements.platformStats.hidden = false;
+    elements.platformRegistered.textContent = Number(
+      stats.registered_count,
+    ).toLocaleString();
+    elements.platformOnlineCount.textContent = Number(
+      stats.online_count,
+    ).toLocaleString();
+    elements.platformPeak.textContent = Number(
+      stats.peak_today,
+    ).toLocaleString();
+    if (platformPanelOpen) await renderOnlineMembers();
+  } catch {
+    elements.platformStats.hidden = true;
+  }
+}
+
+function connectPlatformStats() {
+  const button = elements.platformOnlineButton;
+  if (!button || button.dataset.connected) return;
+  button.dataset.connected = "true";
+  button.addEventListener("click", () =>
+    setPlatformPanelOpen(!platformPanelOpen),
+  );
+  document.addEventListener("click", (event) => {
+    if (event.target.closest("[data-player-profile-key]")) {
+      setPlatformPanelOpen(false);
+      return;
+    }
+    if (platformPanelOpen && !event.target.closest("#platform-stats")) {
+      setPlatformPanelOpen(false);
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && platformPanelOpen) {
+      setPlatformPanelOpen(false);
+    }
+  });
 }
 
 function renderHeader() {
@@ -787,7 +879,9 @@ function startBadgeRefresh() {
   const refresh = () => {
     refreshMessageBadge();
     refreshFriendsBadges(supabase);
+    refreshPlatformStats();
   };
+  refresh();
   badgeTimer = setInterval(refresh, 15000);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") refresh();
@@ -848,6 +942,7 @@ async function startMemberSite() {
   renderHeader();
   initFriendsDrawer(supabase, currentUser.id);
   startPresenceHeartbeat();
+  connectPlatformStats();
   startBadgeRefresh();
   await renderContent();
 
