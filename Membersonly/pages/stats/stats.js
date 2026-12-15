@@ -683,7 +683,7 @@ async function renderSltcPage(supabase, rows, profile = null) {
       return row.squad_points
         .map(
           (player) =>
-            `${player.name} ${player.points}${player.played != null ? `/${player.played}` : ""}`,
+            `${player.name} ${player.points}${player.played != null ? `/${player.played}` : ""}${player.weeks != null ? ` (${player.weeks} wk${player.weeks === 1 ? "" : "s"})` : ""}`,
         )
         .join(" · ");
     }
@@ -807,7 +807,7 @@ async function renderSltcScorecardsPage(supabase, profile) {
       return row.squad_points
         .map(
           (player) =>
-            `${player.name} ${player.points}${player.played != null ? `/${player.played}` : ""}`,
+            `${player.name} ${player.points}${player.played != null ? `/${player.played}` : ""}${player.weeks != null ? ` (${player.weeks} wk${player.weeks === 1 ? "" : "s"})` : ""}`,
         )
         .join(" · ");
     }
@@ -847,6 +847,7 @@ async function renderSltcScorecardsPage(supabase, profile) {
   const eventSeasons = new Set(
     scorecards.map((card) => card.season).filter(Boolean),
   );
+  const computeSeasons = [...eventSeasons];
   const olderSeasons = [
     ...new Set(
       standings
@@ -1016,12 +1017,17 @@ async function renderSltcScorecardsPage(supabase, profile) {
           <p class="member-copy">Pick an event or an older season below: teams are ranked top to bottom with their players and the matches they played. Everything here is built from the database.</p>
           ${
             isAdmin
-              ? `<p class="member-copy">Site admin editing is on: edit any game's player, opponent and points, add missing games or teams, or fill missing player points/played on older seasons — every save goes straight to the database.</p>`
+              ? `<p class="member-copy">Site admin editing is on: edit any game's player, opponent and points, add missing games or teams, or fill missing player points/played on older seasons — every save goes straight to the database. When a season's scorecards are filled, use Compute below to rebuild that season's stats from them.</p>`
               : ""
           }
         </div>
       </div>
       <p id="sltc-scorecard-status" class="member-note" role="status" aria-live="polite"></p>
+      ${
+        isAdmin && computeSeasons.length
+          ? `<p>${computeSeasons.map((season) => `<button type="button" class="button button-outline" data-compute-season="${escapeHtml(season)}">Compute ${escapeHtml(season)} stats</button>`).join(" ")}</p><p class="member-note">Compute rebuilds the season's team totals, placements and player points/played/weeks from every filled scorecard date in it, replacing the old snapshot for those teams. Older seasons with no scorecards stay as they are.</p>`
+          : ""
+      }
       ${
         options.length
           ? `<div class="points-graph-competitions sltc-scorecard-select" role="group" aria-label="SLTC event or season">${options
@@ -1064,6 +1070,20 @@ export function connectSltcScorecardControls(supabase, onChange = () => {}) {
       page.querySelectorAll("[data-scorecard-panel]").forEach((panel) => {
         panel.hidden = panel.dataset.scorecardPanel !== activeScorecardKey;
       });
+      return;
+    }
+    const computeButton = event.target.closest("[data-compute-season]");
+    if (computeButton) {
+      const { data, error } = await supabase.rpc(
+        "community_compute_sltc_season",
+        { target_season: computeButton.dataset.computeSeason },
+      );
+      if (error) {
+        saveFailed("compute season", error);
+        return;
+      }
+      setStatus(`Season computed — ${Number(data || 0)} teams updated.`);
+      await onChange();
       return;
     }
     const removeButton = event.target.closest("[data-scorecard-remove]");
