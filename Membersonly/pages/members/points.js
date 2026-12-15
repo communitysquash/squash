@@ -52,7 +52,7 @@ function renderPointsActivity(activity, error, showAllHistory) {
               ${climbedRank && gained > 0 ? `<strong>Community leaderboard climb: #${formatPoints(item.previous_rank)} → #${formatPoints(item.new_rank)}</strong>` : ""}
               ${competitions.map((event) => `
                 <span class="points-history-event">
-                  ${escapeHtml(competitionName(event.competition))}: +${formatPoints(event.points_gained)} ${escapeHtml(competitionPointsLabel(event.competition))}
+                  ${escapeHtml(competitionName(event.competition))}${event.title ? ` — ${escapeHtml(event.title)}` : ""}: +${formatPoints(event.points_gained)} ${escapeHtml(competitionPointsLabel(event.competition))}
                   ${Number.isInteger(Number(event.previous_rank)) && Number.isInteger(Number(event.new_rank)) && Number(event.new_rank) > 0 && Number(event.new_rank) < Number(event.previous_rank)
                     ? `· ${escapeHtml(event.season || "Season")} rank #${formatPoints(event.previous_rank)} → #${formatPoints(event.new_rank)}`
                     : ""}
@@ -95,13 +95,13 @@ function renderCompetitionBreakdown(competitions) {
           </summary>
           <div class="table-wrap">
             <table class="member-table points-season-table">
-              <thead><tr><th scope="col">Season</th><th scope="col">Community Points earned</th></tr></thead>
+              <thead><tr><th scope="col">${competition.competition === "Titles" ? "Title" : "Season"}</th><th scope="col">Community Points earned</th></tr></thead>
               <tbody>
                 ${(competition.seasons || []).map((season) => `
                   <tr><td>${escapeHtml(season.season)}</td><td>${formatPoints(season.points)}</td></tr>
                 `).join("")}
               </tbody>
-              <tfoot><tr><th scope="row">Community Points from competition</th><th>${formatPoints(competition.total_points)}</th></tr></tfoot>
+              <tfoot><tr><th scope="row">Community Points from ${competition.competition === "Titles" ? "titles" : "competition"}</th><th>${formatPoints(competition.total_points)}</th></tr></tfoot>
             </table>
           </div>
         </details>
