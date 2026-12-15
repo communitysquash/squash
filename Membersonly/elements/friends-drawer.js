@@ -467,7 +467,7 @@ async function renderChat(supabase, { preserveScroll = false } = {}) {
     return;
   }
 
-  if (canChat === null) {
+  if (canChat !== true) {
     try {
       canChat =
         (await rpcData(supabase, "community_can_use", {

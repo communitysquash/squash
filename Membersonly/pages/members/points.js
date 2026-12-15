@@ -280,21 +280,22 @@ async function refreshGraph(supabase) {
   }
 
   try {
+    const [ownRows, ...peerRows] = await Promise.all([
+      fetchGraphSeries(supabase, graphOwnPlayerKey),
+      ...graphPeers.map((peer) => fetchGraphSeries(supabase, peer.playerKey)),
+    ]);
     const seriesList = [
       {
         name: "You",
         color: GRAPH_COLORS[0],
-        points: cumulativePoints(await fetchGraphSeries(supabase, graphOwnPlayerKey)),
+        points: cumulativePoints(ownRows),
       },
-    ];
-    for (let index = 0; index < graphPeers.length; index++) {
-      const peer = graphPeers[index];
-      seriesList.push({
+      ...graphPeers.map((peer, index) => ({
         name: peer.name,
         color: GRAPH_COLORS[(index + 1) % GRAPH_COLORS.length],
-        points: cumulativePoints(await fetchGraphSeries(supabase, peer.playerKey)),
-      });
-    }
+        points: cumulativePoints(peerRows[index]),
+      })),
+    ];
     const hasData = seriesList.some((series) => series.points.length);
     chartElement.innerHTML = hasData
       ? buildGraphSvg(seriesList)
@@ -517,6 +518,13 @@ export function connectMemberPointsControls(supabase, onChange) {
       const select = document.querySelector("#points-graph-friend-select");
       const playerKey = select?.value || "";
       const name = select?.selectedOptions?.[0]?.textContent?.trim() || "Friend";
+      if (graphPeers.length >= 8) {
+        const chartElement = document.querySelector("#points-graph-chart");
+        if (chartElement) {
+          chartElement.innerHTML = `<p class="member-note">The graph compares up to 8 friends at a time — remove someone from the legend to add another.</p>`;
+        }
+        return;
+      }
       if (
         playerKey &&
         !graphPeers.some((peer) => peer.playerKey === playerKey)

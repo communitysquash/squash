@@ -27,12 +27,6 @@ function formatDateTime(value) {
     : date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 }
 
-export function resetGroupsView() {
-  activeGroupId = null;
-  activeGroupProfileId = null;
-  groupProfileTab = "overview";
-}
-
 async function rpcData(supabase, fn, args = {}) {
   const { data, error } = await supabase.rpc(fn, args);
   if (error) throw error;

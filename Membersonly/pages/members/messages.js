@@ -194,7 +194,9 @@ export function connectMessagesControls(supabase, onChange = () => {}) {
         alert(`Could not ${pinned ? "pin" : "unpin"}: ${error.message}`);
         return;
       }
+      const scrollY = window.scrollY;
       await onChange();
+      window.scrollTo(0, scrollY);
       return;
     }
 
