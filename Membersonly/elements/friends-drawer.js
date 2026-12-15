@@ -260,6 +260,8 @@ async function renderGroupChat(supabase, { preserveScroll = false } = {}) {
   const wasNearBottom = scrollElement
     ? scrollElement.scrollHeight - scrollElement.scrollTop - scrollElement.clientHeight < 80
     : true;
+  const prevScrollTop = scrollElement ? scrollElement.scrollTop : 0;
+  const prevScrollHeight = scrollElement ? scrollElement.scrollHeight : 0;
 
   let messages = [];
   let chat = null;
@@ -353,8 +355,15 @@ async function renderGroupChat(supabase, { preserveScroll = false } = {}) {
   restoreChatFocus(focusState);
 
   const scroller = bodyElement.querySelector(".friends-chat-messages");
-  if (scroller && (!preserveScroll || wasNearBottom)) {
-    scroller.scrollTop = scroller.scrollHeight;
+  if (scroller) {
+    if (!preserveScroll || wasNearBottom) {
+      scroller.scrollTop = scroller.scrollHeight;
+    } else if (prevScrollHeight) {
+      scroller.scrollTop = Math.max(
+        0,
+        scroller.scrollHeight - (prevScrollHeight - prevScrollTop),
+      );
+    }
   }
 
   if (!drawerElement.classList.contains("is-minimised")) {
@@ -371,6 +380,8 @@ async function renderChat(supabase, { preserveScroll = false } = {}) {
   const wasNearBottom = scrollElement
     ? scrollElement.scrollHeight - scrollElement.scrollTop - scrollElement.clientHeight < 80
     : true;
+  const prevScrollTop = scrollElement ? scrollElement.scrollTop : 0;
+  const prevScrollHeight = scrollElement ? scrollElement.scrollHeight : 0;
 
   let messages = [];
   try {
@@ -445,8 +456,15 @@ async function renderChat(supabase, { preserveScroll = false } = {}) {
   restoreChatFocus(focusState);
 
   const scroller = bodyElement.querySelector(".friends-chat-messages");
-  if (scroller && (!preserveScroll || wasNearBottom)) {
-    scroller.scrollTop = scroller.scrollHeight;
+  if (scroller) {
+    if (!preserveScroll || wasNearBottom) {
+      scroller.scrollTop = scroller.scrollHeight;
+    } else if (prevScrollHeight) {
+      scroller.scrollTop = Math.max(
+        0,
+        scroller.scrollHeight - (prevScrollHeight - prevScrollTop),
+      );
+    }
   }
 
   if (!chatPlayerKey && !drawerElement.classList.contains("is-minimised")) {
