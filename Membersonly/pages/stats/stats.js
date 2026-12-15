@@ -1945,7 +1945,7 @@ export function connectSltcEnterResultsControls(supabase) {
       player_name: p1Resolved.name,
       opponent_user_id: p2Resolved.user_id,
       opponent_name: p2Resolved.name,
-      opponent_entry_id: p2Resolved.name ? null : p2EntryTeam?.entry_id || null,
+      opponent_entry_id: p2EntryTeam?.entry_id || null,
       game_scores: games,
     });
     if (error) {

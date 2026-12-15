@@ -763,7 +763,7 @@ function connectSltcResultsControls(supabase, onChange = () => {}) {
         player_name: playerName || null,
         opponent_user_id: opponentName ? null : opponentUserId || null,
         opponent_name: opponentName || null,
-        opponent_entry_id: opponentName ? null : opponentEntryId || null,
+        opponent_entry_id: opponentEntryId || null,
         game_scores: gameScores,
       });
       if (error) {
