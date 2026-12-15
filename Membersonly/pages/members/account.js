@@ -116,7 +116,7 @@ export async function renderMemberAccount(supabase, user, profile) {
 
         <section class="member-panel account-titles-panel" aria-labelledby="account-titles-title">
           <div class="member-kicker">PLAYER PROFILE</div>
-          <h2 id="account-titles-title">Your titles</h2>
+          <h2 id="account-titles-title">${profile.player_key || profile.role === "admin" ? `<button type="button" class="titles-heading-button" data-page-id="my-titles" title="View your unlocked and locked titles">Your titles</button>` : "Your titles"}</h2>
           ${
             titlesResult.error
               ? '<p class="member-error">Your titles could not be loaded. Please check that migrations 041 and 042 have been applied.</p>'
@@ -134,9 +134,7 @@ export async function renderMemberAccount(supabase, user, profile) {
                     <button class="button button-outline" type="submit" ${titles.length ? "" : "disabled"}>Save title</button>
                     <p class="account-form-status member-note" role="status" aria-live="polite"></p>
                   </form>
-                  ${titles.length
-                    ? `<ul class="account-request-list">${titles.map((title) => `<li><span><strong>${escapeHtml(title.title)}</strong><small>${title.awarded_at ? `Unlocked ${escapeHtml(new Date(title.awarded_at).toLocaleDateString())}` : "Unlocked for administrators"}</small></span><strong>${title.awarded_at ? `${escapeHtml(Number(title.community_points).toLocaleString())} CP` : "Admin access"}</strong></li>`).join("")}</ul>`
-                    : ""}
+                  <p><button type="button" class="button button-outline" data-page-id="my-titles">View your titles — unlocked and still to earn</button></p>
                 `
                 : '<p class="member-note">A linked player profile is required to unlock and select titles.</p>'
           }
@@ -257,6 +255,65 @@ export async function renderMemberAccount(supabase, user, profile) {
           }
         </section>
       </div>
+    </section>
+  `;
+}
+
+export async function renderMyTitles(supabase, user, profile) {
+  const { data: rows, error } = await supabase.rpc(
+    "community_my_title_catalog",
+  );
+  if (error) {
+    console.error("Title catalogue load failed:", error.message);
+  }
+  const allTitles = rows || [];
+  const unlocked = allTitles.filter((title) => title.is_unlocked);
+  const locked = allTitles.filter((title) => !title.is_unlocked);
+  const earnedPoints = unlocked.reduce(
+    (total, title) =>
+      total + (title.awarded_at ? Number(title.community_points || 0) : 0),
+    0,
+  );
+  const unlockedItem = (title) =>
+    `<li><span><strong>${escapeHtml(title.title)}</strong><small>${title.awarded_at ? `Unlocked ${escapeHtml(new Date(title.awarded_at).toLocaleDateString())}` : "Admin access"}${title.is_selected ? " · Shown on your player profile" : ""}</small></span><strong>${title.awarded_at ? `${escapeHtml(Number(title.community_points).toLocaleString())} CP` : "Admin access"}</strong></li>`;
+  const lockedItem = (title) =>
+    `<li><span><strong>${escapeHtml(title.title)}</strong><small>Not yet unlocked</small></span><strong>${escapeHtml(Number(title.community_points).toLocaleString())} CP</strong></li>`;
+
+  return `
+    <section class="member-page" aria-labelledby="my-titles-title">
+      <header class="member-heading">
+        <div>
+          <p class="member-eyebrow">MEMBERS AREA</p>
+          <h1 id="my-titles-title">Your titles</h1>
+          <p class="member-copy">Titles are earned through your achievements and good deeds within the Squash community. Choose which unlocked title is shown on your player profile from My Account.</p>
+          <p><button type="button" class="button button-outline" data-page-id="my-account">← Back to My Account</button></p>
+        </div>
+      </header>
+
+      ${
+        error
+          ? `<section class="member-panel"><p class="member-error">Your titles could not be loaded. Please check that migration 095 has been applied.</p></section>`
+          : `
+      <div class="member-grid account-grid">
+        <section class="member-panel" aria-labelledby="unlocked-titles-title">
+          <div class="member-kicker">UNLOCKED</div>
+          <h2 id="unlocked-titles-title">Unlocked titles</h2>
+          <p class="member-note">${unlocked.length} of ${allTitles.length} titles unlocked · ${earnedPoints.toLocaleString()} Title Community Points earned</p>
+          ${
+            profile.player_key || profile.role === "admin"
+              ? ""
+              : '<p class="member-note">A linked player profile is required to unlock titles.</p>'
+          }
+          ${unlocked.length ? `<ul class="account-request-list">${unlocked.map(unlockedItem).join("")}</ul>` : '<p class="member-copy">No titles unlocked yet. They will appear here as you earn them.</p>'}
+        </section>
+
+        <section class="member-panel" aria-labelledby="locked-titles-title">
+          <div class="member-kicker">STILL TO EARN</div>
+          <h2 id="locked-titles-title">Titles not yet unlocked</h2>
+          ${locked.length ? `<ul class="account-request-list">${locked.map(lockedItem).join("")}</ul>` : '<p class="member-copy">You have unlocked every title. Impressive!</p>'}
+        </section>
+      </div>`
+      }
     </section>
   `;
 }

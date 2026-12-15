@@ -1,6 +1,6 @@
 import { renderPageContent as renderPublicPageContent } from "../../Public/pages/page-content.js";
 import { renderAdminPage } from "../../Admin/admin.js";
-import { renderMemberAccount } from "./members/account.js";
+import { renderMemberAccount, renderMyTitles } from "./members/account.js";
 import {
   connectCommunityControls,
   renderCommunityPage,
@@ -27,6 +27,10 @@ import { renderStatsPage } from "./stats/stats.js";
 export async function renderMemberPage(section, page, supabase, user, profile) {
   if (section.id === "members" && page.id === "my-account") {
     return renderMemberAccount(supabase, user, profile);
+  }
+
+  if (section.id === "members" && page.id === "my-titles") {
+    return renderMyTitles(supabase, user, profile);
   }
 
   if (section.id === "members" && page.id === "my-competitions") {

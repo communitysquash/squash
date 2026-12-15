@@ -7,6 +7,7 @@ export const sections = [
     label: "Members",
     pages: [
       { id: "my-account", label: "My Account" },
+      { id: "my-titles", label: "Your Titles", tabHidden: true },
       { id: "my-competitions", label: "My Competitions" },
       { id: "friends", label: "Friends" },
       { id: "groups", label: "Groups" },

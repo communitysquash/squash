@@ -3363,6 +3363,22 @@ a.friends-card-name:focus-visible {
   width: 16px;
 }
 
+.titles-heading-button {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-align: left;
+}
+
+.titles-heading-button:hover,
+.titles-heading-button:focus-visible {
+  color: #39a9ff;
+  text-decoration: underline;
+}
+
 .level-badge {
   align-items: center;
   background: #d5ff3f;
