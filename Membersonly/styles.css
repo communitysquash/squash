@@ -3094,10 +3094,6 @@ a.friends-card-name:focus-visible {
 }
 
 @media (max-width: 980px) {
-  .header-main:has(> #platform-stats:not([hidden])) {
-    grid-template-columns: 1fr;
-  }
-
   .header-main:has(> #platform-stats:not([hidden])) .account-area {
     justify-self: end;
     width: min(190px, 100%);
