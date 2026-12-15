@@ -24,6 +24,8 @@ let groupChatName = "";
 let groupChatMembers = [];
 let canCreateGroupChat = null;
 let lastUnreadTotal = 0;
+let lastDirectUnread = 0;
+let lastGroupUnread = 0;
 
 function levelBadgeHtml(level) {
   const value = Number(level);
@@ -563,15 +565,37 @@ async function toggleDrawer(supabase) {
 function applyUnreadBadges() {
   const drawerBadge = document.querySelector("#friends-drawer-unread");
   const buttonBadge = document.querySelector("#friends-unread-badge");
+  const drawerButton = document.querySelector("#friends-drawer-button");
   const drawerOpen = Boolean(drawerElement && !drawerElement.hidden);
   const label = lastUnreadTotal > 99 ? "99+" : String(lastUnreadTotal);
+  const directText = `${lastDirectUnread} unread chat${lastDirectUnread === 1 ? "" : "s"}`;
+  const groupText = `${lastGroupUnread} unread group chat${lastGroupUnread === 1 ? "" : "s"}`;
+  const breakdown =
+    lastDirectUnread && lastGroupUnread
+      ? `${directText}, ${groupText}`
+      : lastGroupUnread
+        ? groupText
+        : directText;
   if (drawerBadge) {
     drawerBadge.hidden = !drawerOpen || lastUnreadTotal === 0;
     drawerBadge.textContent = label;
+    drawerBadge.title = lastUnreadTotal ? breakdown : "";
   }
   if (buttonBadge) {
     buttonBadge.hidden = drawerOpen || lastUnreadTotal === 0;
     buttonBadge.textContent = label;
+    buttonBadge.title = lastUnreadTotal ? breakdown : "";
+  }
+  if (drawerButton) {
+    drawerButton.title = lastUnreadTotal
+      ? `Friends — ${breakdown}`
+      : "Friends";
+    drawerButton.setAttribute(
+      "aria-label",
+      lastUnreadTotal
+        ? `Open friends list, ${breakdown}`
+        : "Open friends list",
+    );
   }
 }
 
@@ -585,22 +609,27 @@ export async function refreshFriendsOnlineCount(supabase) {
       badge.hidden = onlineCount === 0;
       badge.textContent = onlineCount ? `${onlineCount} online` : "";
     }
-    let unreadTotal = (friends || []).reduce(
+    let directUnread = (friends || []).reduce(
       (total, friend) => total + Number(friend.unread_count || 0),
       0,
     );
+    let groupUnread = 0;
     try {
       const chats = await rpcData(supabase, "community_list_my_group_chats");
-      unreadTotal += (chats || []).reduce(
+      groupUnread = (chats || []).reduce(
         (total, chat) => total + Number(chat.unread_count || 0),
         0,
       );
     } catch {
       // Group chats may not be migrated yet; friends total still shows.
     }
-    lastUnreadTotal = unreadTotal;
+    lastDirectUnread = directUnread;
+    lastGroupUnread = groupUnread;
+    lastUnreadTotal = directUnread + groupUnread;
     applyUnreadBadges();
   } catch {
+    lastDirectUnread = 0;
+    lastGroupUnread = 0;
     lastUnreadTotal = 0;
     if (badge) badge.hidden = true;
     applyUnreadBadges();
