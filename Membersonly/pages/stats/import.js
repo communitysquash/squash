@@ -901,6 +901,10 @@ export async function buildCompetitionImport(sources = null) {
   let sheetCount = 0;
 
   for (const competition of competitionsWithSources(sources)) {
+    // SLTC points now come from the scorecard system (migration
+    // 131): the import must not read its sheet or rewrite its
+    // rows. The database import also preserves 'sltc' rows.
+    if (competition.id === "sltc") continue;
     for (const season of competition.seasons) {
       const rows = await fetchSeasonRows(competition, season);
       sheetCount += 1;
