@@ -486,6 +486,18 @@ async function loadSltcEntriesPanel(supabase) {
     console.error("SLTC events load failed:", error.message);
   }
 
+  let groups = [];
+  try {
+    const { data, error } = await supabase.rpc("community_list_groups");
+    if (!error) groups = data || [];
+  } catch {}
+  const groupOptions = groups
+    .map(
+      (group) =>
+        `<option value="${escapeHtml(group.group_id)}">${escapeHtml(group.name)}</option>`,
+    )
+    .join("");
+
   const eventSections = await Promise.all(
     events.map(async (event) => {
       let entries = [];
@@ -535,11 +547,22 @@ async function loadSltcEntriesPanel(supabase) {
                     <small>Entered by ${escapeHtml(entry.entered_by_name || "a group admin")} · ${escapeHtml(new Date(entry.entered_at).toLocaleDateString([], { dateStyle: "medium" }))}</small></span>
                     <span>${(entry.squad_names || []).map(escapeHtml).join(", ")}</span>
                     ${totalsByEntry.has(entry.entry_id) ? `<span><strong>${escapeHtml(totalsByEntry.get(entry.entry_id).pts)} pts</strong> from ${escapeHtml(totalsByEntry.get(entry.entry_id).games)} games</span>` : ""}
+                    <form data-admin-sltc-score-form data-event-id="${escapeHtml(event.event_id)}" data-entry-id="${escapeHtml(entry.entry_id)}" class="sltc-score-form">
+                      <label><span>Player name</span><input name="player_name" type="text" maxlength="120" required placeholder="Who played" /></label>
+                      <label><span>Opponent name</span><input name="opponent_name" type="text" maxlength="120" required placeholder="Who they played" /></label>
+                      <label><span>Points won</span><input name="points" type="number" step="any" min="-100" max="100" required /></label>
+                      <button class="button button-outline" type="submit">Add game</button>
+                    </form>
                   </li>`,
                 )
                 .join("")}</ul>`
             : `<p class="member-copy">No entries yet.</p>`
         }
+        <form data-admin-sltc-entry-form data-event-id="${escapeHtml(event.event_id)}" class="sltc-admin-entry-form">
+          <label><span>Team name</span><input name="team_name" type="text" maxlength="120" placeholder="For a team with no group" /></label>
+          <label><span>Existing group (optional)</span><select name="group_id"><option value="">No group — ad-hoc team</option>${groupOptions}</select></label>
+          <button class="button button-outline" type="submit">Add team entry</button>
+        </form>
       </div>`;
     }),
   );
@@ -549,6 +572,13 @@ async function loadSltcEntriesPanel(supabase) {
       <div class="member-kicker">SQUASH LEVELS TEAM CHALLENGE</div>
       <h2 id="sltc-entries-title">Event entries and results</h2>
       <p id="sltc-entries-status" class="member-note" role="status" aria-live="polite"></p>
+      <form id="sltc-create-event-form" class="account-form sltc-create-event-form">
+        <label><span>Event title</span><input name="title" type="text" maxlength="120" required placeholder="e.g. Squash Levels Team Challenge" /></label>
+        <label><span>Starts at</span><input name="starts_at" type="datetime-local" required /></label>
+        <label><span>Season</span><input name="season" type="text" maxlength="80" placeholder="e.g. Season 3" /></label>
+        <label><span>Notes</span><input name="notes" type="text" maxlength="500" /></label>
+        <button class="button button-primary" type="submit">Add event</button>
+      </form>
       ${eventSections.length ? eventSections.join("") : `<p class="member-copy">No SLTC events are scheduled yet.</p>`}
     </section>`;
 }
@@ -559,10 +589,80 @@ function connectSltcResultsControls(supabase, onChange = () => {}) {
     ?.closest(".admin-panel");
   if (!panel) return;
   panel.addEventListener("submit", async (event) => {
+    const status = panel.querySelector("#sltc-entries-status");
+    const setStatus = (message, isError = false) => {
+      if (!status) return;
+      status.textContent = message;
+      status.classList.toggle("member-error", isError);
+    };
+
+    const createEventForm = event.target.closest("#sltc-create-event-form");
+    if (createEventForm) {
+      event.preventDefault();
+      const data = new FormData(createEventForm);
+      const startsAt = String(data.get("starts_at") || "");
+      const { error } = await supabase.rpc("community_create_sltc_event", {
+        event_title: String(data.get("title") || ""),
+        event_starts_at: startsAt ? new Date(startsAt).toISOString() : null,
+        event_season: String(data.get("season") || "").trim() || null,
+        event_notes: String(data.get("notes") || ""),
+      });
+      if (error) {
+        console.error("SLTC event creation failed:", error.message);
+        setStatus(`Could not add event: ${error.message} (check migration 118 has been applied)`, true);
+        return;
+      }
+      setStatus("Event added.");
+      await onChange();
+      return;
+    }
+
+    const entryForm = event.target.closest("[data-admin-sltc-entry-form]");
+    if (entryForm) {
+      event.preventDefault();
+      const data = new FormData(entryForm);
+      const { error } = await supabase.rpc("community_admin_create_sltc_entry", {
+        target_event_id: entryForm.dataset.eventId,
+        entry_team_name: String(data.get("team_name") || "").trim() || null,
+        entry_group_id: String(data.get("group_id") || "") || null,
+      });
+      if (error) {
+        console.error("SLTC entry creation failed:", error.message);
+        setStatus(`Could not add team: ${error.message} (check migration 118 has been applied)`, true);
+        return;
+      }
+      setStatus("Team entry added.");
+      await onChange();
+      return;
+    }
+
+    const scoreForm = event.target.closest("[data-admin-sltc-score-form]");
+    if (scoreForm) {
+      event.preventDefault();
+      const data = new FormData(scoreForm);
+      const { error } = await supabase.rpc("community_add_sltc_match_score", {
+        target_event_id: scoreForm.dataset.eventId,
+        target_entry_id: scoreForm.dataset.entryId,
+        player_user_id: null,
+        player_name: String(data.get("player_name") || ""),
+        opponent_user_id: null,
+        opponent_name: String(data.get("opponent_name") || ""),
+        opponent_entry_id: null,
+        score_points: Number(data.get("points")),
+      });
+      if (error) {
+        console.error("SLTC score entry failed:", error.message);
+        setStatus(`Could not add game: ${error.message} (check migration 118 has been applied)`, true);
+        return;
+      }
+      setStatus("Game added.");
+      await onChange();
+      return;
+    }
+
     const form = event.target.closest("[data-sltc-lock-form]");
     if (!form) return;
     event.preventDefault();
-    const status = panel.querySelector("#sltc-entries-status");
     const closed = new FormData(form).get("action") === "lock";
     const { error } = await supabase.rpc("community_set_sltc_scores_closed", {
       target_event_id: form.dataset.eventId,
