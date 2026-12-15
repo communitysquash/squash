@@ -78,7 +78,7 @@ export function renderProfileHero(profile, avatarUrl, isOwnPlayerProfile, select
         ${selectedTitle?.title ? `<p class="player-profile-title community-title-badge ${titleRankClass}">${escapeHtml(selectedTitle.title)}</p>` : ""}
       </div>
       <div class="player-profile-stats">
-        <div class="player-profile-groups"><span>GROUPS</span>${playerGroups.length ? playerGroups.map((group) => `<strong>${escapeHtml(group.name)}</strong>`).join("") : "<strong>—</strong>"}</div>
+        <div class="player-profile-groups"><span>GROUPS</span>${playerGroups.length ? playerGroups.map((group) => `<button type="button" data-group-profile-open="${escapeHtml(group.group_id)}">${escapeHtml(group.name)}</button>`).join("") : "<strong>—</strong>"}</div>
         <div class="player-profile-clubs"><span>CLUBS</span>${registeredClubs.length ? registeredClubs.map((club) => `<strong>${escapeHtml(club)}</strong>`).join("") : "<strong>—</strong>"}</div>
         <div><span>LEVEL</span><strong>${escapeHtml(profile.member_level)}</strong></div>
         <div><span>COMMUNITY POINTS</span><strong>${formatPoints(profile.total_points)}</strong></div>

@@ -787,6 +787,22 @@
   overflow-wrap: anywhere;
 }
 
+.player-profile-groups button {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-align: left;
+}
+
+.player-profile-groups button:hover,
+.player-profile-groups button:focus-visible {
+  color: #39a9ff;
+  text-decoration: underline;
+}
+
 .player-profile-eyebrow {
   align-items: center;
   display: flex;
