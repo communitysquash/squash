@@ -21,7 +21,7 @@ export function renderMemberAccount(displayName, playerKey) {
         <span aria-hidden="true">✉</span>
         <span id="message-unread-badge" class="message-unread-badge" hidden></span>
       </button>
-      <button id="friends-drawer-button" class="friends-drawer-button" type="button" aria-label="Open friends list">Friends <span id="friends-online-count" class="friends-online-count" hidden></span></button>
+      <button id="friends-drawer-button" class="friends-drawer-button" type="button" aria-label="Open friends list">Friends <span id="friends-online-count" class="friends-online-count" hidden></span><span id="friends-unread-badge" class="friends-unread-badge" hidden></span></button>
       <button id="logout-button" class="button button-outline button-full" type="button">
         Log out <span aria-hidden="true">↗</span>
       </button>

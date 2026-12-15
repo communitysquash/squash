@@ -13,6 +13,7 @@ let chatUserId = null;
 let chatPlayerKey = null;
 let chatProfileKey = null;
 let chatName = "";
+let chatDrafts = {};
 let chatSendInFlight = false;
 let canChat = null;
 let drawerTab = "friends";
@@ -20,6 +21,13 @@ let groupChatId = null;
 let groupChatName = "";
 let groupChatMembers = [];
 let canCreateGroupChat = null;
+let lastUnreadTotal = 0;
+
+function chatDraftKey() {
+  if (groupChatId) return `group:${groupChatId}`;
+  if (chatPlayerKey) return `player:${chatPlayerKey}`;
+  return chatUserId ? `user:${chatUserId}` : null;
+}
 
 function formatTime(value) {
   const date = new Date(value);
@@ -41,6 +49,33 @@ function stopPolling() {
   }
 }
 
+function captureChatFocus() {
+  const active = document.activeElement;
+  if (
+    !active ||
+    !bodyElement?.contains(active) ||
+    !active.matches(".friends-chat-form textarea")
+  ) {
+    return null;
+  }
+  return { start: active.selectionStart, end: active.selectionEnd };
+}
+
+function restoreChatFocus(state) {
+  if (!state) return;
+  const textarea = bodyElement.querySelector(".friends-chat-form textarea");
+  if (!textarea) return;
+  textarea.focus();
+  try {
+    textarea.setSelectionRange(
+      state.start ?? textarea.value.length,
+      state.end ?? textarea.value.length,
+    );
+  } catch {
+    // Selection ranges are unavailable for some input types; ignore.
+  }
+}
+
 function startPolling(supabase) {
   stopPolling();
   pollTimer = setInterval(async () => {
@@ -49,7 +84,7 @@ function startPolling(supabase) {
     if (
       active &&
       drawerElement.contains(active) &&
-      (active.tagName === "TEXTAREA" || active.tagName === "INPUT")
+      (active.tagName === "INPUT" || active.tagName === "SELECT")
     ) {
       return;
     }
@@ -65,7 +100,7 @@ function startPolling(supabase) {
       await renderFriendList(supabase);
     }
     refreshFriendsOnlineCount(supabase);
-  }, 20000);
+  }, 10000);
 }
 
 function drawerTabsHtml() {
@@ -220,6 +255,7 @@ async function renderGroupChatCreate(supabase) {
 }
 
 async function renderGroupChat(supabase, { preserveScroll = false } = {}) {
+  const focusState = captureChatFocus();
   const scrollElement = bodyElement.querySelector(".friends-chat-messages");
   const wasNearBottom = scrollElement
     ? scrollElement.scrollHeight - scrollElement.scrollTop - scrollElement.clientHeight < 80
@@ -309,6 +345,13 @@ async function renderGroupChat(supabase, { preserveScroll = false } = {}) {
         : ""
     }`;
 
+  const draftKey = chatDraftKey();
+  const draftTextarea = bodyElement.querySelector(".friends-chat-form textarea");
+  if (draftTextarea && draftKey && chatDrafts[draftKey]) {
+    draftTextarea.value = chatDrafts[draftKey];
+  }
+  restoreChatFocus(focusState);
+
   const scroller = bodyElement.querySelector(".friends-chat-messages");
   if (scroller && (!preserveScroll || wasNearBottom)) {
     scroller.scrollTop = scroller.scrollHeight;
@@ -323,6 +366,7 @@ async function renderGroupChat(supabase, { preserveScroll = false } = {}) {
 }
 
 async function renderChat(supabase, { preserveScroll = false } = {}) {
+  const focusState = captureChatFocus();
   const scrollElement = bodyElement.querySelector(".friends-chat-messages");
   const wasNearBottom = scrollElement
     ? scrollElement.scrollHeight - scrollElement.scrollTop - scrollElement.clientHeight < 80
@@ -393,6 +437,13 @@ async function renderChat(supabase, { preserveScroll = false } = {}) {
     }
   `;
 
+  const draftKey = chatDraftKey();
+  const draftTextarea = bodyElement.querySelector(".friends-chat-form textarea");
+  if (draftTextarea && draftKey && chatDrafts[draftKey]) {
+    draftTextarea.value = chatDrafts[draftKey];
+  }
+  restoreChatFocus(focusState);
+
   const scroller = bodyElement.querySelector(".friends-chat-messages");
   if (scroller && (!preserveScroll || wasNearBottom)) {
     scroller.scrollTop = scroller.scrollHeight;
@@ -418,12 +469,14 @@ function closeDrawer() {
   if (!drawerElement) return;
   drawerElement.hidden = true;
   stopPolling();
+  applyUnreadBadges();
 }
 
 async function toggleDrawer(supabase) {
   if (!drawerElement) return;
   const opening = drawerElement.hidden;
   drawerElement.hidden = !opening;
+  applyUnreadBadges();
   if (opening) {
     drawerElement.classList.remove("is-minimised");
     const minimiseButton = drawerElement.querySelector(".friends-drawer-minimise");
@@ -450,35 +503,50 @@ async function toggleDrawer(supabase) {
   refreshFriendsOnlineCount(supabase);
 }
 
+function applyUnreadBadges() {
+  const drawerBadge = document.querySelector("#friends-drawer-unread");
+  const buttonBadge = document.querySelector("#friends-unread-badge");
+  const drawerOpen = Boolean(drawerElement && !drawerElement.hidden);
+  const label = lastUnreadTotal > 99 ? "99+" : String(lastUnreadTotal);
+  if (drawerBadge) {
+    drawerBadge.hidden = !drawerOpen || lastUnreadTotal === 0;
+    drawerBadge.textContent = label;
+  }
+  if (buttonBadge) {
+    buttonBadge.hidden = drawerOpen || lastUnreadTotal === 0;
+    buttonBadge.textContent = label;
+  }
+}
+
 export async function refreshFriendsOnlineCount(supabase) {
   const badge = document.querySelector("#friends-online-count");
-  const drawerBadge = document.querySelector("#friends-drawer-unread");
-  if (!badge) return;
+  if (!badge && !document.querySelector("#friends-unread-badge")) return;
   try {
     const friends = await rpcData(supabase, "community_friends_with_presence");
     const onlineCount = (friends || []).filter((friend) => friend.online).length;
-    badge.hidden = onlineCount === 0;
-    badge.textContent = onlineCount ? `${onlineCount} online` : "";
-    if (drawerBadge) {
-      let unreadTotal = (friends || []).reduce(
-        (total, friend) => total + Number(friend.unread_count || 0),
+    if (badge) {
+      badge.hidden = onlineCount === 0;
+      badge.textContent = onlineCount ? `${onlineCount} online` : "";
+    }
+    let unreadTotal = (friends || []).reduce(
+      (total, friend) => total + Number(friend.unread_count || 0),
+      0,
+    );
+    try {
+      const chats = await rpcData(supabase, "community_list_my_group_chats");
+      unreadTotal += (chats || []).reduce(
+        (total, chat) => total + Number(chat.unread_count || 0),
         0,
       );
-      try {
-        const chats = await rpcData(supabase, "community_list_my_group_chats");
-        unreadTotal += (chats || []).reduce(
-          (total, chat) => total + Number(chat.unread_count || 0),
-          0,
-        );
-      } catch {
-        // Group chats may not be migrated yet; friends total still shows.
-      }
-      drawerBadge.hidden = unreadTotal === 0;
-      drawerBadge.textContent = unreadTotal > 99 ? "99+" : String(unreadTotal);
+    } catch {
+      // Group chats may not be migrated yet; friends total still shows.
     }
+    lastUnreadTotal = unreadTotal;
+    applyUnreadBadges();
   } catch {
-    badge.hidden = true;
-    if (drawerBadge) drawerBadge.hidden = true;
+    lastUnreadTotal = 0;
+    if (badge) badge.hidden = true;
+    applyUnreadBadges();
   }
 }
 
@@ -525,10 +593,17 @@ export function initFriendsDrawer(supabase, userId) {
     }
   });
 
+  drawerElement.addEventListener("input", (event) => {
+    if (!event.target.matches(".friends-chat-form textarea")) return;
+    const key = chatDraftKey();
+    if (key) chatDrafts[key] = event.target.value;
+  });
+
   drawerElement.addEventListener("click", async (event) => {
     const minimiseButton = event.target.closest("[data-friends-minimise]");
     if (minimiseButton) {
       const minimised = drawerElement.classList.toggle("is-minimised");
+      applyUnreadBadges();
       const iconButton = drawerElement.querySelector(".friends-drawer-minimise");
       if (iconButton) {
         iconButton.textContent = minimised ? "+" : "−";
@@ -689,6 +764,8 @@ export function initFriendsDrawer(supabase, userId) {
               message_body: body,
             });
       if (error) throw error;
+      const sentKey = chatDraftKey();
+      if (sentKey) delete chatDrafts[sentKey];
       textarea.value = "";
       if (groupChatId) {
         await renderGroupChat(supabase);

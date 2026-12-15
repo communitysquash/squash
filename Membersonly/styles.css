@@ -3650,11 +3650,21 @@ a.friends-card-name:focus-visible {
   background: #e5484d;
   border-radius: 999px;
   color: #fff;
+  display: inline-block;
   font-size: 10px;
   font-weight: 800;
   min-width: 18px;
   padding: 1px 5px;
   text-align: center;
+  vertical-align: middle;
+}
+
+.friends-unread-badge[hidden] {
+  display: none;
+}
+
+.friends-drawer-button .friends-unread-badge {
+  margin-left: 6px;
 }
 
 .friends-chat-button {
