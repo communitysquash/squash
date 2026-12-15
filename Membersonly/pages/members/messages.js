@@ -23,13 +23,15 @@ function formatDateTime(value) {
 
 function renderInboxMessage(message) {
   return `
-    <details class="message-item${message.read_at ? "" : " is-unread"}">
+    <details class="message-item${message.read_at ? "" : " is-unread"}${message.pinned_at ? " is-pinned" : ""}">
       <summary>
+        ${message.pinned_at ? `<span class="message-pinned-flag">Pinned</span>` : ""}
         <strong>${escapeHtml(message.kind === "system" ? "System" : message.sender_name || "Member")} · ${escapeHtml(message.subject)}</strong>
         <time>${escapeHtml(formatDateTime(message.created_at))}</time>
       </summary>
       <p>${escapeHtml(message.body)}</p>
       ${message.link_page ? `<button type="button" class="button button-outline" data-page-id="${escapeHtml(message.link_page)}">${escapeHtml(message.link_label || "Open")}</button>` : ""}
+      <button type="button" class="button button-outline message-pin-button" data-message-pin="${escapeHtml(message.message_id)}" data-pinned="${message.pinned_at ? "true" : "false"}">${message.pinned_at ? "Unpin" : "Pin"}</button>
       <button type="button" class="button button-outline message-delete-button" data-message-delete="${escapeHtml(message.message_id)}">Delete</button>
     </details>`;
 }
@@ -177,6 +179,22 @@ export function connectMessagesControls(supabase, onChange = () => {}) {
   if (!page) return;
 
   page.addEventListener("click", async (event) => {
+    const pinButton = event.target.closest("[data-message-pin]");
+    if (pinButton) {
+      const pinned = pinButton.dataset.pinned !== "true";
+      const { error } = await supabase.rpc("community_set_message_pinned", {
+        target_message_id: pinButton.dataset.messagePin,
+        pinned,
+      });
+      if (error) {
+        console.error("Message pin failed:", error.message);
+        alert(`Could not ${pinned ? "pin" : "unpin"}: ${error.message}`);
+        return;
+      }
+      await onChange();
+      return;
+    }
+
     const deleteButton = event.target.closest("[data-message-delete]");
     if (deleteButton) {
       if (!confirm("Delete this message? This cannot be undone.")) return;

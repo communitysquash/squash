@@ -3551,6 +3551,18 @@ a.friends-card-name:focus-visible {
   background: rgba(213, 255, 63, 0.07);
 }
 
+.message-item.is-pinned {
+  border-color: rgba(57, 169, 255, 0.55);
+}
+
+.message-pinned-flag {
+  color: #39a9ff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .message-item summary {
   cursor: pointer;
   display: grid;
