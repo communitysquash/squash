@@ -1,21 +1,58 @@
--- SLTC team results (migration 112).
+-- SLTC team results (migration 112, revised before first application
+-- to a captain-entered, match-by-match model).
 --
--- Future events: entries gain placement/points, recorded by site
--- admins after the event (community_record_sltc_result).
--- History: community_sltc_team_results holds per-season team
--- results seeded from the SLTC spreadsheet (Season 1 final
--- placements, Season 2 team totals with per-player points, Season 3
--- current standings). group_id links by exact name match where a
--- group exists; history/standings lookups also match by name, so
--- historical teams surface on a group profile once that group exists.
--- community_group_sltc_history is extended with placement/points and
--- unions entries with team results.
+-- History: community_sltc_team_results holds per-season team results
+-- seeded from the SLTC spreadsheet (Season 1 placements and squads,
+-- Season 2 per-player points, Season 3 current standings with games
+-- played). group_id links by exact name match where a group exists;
+-- lookups also match by name.
+-- Future events: squads are entered before the night (existing
+-- entries). On the night, a team captain (a group role the owner
+-- appoints, alongside owner/admin) or other group admins record
+-- match scores on the group page: their player, the opponent they
+-- played (from entered squads, or a typed ad-hoc name for late or
+-- unregistered players), and the points their player won. Entry is
+-- open from the event start until scores close (end of the event
+-- day, Europe/London) unless a site admin locks/unlocks earlier.
+-- Team points and placements are derived from the match scores.
+-- community_group_sltc_history unions entry rows (with derived
+-- placement/points) with historical team results for the profile.
 
-alter table public.community_sltc_entries
-  add column if not exists placement integer check (placement is null or placement >= 1),
-  add column if not exists points numeric check (points is null or points >= 0),
-  add column if not exists result_recorded_at timestamptz,
-  add column if not exists result_recorded_by uuid references auth.users (id) on delete set null;
+alter table public.community_sltc_events
+  add column if not exists season text,
+  add column if not exists scores_close_at timestamptz,
+  add column if not exists scores_closed boolean not null default false;
+
+update public.community_sltc_events as events
+set
+  season = coalesce(events.season, 'Season 3'),
+  scores_close_at = coalesce(
+    events.scores_close_at,
+    ((events.starts_at at time zone 'Europe/London')::date + interval '1 day' - interval '1 second')
+      at time zone 'Europe/London'
+  );
+
+create table if not exists public.community_sltc_match_scores (
+  match_score_id bigint generated always as identity primary key,
+  event_id uuid not null references public.community_sltc_events (event_id) on delete cascade,
+  entry_id uuid not null references public.community_sltc_entries (entry_id) on delete cascade,
+  player_user_id uuid references auth.users (id) on delete cascade,
+  player_name text not null check (char_length(btrim(player_name)) between 1 and 120),
+  opponent_user_id uuid references auth.users (id) on delete set null,
+  opponent_name text not null check (char_length(btrim(opponent_name)) between 1 and 120),
+  opponent_entry_id uuid references public.community_sltc_entries (entry_id) on delete set null,
+  points numeric not null check (points between -100 and 100),
+  entered_by uuid not null references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists community_sltc_match_scores_event_idx
+  on public.community_sltc_match_scores (event_id, created_at, match_score_id);
+create index if not exists community_sltc_match_scores_entry_idx
+  on public.community_sltc_match_scores (entry_id, created_at, match_score_id);
+
+alter table public.community_sltc_match_scores enable row level security;
+revoke all on public.community_sltc_match_scores from public, anon, authenticated;
 
 create table if not exists public.community_sltc_team_results (
   result_id bigint generated always as identity primary key,
@@ -65,10 +102,265 @@ values
   ('Season 3', 'Dobbinators', (select group_id from public.community_groups where lower(btrim(name)) = lower('Dobbinators') limit 1), 5, 2, array['Oliver Boniface'], jsonb_build_array(jsonb_build_object('name','Oliver Boniface','points',2,'played',2)))
 on conflict (season, team_name) do nothing;
 
-create or replace function public.community_record_sltc_result(
+create or replace function public.community_can_enter_sltc_scores(
+  target_event_id uuid,
+  target_group_id uuid
+)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  event_row record;
+begin
+  if public.is_member_admin() then
+    return true;
+  end if;
+  if public.community_group_role(target_group_id) not in ('owner', 'admin', 'captain') then
+    return false;
+  end if;
+
+  select * into event_row
+  from public.community_sltc_events as events
+  where events.event_id = target_event_id;
+
+  if not found or event_row.scores_closed then
+    return false;
+  end if;
+
+  return now() >= event_row.starts_at
+     and now() <= event_row.scores_close_at;
+end;
+$$;
+
+create or replace function public.community_add_sltc_match_score(
+  target_event_id uuid,
   target_entry_id uuid,
-  target_placement integer,
-  target_points numeric
+  player_user_id uuid,
+  player_name text,
+  opponent_user_id uuid,
+  opponent_name text,
+  opponent_entry_id uuid,
+  score_points numeric
+)
+returns bigint
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  entry_row record;
+  new_score_id bigint;
+begin
+  select * into entry_row
+  from public.community_sltc_entries as entries
+  where entries.entry_id = target_entry_id
+    and entries.event_id = target_event_id;
+
+  if not found then
+    raise exception 'SLTC entry not found for this event';
+  end if;
+
+  if not public.community_can_enter_sltc_scores(target_event_id, entry_row.group_id) then
+    raise exception 'Score entry is only open to the team captain, group admins and site admins during the event';
+  end if;
+
+  if player_user_id is not null and not (player_user_id = any (entry_row.squad_user_ids)) then
+    raise exception 'That player is not in the entered squad (use the ad-hoc name option for a late player)';
+  end if;
+  if player_user_id is null and char_length(btrim(coalesce(player_name, ''))) = 0 then
+    raise exception 'Choose a squad player or type a name for a late player';
+  end if;
+  if opponent_entry_id is not null and not exists (
+    select 1
+    from public.community_sltc_entries as opponent_entries
+    where opponent_entries.entry_id = opponent_entry_id
+      and opponent_entries.event_id = target_event_id
+  ) then
+    raise exception 'Opponent entry not found for this event';
+  end if;
+  if opponent_user_id is not null and opponent_entry_id is not null and not exists (
+    select 1
+    from public.community_sltc_entries as opponent_entries
+    where opponent_entries.entry_id = opponent_entry_id
+      and opponent_user_id = any (opponent_entries.squad_user_ids)
+  ) then
+    raise exception 'That opponent is not in the entered squad (use the ad-hoc name option for a late player)';
+  end if;
+  if opponent_user_id is null and char_length(btrim(coalesce(opponent_name, ''))) = 0 then
+    raise exception 'Choose an opponent or type a name for a late opponent';
+  end if;
+  if score_points is null or score_points < -100 or score_points > 100 then
+    raise exception 'Points per game must be between -100 and 100';
+  end if;
+
+  insert into public.community_sltc_match_scores (
+    event_id, entry_id, player_user_id, player_name,
+    opponent_user_id, opponent_name, opponent_entry_id,
+    points, entered_by
+  ) values (
+    target_event_id,
+    target_entry_id,
+    player_user_id,
+    coalesce(
+      nullif(btrim(coalesce(player_name, '')), ''),
+      public.community_member_name(player_user_id),
+      'Player'
+    ),
+    opponent_user_id,
+    coalesce(
+      nullif(btrim(coalesce(opponent_name, '')), ''),
+      public.community_member_name(opponent_user_id),
+      'Opponent'
+    ),
+    opponent_entry_id,
+    score_points,
+    (select auth.uid())
+  )
+  returning match_score_id into new_score_id;
+
+  return new_score_id;
+end;
+$$;
+
+create or replace function public.community_remove_sltc_match_score(
+  target_match_score_id bigint
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  score_row record;
+begin
+  select * into score_row
+  from public.community_sltc_match_scores as scores
+  where scores.match_score_id = target_match_score_id;
+
+  if not found then
+    raise exception 'Match score not found';
+  end if;
+
+  if not public.community_can_enter_sltc_scores(
+    score_row.event_id,
+    (select entries.group_id from public.community_sltc_entries as entries where entries.entry_id = score_row.entry_id)
+  ) then
+    raise exception 'Score entry is closed for this event';
+  end if;
+
+  delete from public.community_sltc_match_scores as scores
+  where scores.match_score_id = target_match_score_id;
+end;
+$$;
+
+create or replace function public.community_list_sltc_match_scores(
+  target_event_id uuid
+)
+returns table (
+  match_score_id bigint,
+  entry_id uuid,
+  group_id uuid,
+  group_name text,
+  player_user_id uuid,
+  player_name text,
+  opponent_user_id uuid,
+  opponent_name text,
+  opponent_entry_id uuid,
+  points numeric,
+  entered_by_name text,
+  can_remove boolean,
+  created_at timestamptz
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  viewer_group_ids uuid[] := array(
+    select members.group_id
+    from public.community_group_members as members
+    where members.user_id = (select auth.uid())
+      and members.role in ('owner', 'admin', 'captain')
+  );
+begin
+  if (select auth.uid()) is null then
+    raise exception 'Sign in is required';
+  end if;
+
+  return query
+  select
+    scores.match_score_id,
+    scores.entry_id,
+    entries.group_id,
+    groups.name,
+    scores.player_user_id,
+    scores.player_name,
+    scores.opponent_user_id,
+    scores.opponent_name,
+    scores.opponent_entry_id,
+    scores.points,
+    public.community_member_name(scores.entered_by),
+    public.is_member_admin()
+      or entries.group_id = any (viewer_group_ids)
+      or scores.entered_by = (select auth.uid()),
+    scores.created_at
+  from public.community_sltc_match_scores as scores
+  join public.community_sltc_entries as entries
+    on entries.entry_id = scores.entry_id
+  join public.community_groups as groups
+    on groups.group_id = entries.group_id
+  where scores.event_id = target_event_id
+  order by scores.created_at, scores.match_score_id;
+end;
+$$;
+
+create or replace function public.community_sltc_event_players(
+  target_event_id uuid
+)
+returns table (
+  entry_id uuid,
+  group_id uuid,
+  group_name text,
+  user_id uuid,
+  display_name text
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.community_has_linked_player() then
+    raise exception 'A linked player profile is required to view groups';
+  end if;
+
+  return query
+  select
+    entries.entry_id,
+    entries.group_id,
+    groups.name,
+    squad_member.user_id,
+    coalesce(profile.display_name, public.community_member_name(squad_member.user_id))
+  from public.community_sltc_entries as entries
+  join public.community_groups as groups
+    on groups.group_id = entries.group_id
+  join public.community_group_members as squad_member
+    on squad_member.group_id = entries.group_id
+   and squad_member.user_id = any (entries.squad_user_ids)
+  left join public.member_profiles as profile
+    on profile.user_id = squad_member.user_id
+  where entries.event_id = target_event_id
+  order by groups.name, squad_member.joined_at, squad_member.user_id;
+end;
+$$;
+
+create or replace function public.community_set_sltc_scores_closed(
+  target_event_id uuid,
+  closed boolean
 )
 returns void
 language plpgsql
@@ -77,26 +369,58 @@ set search_path = ''
 as $$
 begin
   if not public.is_member_admin() then
-    raise exception 'Site admins only can record SLTC results';
-  end if;
-  if target_placement is not null and target_placement < 1 then
-    raise exception 'Placements must be at least 1';
-  end if;
-  if target_points is not null and target_points < 0 then
-    raise exception 'Points cannot be negative';
+    raise exception 'Site admins only can lock SLTC score entry';
   end if;
 
-  update public.community_sltc_entries as entries
-  set
-    placement = target_placement,
-    points = target_points,
-    result_recorded_at = now(),
-    result_recorded_by = (select auth.uid())
-  where entries.entry_id = target_entry_id;
+  update public.community_sltc_events as events
+  set scores_closed = closed
+  where events.event_id = target_event_id;
 
   if not found then
-    raise exception 'SLTC entry not found';
+    raise exception 'SLTC event not found';
   end if;
+end;
+$$;
+
+drop function if exists public.community_list_sltc_events();
+create function public.community_list_sltc_events()
+returns table (
+  event_id uuid,
+  title text,
+  event_date date,
+  starts_at timestamptz,
+  entry_deadline timestamptz,
+  notes text,
+  entry_count bigint,
+  season text,
+  scores_close_at timestamptz,
+  scores_closed boolean
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.community_has_linked_player() then
+    raise exception 'A linked player profile is required to view events';
+  end if;
+
+  return query
+  select
+    events.event_id,
+    events.title,
+    events.event_date,
+    events.starts_at,
+    events.entry_deadline,
+    events.notes,
+    (select count(*) from public.community_sltc_entries as entries
+      where entries.event_id = events.event_id),
+    events.season,
+    events.scores_close_at,
+    events.scores_closed
+  from public.community_sltc_events as events
+  order by events.starts_at desc;
 end;
 $$;
 
@@ -106,6 +430,7 @@ create function public.community_group_sltc_history(
 )
 returns table (
   event_id uuid,
+  entry_id uuid,
   title text,
   starts_at timestamptz,
   entry_deadline timestamptz,
@@ -140,6 +465,7 @@ begin
   (
     select
       events.event_id,
+      entries.entry_id,
       events.title,
       events.starts_at,
       events.entry_deadline,
@@ -157,8 +483,20 @@ begin
       ),
       public.community_member_name(entries.entered_by),
       entries.entered_at,
-      entries.placement,
-      entries.points
+      (
+        select 1 + count(*)
+        from public.community_sltc_entries as other_entries
+        where other_entries.event_id = entries.event_id
+          and other_entries.entry_id <> entries.entry_id
+          and coalesce(
+            (select sum(other_scores.points) from public.community_sltc_match_scores as other_scores where other_scores.entry_id = other_entries.entry_id),
+            0
+          ) > coalesce(
+            (select sum(my_scores.points) from public.community_sltc_match_scores as my_scores where my_scores.entry_id = entries.entry_id),
+            0
+          )
+      ) * (case when exists (select 1 from public.community_sltc_match_scores as any_scores where any_scores.entry_id = entries.entry_id) then 1 else 0 end),
+      (select sum(entry_scores.points) from public.community_sltc_match_scores as entry_scores where entry_scores.entry_id = entries.entry_id)
     from public.community_sltc_events as events
     left join public.community_sltc_entries as entries
       on entries.event_id = events.event_id
@@ -167,6 +505,7 @@ begin
     union all
 
     select
+      null::uuid,
       null::uuid,
       results.season,
       null::timestamptz,
@@ -220,96 +559,92 @@ begin
     union all
 
     select
-      events.title,
-      entries.placement,
-      groups.name,
-      entries.group_id,
-      coalesce(entries.points, 0),
-      (
-        select array_agg(
-          coalesce(squad_profile.display_name, public.community_member_name(squad_member.user_id))
-          order by squad_member.joined_at
-        )
-        from public.community_group_members as squad_member
-        left join public.member_profiles as squad_profile
-          on squad_profile.user_id = squad_member.user_id
-        where squad_member.group_id = entries.group_id
-          and squad_member.user_id = any (entries.squad_user_ids)
-      ),
-      null::jsonb
-    from public.community_sltc_entries as entries
-    join public.community_sltc_events as events
-      on events.event_id = entries.event_id
-    join public.community_groups as groups
-      on groups.group_id = entries.group_id
-    where entries.placement is not null
+      agg.season,
+      rank() over (partition by agg.season order by agg.points desc)::integer,
+      agg.team_name,
+      agg.group_id,
+      agg.points,
+      agg.squad_names,
+      agg.squad_points
+    from (
+      select
+        events.season,
+        entries.group_id,
+        groups.name as team_name,
+        coalesce(sum(scores.points), 0) as points,
+        (
+          select array_agg(distinct player_agg.player_name order by player_agg.player_name)
+          from (
+            select coalesce(player_profile.display_name, player_scores.player_name) as player_name
+            from public.community_sltc_match_scores as player_scores
+            left join public.member_profiles as player_profile
+              on player_profile.user_id = player_scores.player_user_id
+            where player_scores.entry_id in (
+              select season_entries.entry_id
+              from public.community_sltc_entries as season_entries
+              join public.community_sltc_events as season_events
+                on season_events.event_id = season_entries.event_id
+              where season_entries.group_id = entries.group_id
+                and season_events.season = events.season
+            )
+          ) as player_agg
+        ) as squad_names,
+        (
+          select jsonb_agg(
+            jsonb_build_object('name', player_agg.player_name, 'points', player_agg.pts, 'played', player_agg.played)
+            order by player_agg.pts desc, player_agg.player_name
+          )
+          from (
+            select
+              coalesce(player_profile.display_name, player_scores.player_name) as player_name,
+              sum(player_scores.points) as pts,
+              count(*) as played
+            from public.community_sltc_match_scores as player_scores
+            left join public.member_profiles as player_profile
+              on player_profile.user_id = player_scores.player_user_id
+            where player_scores.entry_id in (
+              select season_entries.entry_id
+              from public.community_sltc_entries as season_entries
+              join public.community_sltc_events as season_events
+                on season_events.event_id = season_entries.event_id
+              where season_entries.group_id = entries.group_id
+                and season_events.season = events.season
+            )
+            group by coalesce(player_profile.display_name, player_scores.player_name)
+          ) as player_agg
+        ) as squad_points
+      from public.community_sltc_entries as entries
+      join public.community_sltc_events as events
+        on events.event_id = entries.event_id
+      join public.community_groups as groups
+        on groups.group_id = entries.group_id
+      left join public.community_sltc_match_scores as scores
+        on scores.entry_id = entries.entry_id
+      where events.season is not null
+      group by events.season, entries.group_id, groups.name
+      having count(scores.match_score_id) > 0
+    ) as agg
   )
   order by season desc, placement asc nulls last, points desc, team_name;
 end;
 $$;
 
-drop function if exists public.community_list_sltc_entries(uuid);
-create function public.community_list_sltc_entries(target_event_id uuid)
-returns table (
-  entry_id uuid,
-  group_id uuid,
-  group_name text,
-  entered_by_name text,
-  squad_names text[],
-  entered_at timestamptz,
-  updated_at timestamptz,
-  placement integer,
-  points numeric
-)
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-begin
-  if not public.community_has_linked_player() then
-    raise exception 'A linked player profile is required to view entries';
-  end if;
-
-  return query
-  select
-    entries.entry_id,
-    entries.group_id,
-    groups.name,
-    public.community_member_name(entries.entered_by),
-    (
-      select array_agg(
-        coalesce(profile.display_name, public.community_member_name(squad_member.user_id))
-        order by squad_member.joined_at
-      )
-      from public.community_group_members as squad_member
-      left join public.member_profiles as profile
-        on profile.user_id = squad_member.user_id
-      where squad_member.group_id = entries.group_id
-        and squad_member.user_id = any (entries.squad_user_ids)
-    ),
-    entries.entered_at,
-    entries.updated_at,
-    entries.placement,
-    entries.points
-  from public.community_sltc_entries as entries
-  join public.community_groups as groups
-    on groups.group_id = entries.group_id
-  where entries.event_id = target_event_id
-    and (
-      public.is_member_admin()
-      or public.community_is_group_admin(entries.group_id)
-    )
-  order by groups.name;
-end;
-$$;
-
-revoke all on function public.community_record_sltc_result(uuid, integer, numeric) from public, anon, authenticated;
+revoke all on function public.community_list_sltc_events() from public, anon, authenticated;
+revoke all on function public.community_can_enter_sltc_scores(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.community_add_sltc_match_score(uuid, uuid, uuid, text, uuid, text, uuid, numeric) from public, anon, authenticated;
+revoke all on function public.community_remove_sltc_match_score(bigint) from public, anon, authenticated;
+revoke all on function public.community_list_sltc_match_scores(uuid) from public, anon, authenticated;
+revoke all on function public.community_sltc_event_players(uuid) from public, anon, authenticated;
+revoke all on function public.community_set_sltc_scores_closed(uuid, boolean) from public, anon, authenticated;
 revoke all on function public.community_group_sltc_history(uuid) from public, anon, authenticated;
 revoke all on function public.community_sltc_team_standings() from public, anon, authenticated;
-revoke all on function public.community_list_sltc_entries(uuid) from public, anon, authenticated;
 
-grant execute on function public.community_record_sltc_result(uuid, integer, numeric) to authenticated;
+grant execute on function public.community_list_sltc_events() to authenticated;
+grant execute on function public.community_can_enter_sltc_scores(uuid, uuid) to authenticated;
+grant execute on function public.community_add_sltc_match_score(uuid, uuid, uuid, text, uuid, text, uuid, numeric) to authenticated;
+grant execute on function public.community_remove_sltc_match_score(bigint) to authenticated;
+grant execute on function public.community_list_sltc_match_scores(uuid) to authenticated;
+grant execute on function public.community_sltc_event_players(uuid) to authenticated;
+grant execute on function public.community_set_sltc_scores_closed(uuid, boolean) to authenticated;
 grant execute on function public.community_group_sltc_history(uuid) to authenticated;
 grant execute on function public.community_sltc_team_standings() to authenticated;
-grant execute on function public.community_list_sltc_entries(uuid) to authenticated;

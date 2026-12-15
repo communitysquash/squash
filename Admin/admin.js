@@ -499,6 +499,21 @@ async function loadSltcEntriesPanel(supabase) {
       } catch (error) {
         console.error("SLTC entries load failed:", error.message);
       }
+      let scores = [];
+      try {
+        const { data, error } = await supabase.rpc(
+          "community_list_sltc_match_scores",
+          { target_event_id: event.event_id },
+        );
+        if (!error) scores = data || [];
+      } catch {}
+      const totalsByEntry = new Map();
+      for (const score of scores) {
+        const current = totalsByEntry.get(score.entry_id) || { pts: 0, games: 0 };
+        current.pts += Number(score.points || 0);
+        current.games += 1;
+        totalsByEntry.set(score.entry_id, current);
+      }
       const eventDate = new Date(event.starts_at).toLocaleDateString([], {
         dateStyle: "medium",
       });
@@ -506,6 +521,10 @@ async function loadSltcEntriesPanel(supabase) {
       <div class="group-sltc-event">
         <h3>${escapeHtml(event.title)} — ${escapeHtml(eventDate)}</h3>
         <p class="member-copy">Entries close ${escapeHtml(new Date(event.entry_deadline).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))}. ${entries.length} ${entries.length === 1 ? "entry" : "entries"} so far.</p>
+        <form data-sltc-lock-form data-event-id="${escapeHtml(event.event_id)}" class="sltc-lock-form">
+          <span class="member-note">${event.scores_closed ? "Score entry is locked." : event.scores_close_at ? `Scores close ${escapeHtml(new Date(event.scores_close_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))}.` : "Score entry closes at the end of the event day."}</span>
+          <button class="button button-outline" type="submit" name="action" value="${event.scores_closed ? "unlock" : "lock"}">${event.scores_closed ? "Unlock score entry" : "Lock score entry"}</button>
+        </form>
         ${
           entries.length
             ? `<ul class="group-member-list">${entries
@@ -513,13 +532,9 @@ async function loadSltcEntriesPanel(supabase) {
                   (entry) => `
                   <li>
                     <span><strong>${escapeHtml(entry.group_name)}</strong>
-                    <small>Entered by ${escapeHtml(entry.entered_by_name || "a group admin")} · ${escapeHtml(new Date(entry.entered_at).toLocaleDateString([], { dateStyle: "medium" }))}${entry.placement ? ` · Finished #${escapeHtml(entry.placement)}${entry.points != null ? ` · ${escapeHtml(Number(entry.points).toLocaleString())} pts` : ""}` : ""}</small></span>
+                    <small>Entered by ${escapeHtml(entry.entered_by_name || "a group admin")} · ${escapeHtml(new Date(entry.entered_at).toLocaleDateString([], { dateStyle: "medium" }))}</small></span>
                     <span>${(entry.squad_names || []).map(escapeHtml).join(", ")}</span>
-                    <form data-sltc-result-form data-entry-id="${escapeHtml(entry.entry_id)}" class="sltc-result-form">
-                      <label><span>Placement</span><input name="placement" type="number" min="1" value="${escapeHtml(entry.placement ?? "")}" /></label>
-                      <label><span>Points</span><input name="points" type="number" min="0" step="any" value="${escapeHtml(entry.points ?? "")}" /></label>
-                      <button class="button button-outline" type="submit">Record result</button>
-                    </form>
+                    ${totalsByEntry.has(entry.entry_id) ? `<span><strong>${escapeHtml(totalsByEntry.get(entry.entry_id).pts)} pts</strong> from ${escapeHtml(totalsByEntry.get(entry.entry_id).games)} games</span>` : ""}
                   </li>`,
                 )
                 .join("")}</ul>`
@@ -544,27 +559,26 @@ function connectSltcResultsControls(supabase, onChange = () => {}) {
     ?.closest(".admin-panel");
   if (!panel) return;
   panel.addEventListener("submit", async (event) => {
-    const form = event.target.closest("[data-sltc-result-form]");
+    const form = event.target.closest("[data-sltc-lock-form]");
     if (!form) return;
     event.preventDefault();
     const status = panel.querySelector("#sltc-entries-status");
-    const data = new FormData(form);
-    const placementRaw = String(data.get("placement") || "").trim();
-    const pointsRaw = String(data.get("points") || "").trim();
-    const { error } = await supabase.rpc("community_record_sltc_result", {
-      target_entry_id: form.dataset.entryId,
-      target_placement: placementRaw ? Number(placementRaw) : null,
-      target_points: pointsRaw ? Number(pointsRaw) : null,
+    const closed = new FormData(form).get("action") === "lock";
+    const { error } = await supabase.rpc("community_set_sltc_scores_closed", {
+      target_event_id: form.dataset.eventId,
+      closed,
     });
     if (error) {
-      console.error("SLTC result record failed:", error.message);
+      console.error("SLTC score lock update failed:", error.message);
       if (status) {
-        status.textContent = `Could not record result: ${error.message} (check migration 112 has been applied)`;
+        status.textContent = `Could not update score entry: ${error.message} (check migration 112 has been applied)`;
         status.classList.add("member-error");
       }
       return;
     }
-    if (status) status.textContent = "Result recorded.";
+    if (status) {
+      status.textContent = closed ? "Score entry locked." : "Score entry unlocked.";
+    }
     await onChange();
   });
 }

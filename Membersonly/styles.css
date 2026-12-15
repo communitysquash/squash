@@ -3609,21 +3609,34 @@ a.profile-friends-item:focus-visible {
   margin: 18px 0 0;
 }
 
-.sltc-result-form {
-  align-items: end;
+.sltc-lock-form {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  margin: 6px 0 12px;
 }
 
-.sltc-result-form label {
+.sltc-score-form {
   display: grid;
-  font-size: 11px;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.sltc-score-form label {
+  display: grid;
   gap: 3px;
 }
 
-.sltc-result-form input {
-  width: 90px;
+.sltc-score-form input,
+.sltc-score-form select {
+  background: rgba(8, 15, 24, 0.72);
+  border: 1px solid rgba(145, 162, 186, 0.28);
+  border-radius: 8px;
+  color: #dbe7f5;
+  font: inherit;
+  font-size: 12px;
+  padding: 7px 9px;
 }
 
 .groups-page .group-sltc-history-title {
