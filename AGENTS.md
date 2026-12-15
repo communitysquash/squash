@@ -176,5 +176,10 @@ hard-reload (Ctrl+F5) if something looks stale.
   focused on what changed and what he needs to do (usually: run a
   migration, click a button, check Actions is green). Do not drown him
   in detail.
+- Paul's layout/positioning feedback describes the **desktop** layout.
+  Always check mobile separately (true device-width rendering, e.g.
+  CDP device emulation — plain headless screenshots crop) and adapt
+  with media queries/stacking rather than forcing the desktop
+  placement onto phones.
 - Verify before claiming success: syntax-check changed files, view the
   page locally, and confirm the deploy is green.
