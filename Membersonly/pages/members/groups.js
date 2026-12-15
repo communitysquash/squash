@@ -324,6 +324,23 @@ export async function renderGroupProfilePage(supabase, profile) {
         <p id="groups-status" class="member-note" role="status" aria-live="polite"></p>
       </section>
 
+      ${
+        group.deletion_requested_at &&
+        (profile?.role === "admin" ||
+          group.my_role === "owner" ||
+          group.my_role === "admin" ||
+          group.deletion_requested_by === profile?.user_id)
+          ? `
+      <section class="member-panel group-deletion-banner" aria-labelledby="group-deletion-title">
+        <div class="member-kicker">DELETION REQUESTED</div>
+        <h2 id="group-deletion-title">Awaiting site admin confirmation</h2>
+        <p class="member-copy">Flagged by ${escapeHtml(group.deletion_requested_by_name || "the owner")} on ${escapeHtml(formatDateTime(group.deletion_requested_at))}. The group keeps working normally until a site admin confirms or cancels.</p>
+        ${profile?.role === "admin" ? `<button type="button" class="button button-primary group-delete-button" data-group-confirm-delete="${escapeHtml(group.group_id)}">Confirm deletion</button>` : ""}
+        <button type="button" class="button button-outline" data-group-cancel-delete="${escapeHtml(group.group_id)}">Cancel request</button>
+      </section>`
+          : ""
+      }
+
       <nav class="points-anchor-nav groups-anchor-nav" aria-label="Group profile sections">
         ${tabButton("overview", "Overview")}
         ${tabButton("members", "Members")}
@@ -490,10 +507,13 @@ export async function renderGroupProfilePage(supabase, profile) {
       <section class="member-panel group-danger-zone" aria-labelledby="group-danger-title">
         <div class="member-kicker">DANGER ZONE</div>
         <h2 id="group-danger-title">Delete this group</h2>
-        <p class="member-copy">As the sole remaining member, leaving deletes <strong>${escapeHtml(group.name)}</strong> permanently — its forum, shouts and entries go with it. If other members have joined, pass ownership to someone else first (Manage members above), then you can leave as a regular member.</p>
-        <label><span>Type the group name to confirm</span><input id="group-delete-confirm-input" type="text" placeholder="${escapeHtml(group.name)}" autocomplete="off" /></label>
-        <label class="sharing-choice"><input id="group-delete-confirm-check" type="checkbox" /><span>I understand this permanently deletes the group and cannot be undone</span></label>
-        <button type="button" id="group-delete-button" class="button button-outline group-delete-button" data-group-leave="${escapeHtml(group.group_id)}" disabled>Delete group permanently</button>
+        ${
+          group.deletion_requested_at
+            ? `<p class="member-copy">Flagged for deletion ${escapeHtml(formatDateTime(group.deletion_requested_at))} by ${escapeHtml(group.deletion_requested_by_name || "the owner")}. A site admin must confirm before ${escapeHtml(group.name)} is disbanded.</p>
+               <button type="button" class="button button-outline" data-group-cancel-delete="${escapeHtml(group.group_id)}">Cancel deletion request</button>`
+            : `<p class="member-copy">Flagging asks a site admin to confirm deletion — nothing is disbanded yet, and you can cancel any time. If other members have joined and you only want to leave yourself, pass ownership to someone else first (Manage members above), then leave as a regular member.</p>
+               <button type="button" class="button button-outline group-delete-button" data-group-flag-delete="${escapeHtml(group.group_id)}">Flag group for deletion</button>`
+        }
       </section>`
           : ""
       }
@@ -667,6 +687,48 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
   };
 
   page.addEventListener("click", async (event) => {
+    const flagDeleteButton = event.target.closest("[data-group-flag-delete]");
+    if (
+      flagDeleteButton &&
+      confirm("Flag this group for deletion? A site admin must confirm before it is disbanded.")
+    ) {
+      await run(
+        () =>
+          rpcData(supabase, "community_flag_group_for_deletion", {
+            target_group_id: flagDeleteButton.dataset.groupFlagDelete,
+          }),
+        "Deletion requested. A site admin must confirm.",
+      );
+      return;
+    }
+    const cancelDeleteButton = event.target.closest("[data-group-cancel-delete]");
+    if (cancelDeleteButton) {
+      await run(
+        () =>
+          rpcData(supabase, "community_cancel_group_deletion", {
+            target_group_id: cancelDeleteButton.dataset.groupCancelDelete,
+          }),
+        "Deletion request cancelled.",
+      );
+      return;
+    }
+    const confirmDeleteButton = event.target.closest("[data-group-confirm-delete]");
+    if (
+      confirmDeleteButton &&
+      confirm("Permanently delete this group? This cannot be undone.")
+    ) {
+      await run(
+        () =>
+          rpcData(supabase, "community_confirm_group_deletion", {
+            target_group_id: confirmDeleteButton.dataset.groupConfirmDelete,
+          }),
+        null,
+      );
+      activeGroupId = null;
+      activeGroupProfileId = null;
+      await onChange();
+      return;
+    }
     const tabButton = event.target.closest("[data-group-tab]");
     if (tabButton) {
       groupProfileTab = tabButton.dataset.groupTab || "overview";
@@ -767,22 +829,7 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
     );
   });
 
-  const syncGroupDeleteButton = () => {
-    const input = page.querySelector("#group-delete-confirm-input");
-    const check = page.querySelector("#group-delete-confirm-check");
-    const button = page.querySelector("#group-delete-button");
-    const heading = page.querySelector(".group-profile-page h1");
-    if (!input || !check || !button || !heading) return;
-    button.disabled = !(
-      input.value.trim() === heading.textContent.trim() && check.checked
-    );
-  };
-
   page.addEventListener("input", (event) => {
-    if (event.target.id === "group-delete-confirm-input" || event.target.id === "group-delete-confirm-check") {
-      syncGroupDeleteButton();
-      return;
-    }
     if (event.target.id !== "group-search") return;
     const query = event.target.value.trim().toLowerCase();
     let visible = 0;
