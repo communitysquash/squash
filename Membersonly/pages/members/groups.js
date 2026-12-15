@@ -419,7 +419,7 @@ export async function renderGroupProfilePage(supabase, profile) {
 
   return `
     <section class="member-page groups-page group-profile-page">
-      <button type="button" class="button button-outline profile-back" data-page-id="groups">← All groups</button>
+      <button type="button" class="button button-outline" data-page-id="groups">← All groups</button>
       <section class="member-panel">
         <div class="member-kicker">GROUP PROFILE</div>
         <h1>${escapeHtml(group.name)}</h1>
