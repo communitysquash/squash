@@ -37,7 +37,9 @@ entries close at the event start ("on the night").
   (migration 080), waiting unread in the inbox until first sign-in. The
   welcome text itself lives in `community_welcome_message` (migration 081)
   and is editable from Admin → Welcome message (blank switched off);
-  members can delete their own messages from the Messages page.
+  members can delete their own messages from the Messages page (per-person
+  deletion since migration 088 — deleting your copy never removes the
+  other person's).
 - **Group chats** (migration 086): WhatsApp-style multi-person threads in
   the Friends drawer (Friends / Group chats tabs). Creating one needs the
   `create_group_chat` power (level 8); anyone in the chat can add friends

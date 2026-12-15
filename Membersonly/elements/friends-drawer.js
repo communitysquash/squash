@@ -92,14 +92,14 @@ async function renderFriendList(supabase) {
     return;
   }
 
-  const rowHtml = (friend) => `
+  const rowHtml = (friend) => {
+    const nameHtml = friend.friend_user_id || friend.friend_key
+      ? `<button type="button" class="friends-drawer-name" data-chat-name-link data-chat-user="${escapeHtml(friend.friend_user_id || "")}" data-chat-player="${escapeHtml(friend.friend_user_id ? "" : friend.friend_key || "")}" data-chat-player-key="${escapeHtml(friend.player_key || friend.friend_key || "")}" data-chat-name="${escapeHtml(friend.friend_name)}">${escapeHtml(friend.friend_name)}</button>`
+      : `<span class="friends-drawer-name">${escapeHtml(friend.friend_name)}</span>`;
+    return `
     <li class="friends-drawer-row${friend.online ? " is-online" : ""}">
       <span class="friends-presence-dot" aria-hidden="true"></span>
-      ${
-        friend.profile_available && friend.player_key
-          ? `<button type="button" class="friends-drawer-name" data-player-profile-key="${escapeHtml(friend.player_key)}">${escapeHtml(friend.friend_name)}</button>`
-          : `<span class="friends-drawer-name">${escapeHtml(friend.friend_name)}</span>`
-      }
+      ${nameHtml}
       ${Number(friend.unread_count) > 0 ? `<span class="friends-unread-badge">${escapeHtml(Number(friend.unread_count) > 99 ? "99+" : friend.unread_count)}</span>` : ""}
       ${
         friend.friend_user_id
@@ -109,6 +109,7 @@ async function renderFriendList(supabase) {
             : ""
       }
     </li>`;
+  };
 
   const online = friends.filter((friend) => friend.online);
   const offline = friends.filter((friend) => !friend.online);
@@ -586,6 +587,16 @@ export function initFriendsDrawer(supabase, userId) {
       chatProfileKey = null;
       chatName = "";
       await renderFriendList(supabase);
+      return;
+    }
+    const nameLink = event.target.closest("[data-chat-name-link]");
+    if (nameLink) {
+      await openChat(supabase, {
+        userId: nameLink.dataset.chatUser || null,
+        playerKey: nameLink.dataset.chatPlayer || null,
+        profileKey: nameLink.dataset.chatPlayerKey || nameLink.dataset.chatPlayer || null,
+        name: nameLink.dataset.chatName,
+      });
       return;
     }
     const chatButton = event.target.closest("[data-chat-user], [data-chat-player]");
