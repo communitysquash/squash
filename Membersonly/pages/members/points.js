@@ -424,6 +424,21 @@ export async function renderMemberPoints(supabase, profile) {
         </div>
       </header>
 
+      <section class="member-panel points-graph-panel" aria-labelledby="points-graph-title">
+        <div class="member-kicker">COMPARE AND GROW</div>
+        <h2 id="points-graph-title">Points growth graph</h2>
+        <p class="member-copy">How your Community Points have grown over time. Add friends to compare lines, and pick a competition to see just those points.</p>
+        <div class="points-graph-controls">
+          <label><span>Add a friend</span>
+            <select id="points-graph-friend-select">${friendOptions || `<option value="">No friends with public profiles yet</option>`}</select>
+          </label>
+          <button id="points-graph-add" class="button button-outline" type="button">Add to graph</button>
+        </div>
+        <div class="points-graph-competitions" role="group" aria-label="Competition">${competitionPills}</div>
+        <div id="points-graph-legend" class="points-graph-legend"></div>
+        <div id="points-graph-chart" class="points-graph-chart"><p class="member-note">Loading graph…</p></div>
+      </section>
+
       <div class="points-summary-grid">
         <section class="member-panel points-total-panel" aria-label="Community Points total">
           <span class="points-stat-label">COMMUNITY POINTS</span>
@@ -450,21 +465,6 @@ export async function renderMemberPoints(supabase, profile) {
         <h2 id="points-breakdown-title">Competition breakdown</h2>
         <p class="member-copy">These totals are the Community Points contributed by each competition. Open a competition to see the Community Points awarded in each season.</p>
         ${renderCompetitionBreakdown(breakdown)}
-      </section>
-
-      <section class="member-panel points-graph-panel" aria-labelledby="points-graph-title">
-        <div class="member-kicker">COMPARE AND GROW</div>
-        <h2 id="points-graph-title">Points growth graph</h2>
-        <p class="member-copy">How your Community Points have grown over time. Add friends to compare lines, and pick a competition to see just those points.</p>
-        <div class="points-graph-controls">
-          <label><span>Add a friend</span>
-            <select id="points-graph-friend-select">${friendOptions || `<option value="">No friends with public profiles yet</option>`}</select>
-          </label>
-          <button id="points-graph-add" class="button button-outline" type="button">Add to graph</button>
-        </div>
-        <div class="points-graph-competitions" role="group" aria-label="Competition">${competitionPills}</div>
-        <div id="points-graph-legend" class="points-graph-legend"></div>
-        <div id="points-graph-chart" class="points-graph-chart"><p class="member-note">Loading graph…</p></div>
       </section>
 
       <section class="member-panel points-history-panel" aria-labelledby="points-history-title">
