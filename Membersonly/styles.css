@@ -3131,7 +3131,12 @@ a.friends-card-name:focus-visible {
   display: none;
 }
 
-.platform-online-list {
+.platform-registered-panel {
+  left: 16px;
+  right: auto;
+}
+
+.platform-panel-list {
   display: grid;
   gap: 6px;
   list-style: none;
@@ -3139,13 +3144,13 @@ a.friends-card-name:focus-visible {
   padding: 0;
 }
 
-.platform-online-list li {
+.platform-panel-list li {
   align-items: center;
   display: flex;
   gap: 8px;
 }
 
-.platform-online-list .friends-presence-dot {
+.platform-panel-list .friends-presence-dot.is-online {
   background: #d5ff3f;
   box-shadow: 0 0 6px rgba(213, 255, 63, 0.8);
 }

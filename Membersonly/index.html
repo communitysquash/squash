@@ -22,6 +22,19 @@
   <body>
     <div class="page-shell">
       <header class="site-header">
+        <div id="platform-stats" class="platform-stats" hidden>
+          <div class="platform-stats-inner">
+            <button type="button" id="platform-registered-button" class="platform-online-button" aria-expanded="false" aria-controls="platform-registered-panel">
+              Registered users <strong id="platform-registered-count">–</strong>
+            </button>
+            <button type="button" id="platform-online-button" class="platform-online-button" aria-expanded="false" aria-controls="platform-online-panel">
+              Online now <strong id="platform-online-count">–</strong>
+            </button>
+            <span>Highest online <strong id="platform-peak-count">–</strong></span>
+            <div id="platform-registered-panel" class="platform-online-panel platform-registered-panel" hidden></div>
+            <div id="platform-online-panel" class="platform-online-panel" hidden></div>
+          </div>
+        </div>
         <div class="header-main">
           <div class="brand-area">
             <div id="site-title"></div>
@@ -30,16 +43,6 @@
           <div id="account-area" class="account-area"></div>
         </div>
         <nav id="page-navigation" class="page-navigation" aria-label="Choose a page"></nav>
-        <div id="platform-stats" class="platform-stats" hidden>
-          <div class="platform-stats-inner">
-            <span>Registered users <strong id="platform-registered-count">–</strong></span>
-            <button type="button" id="platform-online-button" class="platform-online-button" aria-expanded="false" aria-controls="platform-online-panel">
-              Online now <strong id="platform-online-count">–</strong>
-            </button>
-            <span>Peak today <strong id="platform-peak-count">–</strong></span>
-            <div id="platform-online-panel" class="platform-online-panel" hidden></div>
-          </div>
-        </div>
       </header>
 
       <main id="page-content" class="page-content" tabindex="-1">

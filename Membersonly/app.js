@@ -49,6 +49,12 @@ const elements = {
   platformPeak: document.querySelector("#platform-peak-count"),
   platformOnlineButton: document.querySelector("#platform-online-button"),
   platformOnlinePanel: document.querySelector("#platform-online-panel"),
+  platformRegisteredButton: document.querySelector(
+    "#platform-registered-button",
+  ),
+  platformRegisteredPanel: document.querySelector(
+    "#platform-registered-panel",
+  ),
 };
 
 const loginPath = "../loginsystem/index.html?view=login";
@@ -130,7 +136,20 @@ async function refreshMessageBadge() {
   }
 }
 
-let platformPanelOpen = false;
+let platformPanelOpen = null;
+
+function platformMemberRow(member, isOnline) {
+  return `
+    <li>
+      <span class="friends-presence-dot${isOnline ? " is-online" : ""}" aria-hidden="true"></span>
+      ${
+        member.player_key
+          ? `<button type="button" class="platform-online-name" data-player-profile-key="${escapeHtml(member.player_key)}">${escapeHtml(member.display_name || "Member")}</button>`
+          : `<strong>${escapeHtml(member.display_name || "Member")}</strong>`
+      }
+      ${member.is_admin ? `<span class="platform-admin-flag">Admin</span>` : ""}
+    </li>`;
+}
 
 async function renderOnlineMembers() {
   const panel = elements.platformOnlinePanel;
@@ -142,32 +161,61 @@ async function renderOnlineMembers() {
     if (error) throw error;
     const members = data || [];
     panel.innerHTML = members.length
-      ? `<ul class="platform-online-list">${members
-          .map(
-            (member) => `
-              <li>
-                <span class="friends-presence-dot" aria-hidden="true"></span>
-                ${
-                  member.player_key
-                    ? `<button type="button" class="platform-online-name" data-player-profile-key="${escapeHtml(member.player_key)}">${escapeHtml(member.display_name || "Member")}</button>`
-                    : `<strong>${escapeHtml(member.display_name || "Member")}</strong>`
-                }
-                ${member.is_admin ? `<span class="platform-admin-flag">Admin</span>` : ""}
-              </li>`,
-          )
-          .join("")}</ul>`
+      ? `<ul class="platform-panel-list">${members.map((member) => platformMemberRow(member, true)).join("")}</ul>`
       : `<p class="member-note">No one is online right now.</p>`;
   } catch {
     panel.innerHTML = `<p class="member-note">Online list unavailable.</p>`;
   }
 }
 
-function setPlatformPanelOpen(open) {
-  if (!elements.platformOnlinePanel || !elements.platformOnlineButton) return;
-  platformPanelOpen = open;
-  elements.platformOnlinePanel.hidden = !open;
-  elements.platformOnlineButton.setAttribute("aria-expanded", String(open));
-  if (open) renderOnlineMembers();
+async function renderRegisteredMembers() {
+  const panel = elements.platformRegisteredPanel;
+  if (!panel) return;
+  try {
+    const { data, error } = await supabase.rpc(
+      "community_list_registered_members",
+    );
+    if (error) throw error;
+    const members = data || [];
+    panel.innerHTML = members.length
+      ? `<ul class="platform-panel-list">${members.map((member) => platformMemberRow(member, Boolean(member.online))).join("")}</ul>`
+      : `<p class="member-note">No registered members yet.</p>`;
+  } catch {
+    panel.innerHTML = `<p class="member-note">Registered list unavailable.</p>`;
+  }
+}
+
+function applyPlatformPanels() {
+  const panels = {
+    online: elements.platformOnlinePanel,
+    registered: elements.platformRegisteredPanel,
+  };
+  const buttons = {
+    online: elements.platformOnlineButton,
+    registered: elements.platformRegisteredButton,
+  };
+  for (const key of ["online", "registered"]) {
+    if (panels[key]) panels[key].hidden = platformPanelOpen !== key;
+    if (buttons[key]) {
+      buttons[key].setAttribute(
+        "aria-expanded",
+        String(platformPanelOpen === key),
+      );
+    }
+  }
+}
+
+function setPlatformPanel(which) {
+  platformPanelOpen = platformPanelOpen === which ? null : which;
+  applyPlatformPanels();
+  if (platformPanelOpen === "online") renderOnlineMembers();
+  if (platformPanelOpen === "registered") renderRegisteredMembers();
+}
+
+function closePlatformPanels() {
+  if (!platformPanelOpen) return;
+  platformPanelOpen = null;
+  applyPlatformPanels();
 }
 
 async function refreshPlatformStats() {
@@ -185,9 +233,10 @@ async function refreshPlatformStats() {
       stats.online_count,
     ).toLocaleString();
     elements.platformPeak.textContent = Number(
-      stats.peak_today,
+      stats.peak_all_time,
     ).toLocaleString();
-    if (platformPanelOpen) await renderOnlineMembers();
+    if (platformPanelOpen === "online") await renderOnlineMembers();
+    if (platformPanelOpen === "registered") await renderRegisteredMembers();
   } catch {
     elements.platformStats.hidden = true;
   }
@@ -197,22 +246,21 @@ function connectPlatformStats() {
   const button = elements.platformOnlineButton;
   if (!button || button.dataset.connected) return;
   button.dataset.connected = "true";
-  button.addEventListener("click", () =>
-    setPlatformPanelOpen(!platformPanelOpen),
+  button.addEventListener("click", () => setPlatformPanel("online"));
+  elements.platformRegisteredButton?.addEventListener("click", () =>
+    setPlatformPanel("registered"),
   );
   document.addEventListener("click", (event) => {
     if (event.target.closest("[data-player-profile-key]")) {
-      setPlatformPanelOpen(false);
+      closePlatformPanels();
       return;
     }
     if (platformPanelOpen && !event.target.closest("#platform-stats")) {
-      setPlatformPanelOpen(false);
+      closePlatformPanels();
     }
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && platformPanelOpen) {
-      setPlatformPanelOpen(false);
-    }
+    if (event.key === "Escape") closePlatformPanels();
   });
 }
 
