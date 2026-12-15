@@ -3,17 +3,18 @@
 -- community_my_points_activity read the legacy stats_activity table
 -- while the Overview (051) and player feed (050) already read the
 -- messages store (community_progress_messages, 048). This redefines
--- the same function/signature/return shape to group messages by
--- source activity for the signed-in player's resolved key, mirroring
--- the Overview grouping: points and title points sum into the row
--- total, level changes use min(previous)/max(new), and
--- changed_competitions carries points/team/title events in the shape
--- the Points page already renders (title events ride as competition
--- 'titles' so the page's label/dedupe handling is unchanged).
--- Overall previous/new point totals still come from the source
--- stats_activity row. The page code is untouched.
+-- the same function/signature/return shape (including the rank
+-- columns from its latest definition) to group messages by source
+-- activity for the signed-in player's resolved key, mirroring both
+-- the Overview grouping and the old function's semantics:
+-- points_gained is null unless positive, changed_competitions only
+-- carries events that gained points, and rows appear for point
+-- gains, rank climbs, or level-ups. Overall previous/new point
+-- totals and rank/level fallbacks still come from the source
+-- stats_activity row. The Points page code is untouched.
 
-create or replace function public.community_my_points_activity(
+drop function if exists public.community_my_points_activity(boolean);
+create function public.community_my_points_activity(
   include_all_history boolean default false
 )
 returns table (
@@ -22,6 +23,8 @@ returns table (
   points_gained numeric,
   previous_points numeric,
   new_points numeric,
+  previous_rank integer,
+  new_rank integer,
   previous_level integer,
   new_level integer,
   changed_competitions jsonb,
@@ -58,17 +61,13 @@ begin
         ),
         0
       ) as gained_points,
+      min(message.previous_rank) as previous_rank,
+      min(message.new_rank) as new_rank,
       min(message.previous_level) as previous_level,
       max(message.new_level) as new_level,
       coalesce(
         jsonb_agg(
           case message.kind
-            when 'team' then jsonb_build_object(
-              'kind', 'team',
-              'competition', message.competition,
-              'season', message.season,
-              'matches', message.team_matches
-            )
             when 'title' then jsonb_build_object(
               'kind', 'title',
               'competition', 'titles',
@@ -92,39 +91,66 @@ begin
           end
           order by message.source_event_index, message.message_id
         ) filter (
-          where message.kind in ('points', 'team', 'title')
-            and not (message.kind = 'points' and message.source_event_index = -2)
+          where (message.kind = 'points' and coalesce(message.points_gained, 0) > 0)
+             or (message.kind = 'title' and coalesce(message.title_points, 0) > 0)
         ),
         '[]'::jsonb
       ) as events
     from public.community_progress_messages as message
     where public.community_resolve_player_key(message.player_key) = viewer_key
     group by message.source_activity_id
+  ),
+  progressed as (
+    select
+      grouped.*,
+      coalesce(
+        grouped.previous_rank,
+        case when activity.activity_type = 'rank_change' then activity.previous_value end
+      ) as progress_previous_rank,
+      coalesce(
+        grouped.new_rank,
+        case when activity.activity_type = 'rank_change' then activity.new_value end
+      ) as progress_new_rank,
+      coalesce(
+        grouped.previous_level,
+        case when activity.activity_type = 'level_up' then activity.previous_value end
+      ) as progress_previous_level,
+      coalesce(
+        grouped.new_level,
+        case when activity.activity_type = 'level_up' then activity.new_value end
+      ) as progress_new_level,
+      activity.activity_type,
+      activity.previous_points,
+      activity.new_points
+    from grouped
+    left join public.stats_activity as activity
+      on activity.activity_id = grouped.source_activity_id
   )
   select
-    grouped.source_activity_id,
-    coalesce(activity.activity_type, 'stats_update'),
-    grouped.gained_points,
-    activity.previous_points,
-    activity.new_points,
-    coalesce(
-      grouped.previous_level,
-      case when activity.activity_type = 'level_up' then activity.previous_value end
-    ),
-    coalesce(
-      grouped.new_level,
-      case when activity.activity_type = 'level_up' then activity.new_value end
-    ),
-    grouped.events,
-    grouped.created_at
-  from grouped
-  left join public.stats_activity as activity
-    on activity.activity_id = grouped.source_activity_id
-  where grouped.gained_points <> 0
-     or grouped.events <> '[]'::jsonb
-     or grouped.previous_level is distinct from grouped.new_level
-     or activity.activity_type = 'level_up'
-  order by grouped.created_at desc, grouped.source_activity_id desc
+    progressed.source_activity_id,
+    coalesce(progressed.activity_type, 'stats_update'),
+    case when progressed.gained_points > 0 then progressed.gained_points end,
+    progressed.previous_points,
+    progressed.new_points,
+    progressed.progress_previous_rank,
+    progressed.progress_new_rank,
+    progressed.progress_previous_level,
+    progressed.progress_new_level,
+    progressed.events,
+    progressed.created_at
+  from progressed
+  where progressed.gained_points > 0
+     or (
+       progressed.progress_previous_rank is not null
+       and progressed.progress_new_rank is not null
+       and progressed.progress_new_rank < progressed.progress_previous_rank
+     )
+     or (
+       progressed.progress_previous_level is not null
+       and progressed.progress_new_level > progressed.progress_previous_level
+     )
+     or progressed.events <> '[]'::jsonb
+  order by progressed.created_at desc, progressed.source_activity_id desc
   limit case when include_all_history then null else 5 end;
 end;
 $$;
