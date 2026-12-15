@@ -546,6 +546,7 @@ export async function renderGroupProfilePage(supabase, profile) {
       <section class="member-panel" aria-labelledby="group-sltc-scores-title">
         <div class="member-kicker">ON THE NIGHT</div>
         <h2 id="group-sltc-scores-title">Enter SLTC results</h2>
+        <p class="member-copy">This is the on-the-night tool: captains enter each match result for their own team here (game scores like <strong>11-9, 8-11</strong>), from the event start until the end of that day, and it goes straight onto the SLTC scorecard. A team can only enter results once its squad has been entered for that event above.${profile?.role === "admin" ? " As site admin you also see the extras below and can enter for any team on any event, historic included." : ""}</p>
         ${
           profile?.role === "admin"
             ? `
