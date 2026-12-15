@@ -3384,17 +3384,18 @@ a.friends-card-name:focus-visible {
   background: rgba(213, 255, 63, 0.08);
   border: 1.5px solid #d5ff3f;
   border-radius: 999px;
+  box-sizing: border-box;
   color: #d5ff3f;
   display: inline-flex;
   flex: none;
   font-size: 11px;
   font-weight: 800;
-  height: 22px;
+  height: 26px;
   justify-content: center;
   margin-left: 6px;
-  min-width: 22px;
-  padding: 0 5px;
+  padding: 0;
   vertical-align: middle;
+  width: 26px;
 }
 
 .groups-page .group-sltc-event {

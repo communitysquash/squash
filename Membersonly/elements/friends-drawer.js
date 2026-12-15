@@ -28,7 +28,8 @@ let lastUnreadTotal = 0;
 function levelBadgeHtml(level) {
   const value = Number(level);
   if (!value) return "";
-  return `<span class="level-badge" title="Level ${value}" aria-label="Level ${value}">${value}</span>`;
+  const label = value > 99 ? "99" : String(value);
+  return `<span class="level-badge" title="Level ${value}" aria-label="Level ${value}">${label}</span>`;
 }
 
 function chatDraftKey() {
