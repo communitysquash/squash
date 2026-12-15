@@ -43,13 +43,15 @@ async function renderFriendCard(supabase, friend) {
         <span class="friends-card-level">Level ${escapeHtml(friend.member_level)}</span>
         <span class="friends-card-points">${profileHint}</span>
       </div>
-      <button
+      ${friend.is_admin
+        ? `<span class="friends-card-added">Site admin</span>`
+        : `<button
         class="button button-outline friends-remove"
         type="button"
         data-friend-key="${escapeHtml(friend.friend_key || "")}"
         data-friend-user-id="${escapeHtml(friend.friend_user_id || "")}"
         aria-label="Remove ${escapeHtml(friend.friend_name)} from friends"
-      >Remove friend</button>
+      >Remove friend</button>`}
     </article>
   `;
 }
