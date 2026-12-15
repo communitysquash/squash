@@ -25,13 +25,15 @@ function renderInboxMessage(message) {
   return `
     <details class="message-item${message.read_at ? "" : " is-unread"}${message.pinned_at ? " is-pinned" : ""}">
       <summary>
-        ${message.pinned_at ? `<span class="message-pinned-flag">Pinned</span>` : ""}
-        <strong>${escapeHtml(message.kind === "system" ? "System" : message.sender_name || "Member")} · ${escapeHtml(message.subject)}</strong>
-        <time>${escapeHtml(formatDateTime(message.created_at))}</time>
+        <button type="button" class="button button-outline message-pin-button" data-message-pin="${escapeHtml(message.message_id)}" data-pinned="${message.pinned_at ? "true" : "false}">${message.pinned_at ? "Unpin" : "Pin"}</button>
+        <span class="message-item-heading">
+          ${message.pinned_at ? `<span class="message-pinned-flag">Pinned</span>` : ""}
+          <strong>${escapeHtml(message.kind === "system" ? "System" : message.sender_name || "Member")} · ${escapeHtml(message.subject)}</strong>
+          <time>${escapeHtml(formatDateTime(message.created_at))}</time>
+        </span>
       </summary>
       <p>${escapeHtml(message.body)}</p>
       ${message.link_page ? `<button type="button" class="button button-outline" data-page-id="${escapeHtml(message.link_page)}">${escapeHtml(message.link_label || "Open")}</button>` : ""}
-      <button type="button" class="button button-outline message-pin-button" data-message-pin="${escapeHtml(message.message_id)}" data-pinned="${message.pinned_at ? "true" : "false"}">${message.pinned_at ? "Unpin" : "Pin"}</button>
       <button type="button" class="button button-outline message-delete-button" data-message-delete="${escapeHtml(message.message_id)}">Delete</button>
     </details>`;
 }
@@ -181,6 +183,7 @@ export function connectMessagesControls(supabase, onChange = () => {}) {
   page.addEventListener("click", async (event) => {
     const pinButton = event.target.closest("[data-message-pin]");
     if (pinButton) {
+      event.preventDefault();
       const pinned = pinButton.dataset.pinned !== "true";
       const { error } = await supabase.rpc("community_set_message_pinned", {
         target_message_id: pinButton.dataset.messagePin,

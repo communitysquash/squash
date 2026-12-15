@@ -3564,9 +3564,20 @@ a.friends-card-name:focus-visible {
 }
 
 .message-item summary {
+  align-items: flex-start;
   cursor: pointer;
+  display: flex;
+  gap: 10px;
+}
+
+.message-item-heading {
   display: grid;
   gap: 2px;
+  min-width: 0;
+}
+
+.message-pin-button {
+  flex: none;
 }
 
 .message-item summary time {
