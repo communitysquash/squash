@@ -31,7 +31,7 @@ function renderProfile(author, avatarUrl) {
         ${avatarUrl ? `<img src="${escapeHtml(avatarUrl)}" alt="" />` : `<span aria-hidden="true">${escapeHtml(initials(author.author_name))}</span>`}
       </div>
       ${author.is_moderator ? `<span class="forum-author-role">${escapeHtml(author.profile_title)}</span>` : ""}
-      <strong class="forum-author-name">${escapeHtml(author.author_name)}</strong>
+      ${author.author_player_key ? `<button type="button" class="forum-author-name forum-author-link" data-player-profile-key="${escapeHtml(author.author_player_key)}">${escapeHtml(author.author_name)}</button>` : `<strong class="forum-author-name">${escapeHtml(author.author_name)}</strong>`}
       <span class="forum-author-level">Level ${escapeHtml(author.level)}</span>
       <span class="forum-author-posts">${Number(author.post_count).toLocaleString()} posts</span>
     </aside>
@@ -101,11 +101,11 @@ function renderTopicList(topics, access) {
                       ${escapeHtml(topic.title)}
                     </button>
                   </td>
-                  <td>${escapeHtml(topic.author_name)}</td>
+                  <td>${topic.author_player_key ? `<button type="button" class="forum-author-link" data-player-profile-key="${escapeHtml(topic.author_player_key)}">${escapeHtml(topic.author_name)}</button>` : escapeHtml(topic.author_name)}</td>
                   <td>${Number(topic.post_count).toLocaleString()}</td>
                   <td>
                     <span class="forum-latest-date">${escapeHtml(formatDate(topic.latest_post_at))}</span>
-                    <span class="forum-latest-author">by ${escapeHtml(topic.latest_author_name)}</span>
+                    <span class="forum-latest-author">by ${topic.latest_author_player_key ? `<button type="button" class="forum-author-link" data-player-profile-key="${escapeHtml(topic.latest_author_player_key)}">${escapeHtml(topic.latest_author_name)}</button>` : escapeHtml(topic.latest_author_name)}</span>
                   </td>
                 </tr>
               `,
