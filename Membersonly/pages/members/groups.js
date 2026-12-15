@@ -234,24 +234,31 @@ export async function renderGroupProfilePage(supabase, profile) {
 
   const eventPlayersByEvent = {};
   const matchScoresByEvent = {};
+  const scoreEventIds = [
+    ...new Set(
+      profile?.role === "admin"
+        ? (events || []).map((event) => event.event_id)
+        : (sltcHistory || [])
+            .filter((entry) => entry.entered && entry.event_id)
+            .map((entry) => entry.event_id),
+    ),
+  ];
   await Promise.all(
-    (sltcHistory || [])
-      .filter((entry) => entry.entered && entry.event_id)
-      .map(async (entry) => {
-        const [players, scores] = await Promise.all([
-          rpcData(supabase, "community_sltc_event_players", {
-            target_event_id: entry.event_id,
-          }).catch(() => []),
-          rpcData(supabase, "community_list_sltc_match_scores", {
-            target_event_id: entry.event_id,
-          }).catch(() => []),
-        ]);
-        eventPlayersByEvent[entry.event_id] = players || [];
-        matchScoresByEvent[entry.event_id] = scores || [];
-      }),
+    scoreEventIds.map(async (eventId) => {
+      const [players, scores] = await Promise.all([
+        rpcData(supabase, "community_sltc_event_players", {
+          target_event_id: eventId,
+        }).catch(() => []),
+        rpcData(supabase, "community_list_sltc_match_scores", {
+          target_event_id: eventId,
+        }).catch(() => []),
+      ]);
+      eventPlayersByEvent[eventId] = players || [];
+      matchScoresByEvent[eventId] = scores || [];
+    }),
   );
 
-  const sltcHtml = !isMember
+  const sltcHtml = !isMember && profile?.role !== "admin"
     ? ""
     : `
       <section class="member-panel" aria-labelledby="group-sltc-title">
@@ -328,17 +335,90 @@ export async function renderGroupProfilePage(supabase, profile) {
       profile?.role === "admin") &&
     scoreWindowOpen(event);
 
-  const sltcScoresHtml = !isMember
+  const scoreFormHtml = (event, entryId, ownPlayers, opponentGroups) => `
+          <form data-sltc-score-form data-event-id="${escapeHtml(event.event_id)}" data-entry-id="${escapeHtml(entryId)}" class="sltc-score-form">
+            <label><span>Your player</span>
+              <select name="player_user" required>
+                ${ownPlayers.map((player) => `<option value="${escapeHtml(player.user_id)}">${escapeHtml(player.display_name || "Member")}</option>`).join("")}
+              </select></label>
+            <label><span>Opponent</span>
+              <select name="opponent" required>
+                <option value="">Choose an entered player…</option>
+                ${[...opponentGroups.entries()].map(([groupName, groupPlayers]) => `<optgroup label="${escapeHtml(groupName)}">${groupPlayers.map((player) => `<option value="${escapeHtml(player.entry_id)}|${escapeHtml(player.user_id)}">${escapeHtml(player.display_name || "Member")}</option>`).join("")}</optgroup>`).join("")}
+              </select></label>
+            <label><span>Points won</span><input name="points" type="number" step="any" min="-100" max="100" required /></label>
+            <label><span>Late player — type a name instead</span><input name="player_name" type="text" maxlength="120" placeholder="Not in the entered squad" /></label>
+            <label><span>Late opponent — type a name instead</span><input name="opponent_name" type="text" maxlength="120" placeholder="Not entered" /></label>
+            <button type="submit" class="button button-primary">Add game</button>
+          </form>`;
+
+  const matchListHtml = (scores) =>
+    scores.length
+      ? `<ul class="group-member-list sltc-match-list">${scores
+          .map(
+            (score) => `
+            <li>
+              <span><strong>${escapeHtml(score.player_name)}</strong>
+              <small>vs ${escapeHtml(score.opponent_name)} · ${Number(score.points) > 0 ? "+" : ""}${escapeHtml(Number(score.points).toLocaleString())} pts</small></span>
+              ${score.can_remove ? `<button type="button" class="button button-outline" data-sltc-score-remove="${escapeHtml(score.match_score_id)}">Remove</button>` : ""}
+            </li>`,
+          )
+          .join("")}</ul>`
+      : "";
+
+  const sltcScoresHtml = !isMember && profile?.role !== "admin"
     ? ""
     : `
       <section class="member-panel" aria-labelledby="group-sltc-scores-title">
         <div class="member-kicker">ON THE NIGHT</div>
         <h2 id="group-sltc-scores-title">Record scores</h2>
         ${
-          (sltcHistory || []).filter((entry) => entry.entered && entry.event_id).length
-            ? (sltcHistory || [])
-                .filter((entry) => entry.entered && entry.event_id)
-                .map((entry) => {
+          profile?.role === "admin"
+            ? (events || [])
+                .map((event) => {
+                  const players = eventPlayersByEvent[event.event_id] || [];
+                  if (!players.length) return "";
+                  const entriesMap = new Map();
+                  for (const player of players) {
+                    if (!entriesMap.has(player.entry_id)) {
+                      entriesMap.set(player.entry_id, {
+                        groupId: player.group_id,
+                        groupName: player.group_name,
+                        players: [],
+                      });
+                    }
+                    entriesMap.get(player.entry_id).players.push(player);
+                  }
+                  const allScores = matchScoresByEvent[event.event_id] || [];
+                  return `
+        <div class="group-sltc-event">
+          <h3>${escapeHtml(event.title)} — ${escapeHtml(formatDate(event.starts_at))}</h3>
+          ${[...entriesMap.entries()]
+            .map(([entryId, entryInfo]) => {
+              const entryScores = allScores.filter(
+                (score) => score.entry_id === entryId,
+              );
+              const opponentGroups = new Map();
+              for (const player of players) {
+                if (player.entry_id === entryId) continue;
+                if (!opponentGroups.has(player.group_name)) {
+                  opponentGroups.set(player.group_name, []);
+                }
+                opponentGroups.get(player.group_name).push(player);
+              }
+              return `
+          <p class="member-copy"><strong>${escapeHtml(entryInfo.groupName)}</strong>${entryScores.length ? ` — ${entryScores.reduce((total, score) => total + Number(score.points || 0), 0).toLocaleString()} pts from ${entryScores.length} games` : ""}</p>
+          ${scoreFormHtml(event, entryId, entryInfo.players, opponentGroups)}
+          ${matchListHtml(entryScores)}`;
+            })
+            .join("")}
+        </div>`;
+                })
+                .join("")
+            : (sltcHistory || []).filter((entry) => entry.entered && entry.event_id).length
+              ? (sltcHistory || [])
+                  .filter((entry) => entry.entered && entry.event_id)
+                  .map((entry) => {
                   const event = (events || []).find(
                     (candidate) => candidate.event_id === entry.event_id,
                   );
@@ -368,38 +448,10 @@ export async function renderGroupProfilePage(supabase, profile) {
           }
           ${
             canEnterScoresFor(event)
-              ? `
-          <form data-sltc-score-form data-event-id="${escapeHtml(event.event_id)}" data-entry-id="${escapeHtml(entry.entry_id)}" class="sltc-score-form">
-            <label><span>Your player</span>
-              <select name="player_user" required>
-                ${ownPlayers.map((player) => `<option value="${escapeHtml(player.user_id)}">${escapeHtml(player.display_name || "Member")}</option>`).join("")}
-              </select></label>
-            <label><span>Opponent</span>
-              <select name="opponent" required>
-                <option value="">Choose an entered player…</option>
-                ${[...opponentGroups.entries()].map(([groupName, groupPlayers]) => `<optgroup label="${escapeHtml(groupName)}">${groupPlayers.map((player) => `<option value="${escapeHtml(player.entry_id)}|${escapeHtml(player.user_id)}">${escapeHtml(player.display_name || "Member")}</option>`).join("")}</optgroup>`).join("")}
-              </select></label>
-            <label><span>Points won</span><input name="points" type="number" step="any" min="-100" max="100" required /></label>
-            <label><span>Late player — type a name instead</span><input name="player_name" type="text" maxlength="120" placeholder="Not in the entered squad" /></label>
-            <label><span>Late opponent — type a name instead</span><input name="opponent_name" type="text" maxlength="120" placeholder="Not entered" /></label>
-            <button type="submit" class="button button-primary">Add game</button>
-          </form>`
+              ? scoreFormHtml(event, entry.entry_id, ownPlayers, opponentGroups)
               : `<p class="member-note">Score entry ${event.scores_closed ? "is locked by a site admin" : `opens at the event start (${escapeHtml(formatDateTime(event.starts_at))}) and closes ${event.scores_close_at ? escapeHtml(formatDateTime(event.scores_close_at)) : "at the end of the event day"}`}.</p>`
           }
-          ${
-            myScores.length
-              ? `<ul class="group-member-list sltc-match-list">${myScores
-                  .map(
-                    (score) => `
-            <li>
-              <span><strong>${escapeHtml(score.player_name)}</strong>
-              <small>vs ${escapeHtml(score.opponent_name)} · ${Number(score.points) > 0 ? "+" : ""}${escapeHtml(Number(score.points).toLocaleString())} pts</small></span>
-              ${score.can_remove ? `<button type="button" class="button button-outline" data-sltc-score-remove="${escapeHtml(score.match_score_id)}">Remove</button>` : ""}
-            </li>`,
-                  )
-                  .join("")}</ul>`
-              : ""
-          }
+          ${matchListHtml(myScores)}
         </div>`;
                 })
                 .join("")
@@ -482,6 +534,7 @@ export async function renderGroupProfilePage(supabase, profile) {
         ${tabButton("overview", "Overview")}
         ${tabButton("members", "Members")}
         ${tabButton("activity", "Activity")}
+        ${isMember || profile?.role === "admin" ? tabButton("sltc", "SLTC") : ""}
         ${canManage ? tabButton("manage", isGroupAdmin ? `Manage (${pendingRequests.length} requests)` : "Manage") : ""}
       </nav>
 
@@ -684,8 +737,8 @@ export async function renderGroupProfilePage(supabase, profile) {
           : ""
       }
 
-      ${groupProfileTab === "manage" ? sltcHtml : ""}
-      ${groupProfileTab === "manage" ? sltcScoresHtml : ""}
+      ${groupProfileTab === "sltc" ? sltcHtml : ""}
+      ${groupProfileTab === "sltc" ? sltcScoresHtml : ""}
     </section>
   `;
 }
