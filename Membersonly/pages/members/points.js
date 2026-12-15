@@ -16,7 +16,7 @@ let showAllPointsHistory = false;
 
 function renderPointsActivity(activity, error, showAllHistory) {
   if (error) {
-    return '<p class="member-error">Your progress history could not be loaded. Check that migration 020 has been applied.</p>';
+    return '<p class="member-error">Your progress history could not be loaded. Check that migration 106 has been applied.</p>';
   }
   const displayActivity = mergeDuplicateTitleActivity(activity);
   if (!displayActivity.length) {
