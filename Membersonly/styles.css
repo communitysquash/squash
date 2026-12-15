@@ -3074,11 +3074,34 @@ a.friends-card-name:focus-visible {
 }
 
 .platform-stats {
-  background: rgba(8, 15, 24, 0.55);
-  border-top: 1px solid rgba(145, 162, 186, 0.14);
+  background: rgba(8, 15, 24, 0.45);
+  border: 1px solid rgba(145, 162, 186, 0.14);
+  border-radius: 10px;
+  grid-column: 1 / -1;
   max-width: 100%;
   position: relative;
   width: fit-content;
+}
+
+@media (min-width: 981px) {
+  .header-main:has(> #platform-stats:not([hidden])) {
+    grid-template-columns: auto minmax(0, 1fr) 190px;
+  }
+
+  .header-main:has(> #platform-stats:not([hidden])) #platform-stats {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 980px) {
+  .header-main:has(> #platform-stats:not([hidden])) {
+    grid-template-columns: 1fr;
+  }
+
+  .header-main:has(> #platform-stats:not([hidden])) .account-area {
+    justify-self: end;
+    width: min(190px, 100%);
+  }
 }
 
 .platform-stats[hidden] {
