@@ -489,13 +489,6 @@ function parseSltcGameScores(text, targetScore) {
     }
     const player = Number(match[1]);
     const opponent = Number(match[2]);
-    const hi = Math.max(player, opponent);
-    const lo = Math.min(player, opponent);
-    if (hi < targetScore || hi - lo < 2 || (hi > targetScore && hi - lo !== 2)) {
-      throw new Error(
-        `${part} isn't a valid first-to-${targetScore} game (two clear points needed).`,
-      );
-    }
     return { player, opponent };
   });
 }
@@ -622,7 +615,6 @@ async function loadSltcEntriesPanel(supabase) {
                       ${opponentGroups.size ? `<label><span>Opponent</span><select name="opponent"><option value="">Choose an entered player…</option>${[...opponentGroups.entries()].map(([groupName, groupPlayers]) => `<optgroup label="${escapeHtml(groupName)}">${groupPlayers.map((player) => `<option value="${escapeHtml(player.entry_id)}|${escapeHtml(player.user_id)}">${escapeHtml(player.display_name || "Member")}</option>`).join("")}</optgroup>`).join("")}</select></label>` : ""}
                       <label><span>${opponentGroups.size ? "…or type the opponent name" : "Opponent name"}</span><input name="opponent_name" type="text" maxlength="120" placeholder="${opponentGroups.size ? "Late / unentered opponent" : "Who they played"}" /></label>
                       <label><span>Game scores</span><input name="game_scores" type="text" required placeholder="11-9, 8-11, 11-7" /></label>
-                      <label><span>Games are first to</span><select name="target_score"><option value="11">11 points</option><option value="15">15 points</option></select></label>
                       <button class="button button-outline" type="submit">Add match</button>
                     </form>
                     ${entryScores.length ? `<ul class="group-member-list sltc-match-list">${entryScores.map((score) => `<li><span><strong>${escapeHtml(score.player_name)}</strong><small>vs ${escapeHtml(score.opponent_name)} · ${score.games?.length ? `${escapeHtml(formatSltcGameScores(score.games))} · ` : ""}${Number(score.points) > 0 ? "+" : ""}${escapeHtml(Number(score.points).toLocaleString())} pt${Number(score.points) === 1 ? "" : "s"}${score.player_won === true ? " · Won" : score.player_won === false ? " · Lost" : ""}</small></span><button type="button" class="button button-outline" data-admin-sltc-score-remove="${escapeHtml(score.match_score_id)}">Remove</button></li>`).join("")}</ul>` : ""}
@@ -752,12 +744,11 @@ function connectSltcResultsControls(supabase, onChange = () => {}) {
         setStatus("Choose an opponent from the dropdown, or type a name.", true);
         return;
       }
-      const targetScore = Number(data.get("target_score") || 11);
       let gameScores;
       try {
         gameScores = parseSltcGameScores(
           String(data.get("game_scores") || ""),
-          targetScore,
+          11,
         );
       } catch (parseError) {
         setStatus(parseError.message, true);
@@ -774,7 +765,6 @@ function connectSltcResultsControls(supabase, onChange = () => {}) {
         opponent_name: opponentName || null,
         opponent_entry_id: opponentName ? null : opponentEntryId || null,
         game_scores: gameScores,
-        target_score: targetScore,
       });
       if (error) {
         console.error("SLTC score entry failed:", error.message);

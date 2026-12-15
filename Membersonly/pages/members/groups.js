@@ -75,13 +75,6 @@ function parseSltcGameScores(text, targetScore) {
     }
     const player = Number(match[1]);
     const opponent = Number(match[2]);
-    const hi = Math.max(player, opponent);
-    const lo = Math.min(player, opponent);
-    if (hi < targetScore || hi - lo < 2 || (hi > targetScore && hi - lo !== 2)) {
-      throw new Error(
-        `${part} isn't a valid first-to-${targetScore} game (two clear points needed).`,
-      );
-    }
     return { player, opponent };
   });
 }
@@ -513,7 +506,6 @@ export async function renderGroupProfilePage(supabase, profile) {
             }
             <label><span>${opponentEntries.length ? "…or type the opponent name" : "Opponent name"}</span><input name="opponent_name" type="text" maxlength="120" placeholder="${opponentEntries.length ? "Late / unentered opponent" : "Who they played"}" /></label>
             <label><span>Game scores</span><input name="game_scores" type="text" required placeholder="11-9, 8-11, 11-7" /></label>
-            <label><span>Games are first to</span><select name="target_score"><option value="11"${retained?.targetScore === 11 ? " selected" : ""}>11 points</option><option value="15"${retained?.targetScore === 15 ? " selected" : ""}>15 points</option></select></label>
             <button type="submit" class="button button-primary">Add match</button>
           </form>
           <p class="member-note">Enter each game's score — games won and the result are worked out for you. Your player stays filled in for the next match; just pick the next opponent and score.</p>`;
@@ -1606,12 +1598,11 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
         setStatus("Choose an opponent from the dropdown, or type a name.", true);
         return;
       }
-      const targetScore = Number(data.get("target_score") || 11);
       let gameScores;
       try {
         gameScores = parseSltcGameScores(
           String(data.get("game_scores") || ""),
-          targetScore,
+          11,
         );
       } catch (error) {
         setStatus(error.message, true);
@@ -1625,7 +1616,6 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
           : String(data.get("player_user") || "") || null,
         playerName: playerName || "",
         opponentRaw: opponentName ? "" : opponentRaw,
-        targetScore,
       };
       await run(
         () =>
@@ -1644,7 +1634,6 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
               ? null
               : opponentEntryId || null,
             game_scores: gameScores,
-            target_score: targetScore,
           }),
         "Match recorded.",
       );

@@ -758,13 +758,6 @@ function parseSltcGameScores(text, targetScore) {
     }
     const player = Number(match[1]);
     const opponent = Number(match[2]);
-    const hi = Math.max(player, opponent);
-    const lo = Math.min(player, opponent);
-    if (hi < targetScore || hi - lo < 2 || (hi > targetScore && hi - lo !== 2)) {
-      throw new Error(
-        `${part} isn't a valid first-to-${targetScore} game (two clear points needed).`,
-      );
-    }
     return { player, opponent };
   });
 }
@@ -824,10 +817,6 @@ async function renderSltcScorecardsPage(supabase, profile) {
     )
     .join("");
 
-  const targetOptionsHtml = (value) => `
-                        <option value="11"${value === 15 ? "" : " selected"}>11 points</option>
-                        <option value="15"${value === 15 ? " selected" : ""}>15 points</option>`;
-
   const resultOptionsHtml = (value) => `
                         <option value=""${value == null ? " selected" : ""}>Won/Lost not recorded</option>
                         <option value="won"${value === true ? " selected" : ""}>Player won</option>
@@ -850,7 +839,6 @@ async function renderSltcScorecardsPage(supabase, profile) {
                         <label><span>Player</span><input name="player_name" type="text" maxlength="120" required value="${escapeHtml(game.player || "")}" /></label>
                         <label><span>Opponent</span><input name="opponent_name" type="text" maxlength="120" required value="${escapeHtml(game.opponent || "")}" /></label>
                         <label><span>Game scores</span><input name="game_scores" type="text" value="${escapeHtml(formatSltcGameScores(game.games))}" placeholder="11-9, 8-11 — blank keeps points entry" /></label>
-                        <label><span>First to</span><select name="target_score">${targetOptionsHtml(game.target_score)}</select></label>
                         <label><span>Points</span><input name="points" type="number" step="any" min="-100" max="100" value="${escapeHtml(game.points)}" /></label>
                         <label><span>Result</span><select name="result">${resultOptionsHtml(game.player_won)}</select></label>
                         <button type="submit" class="button button-primary">Save</button>
@@ -995,7 +983,6 @@ async function renderSltcScorecardsPage(supabase, profile) {
             <label><span>Player name</span><input name="player_name" type="text" maxlength="120" required placeholder="Who played" /></label>
             <label><span>Opponent name</span><input name="opponent_name" type="text" maxlength="120" required placeholder="Who they played" /></label>
             <label><span>Game scores</span><input name="game_scores" type="text" required placeholder="11-9, 8-11, 11-7" /></label>
-            <label><span>First to</span><select name="target_score">${targetOptionsHtml(null)}</select></label>
             <button type="submit" class="button button-outline">Add match</button>
           </form>
           <form data-scorecard-player-stat-form data-entry-id="${escapeHtml(team.entry_id)}" class="sltc-scorecard-edit-form">
@@ -1131,10 +1118,7 @@ export function connectSltcScorecardControls(supabase, onChange = () => {}) {
       let parsedGames = null;
       if (gamesText) {
         try {
-          parsedGames = parseSltcGameScores(
-            gamesText,
-            Number(data.get("target_score") || 11),
-          );
+          parsedGames = parseSltcGameScores(gamesText, 11);
         } catch (parseError) {
           setStatus(parseError.message, true);
           return;
@@ -1157,9 +1141,6 @@ export function connectSltcScorecardControls(supabase, onChange = () => {}) {
                 ? false
                 : null,
           new_games: parsedGames,
-          new_target_score: parsedGames
-            ? Number(data.get("target_score") || 11)
-            : null,
         },
       );
       if (error) {
@@ -1175,12 +1156,11 @@ export function connectSltcScorecardControls(supabase, onChange = () => {}) {
     if (addForm) {
       event.preventDefault();
       const data = new FormData(addForm);
-      const targetScore = Number(data.get("target_score") || 11);
       let gameScores;
       try {
         gameScores = parseSltcGameScores(
           String(data.get("game_scores") || ""),
-          targetScore,
+          11,
         );
       } catch (parseError) {
         setStatus(parseError.message, true);
@@ -1197,7 +1177,6 @@ export function connectSltcScorecardControls(supabase, onChange = () => {}) {
           opponent_name: String(data.get("opponent_name") || ""),
           opponent_entry_id: null,
           game_scores: gameScores,
-          target_score: targetScore,
         },
       );
       if (error) {
