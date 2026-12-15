@@ -203,6 +203,26 @@ function applyPlatformPanels() {
       );
     }
   }
+  if (platformPanelOpen) positionPlatformPanel(platformPanelOpen);
+}
+
+function positionPlatformPanel(which) {
+  const panel =
+    which === "registered"
+      ? elements.platformRegisteredPanel
+      : elements.platformOnlinePanel;
+  const button =
+    which === "registered"
+      ? elements.platformRegisteredButton
+      : elements.platformOnlineButton;
+  if (!panel || !button || panel.hidden) return;
+  const rect = button.getBoundingClientRect();
+  const left = Math.max(
+    8,
+    Math.min(rect.left, window.innerWidth - panel.offsetWidth - 8),
+  );
+  panel.style.left = `${left}px`;
+  panel.style.top = `${rect.bottom + 6}px`;
 }
 
 function setPlatformPanel(which) {
@@ -261,6 +281,22 @@ function connectPlatformStats() {
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closePlatformPanels();
+  });
+  const headerMain = document.querySelector(".header-main");
+  window.addEventListener(
+    "scroll",
+    (event) => {
+      if (!platformPanelOpen) return;
+      if (event.target === headerMain) {
+        positionPlatformPanel(platformPanelOpen);
+      } else {
+        closePlatformPanels();
+      }
+    },
+    { passive: true, capture: true },
+  );
+  window.addEventListener("resize", () => {
+    if (platformPanelOpen) positionPlatformPanel(platformPanelOpen);
   });
 }
 

@@ -3147,19 +3147,24 @@ a.friends-card-name:focus-visible {
   max-height: 320px;
   overflow-y: auto;
   padding: 10px 12px;
-  position: absolute;
+  position: fixed;
   left: 0;
-  top: calc(100% + 6px);
+  top: 0;
   width: min(320px, 92vw);
   z-index: 130;
 }
 
-.platform-online-panel[hidden] {
-  display: none;
+@media (max-width: 700px) {
+  .header-main:has(> #platform-stats:not([hidden])) {
+    grid-template-columns: 150px 340px 240px;
+    overflow-x: auto;
+    padding-bottom: 8px;
+    scrollbar-width: thin;
+  }
 }
 
-.platform-registered-panel {
-  left: 0;
+.platform-online-panel[hidden] {
+  display: none;
 }
 
 .platform-panel-list {
