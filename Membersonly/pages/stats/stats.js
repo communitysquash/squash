@@ -828,12 +828,12 @@ async function renderSltcScorecardsPage(supabase, profile) {
                         <label><span>Won</span><input name="won" type="number" min="0" max="10000" value="${player.won != null ? escapeHtml(player.won) : ""}" placeholder="Won"${isAdmin ? "" : " disabled"} /></label>
                         <label><span>Played</span><input name="played" type="number" min="0" max="10000" value="${player.played != null ? escapeHtml(player.played) : ""}" placeholder="Played"${isAdmin ? "" : " disabled"} /></label>`;
 
-  const gameHtml = (game) => {
+  const gameHtml = (game, editable = isAdmin) => {
     const scoreText = game.games?.length
       ? `${escapeHtml(formatSltcGameScores(game.games))} · ${escapeHtml(formatPoints(game.points))} pt${Number(game.points) === 1 ? "" : "s"}`
       : `${escapeHtml(formatPoints(game.points))} pts`;
     const summary = `<span><strong>${escapeHtml(game.player)}</strong> v ${escapeHtml(game.opponent)}${game.opponent_team ? ` (${escapeHtml(game.opponent_team)})` : ""} — ${scoreText}${game.player_won === true ? " · Won" : game.player_won === false ? " · Lost" : ""}</span>`;
-    if (!isAdmin) {
+    if (!editable) {
       return `
                     <li>${summary}</li>`;
     }
@@ -1005,7 +1005,7 @@ async function renderSltcScorecardsPage(supabase, profile) {
           }
           ${
             games.length
-              ? `<p class="member-note"><strong>Matches played:</strong></p><ul class="sltc-scorecard-games">${games.map(gameHtml).join("")}</ul>`
+              ? `<p class="member-note"><strong>Matches played:</strong></p><ul class="sltc-scorecard-games">${games.map((game) => gameHtml(game, false)).join("")}</ul>`
               : ""
           }
         </div>`;
@@ -1029,7 +1029,7 @@ async function renderSltcScorecardsPage(supabase, profile) {
           }
           ${
             games.length
-              ? `<p class="member-note"><strong>Matches played:</strong></p><ul class="sltc-scorecard-games">${games.map(gameHtml).join("")}</ul>`
+              ? `<p class="member-note"><strong>Matches played:</strong></p><ul class="sltc-scorecard-games">${games.map((game) => gameHtml(game, false)).join("")}</ul>`
               : players.some((player) => player.points != null)
                 ? `<p class="member-note">Player totals entered for this night — no match-by-match games recorded.</p>`
                 : `<p class="member-note">No matches recorded yet.</p>`
@@ -1070,10 +1070,7 @@ async function renderSltcScorecardsPage(supabase, profile) {
         ${
           hasMatches
             ? `<p class="member-note"><strong>Matches:</strong></p><ul class="sltc-scorecard-games">${fixtures
-                .map(
-                  (game) =>
-                    `<li><span><strong>${escapeHtml(game.player)}</strong> v ${escapeHtml(game.opponent)} — ${game.games?.length ? `${escapeHtml(formatSltcGameScores(game.games))} · ${escapeHtml(formatPoints(game.points))} pts` : `${escapeHtml(formatPoints(game.points))} pts`}</span></li>`,
-                )
+                .map((game) => gameHtml(game, true))
                 .join("")}</ul>`
             : ""
         }
