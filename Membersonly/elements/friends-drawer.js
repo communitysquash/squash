@@ -17,6 +17,7 @@ let chatLevel = null;
 let chatLevelLoaded = false;
 let chatDrafts = {};
 let chatSendInFlight = false;
+let groupChatCreateInFlight = false;
 let canChat = null;
 let drawerTab = "friends";
 let groupChatId = null;
@@ -794,6 +795,10 @@ export function initFriendsDrawer(supabase, userId) {
         if (status) status.textContent = "Pick at least one friend to include.";
         return;
       }
+      if (groupChatCreateInFlight) return;
+      groupChatCreateInFlight = true;
+      const submitButton = createForm.querySelector('[type="submit"]');
+      if (submitButton) submitButton.disabled = true;
       try {
         const chatId = await rpcData(supabase, "community_create_group_chat", {
           member_user_ids: selected,
@@ -806,6 +811,11 @@ export function initFriendsDrawer(supabase, userId) {
       } catch (error) {
         console.error("Group chat creation failed:", error.message);
         if (status) status.textContent = `Could not create: ${error.message}`;
+      } finally {
+        groupChatCreateInFlight = false;
+        if (submitButton && submitButton.isConnected) {
+          submitButton.disabled = false;
+        }
       }
       return;
     }
