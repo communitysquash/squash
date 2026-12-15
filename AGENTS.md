@@ -91,6 +91,10 @@ hard-reload (Ctrl+F5) if something looks stale.
   authenticated`, then grant to `authenticated`).
 - **Never edit a migration that has already been applied.** Create a
   new numbered migration instead.
+- **Design RPCs to reduce follow-up migrations:** include likely
+  variants in the first return (e.g. both today's and all-time peaks)
+  so UI-only tweaks stay in code without a database change. Paul runs
+  each migration by hand, so every avoidable one is real work for him.
 - The agent creates the file; Paul runs it in the Supabase SQL Editor.
   For easy copy-paste, also copy each new migration (and any Edge
   Function files Paul must paste into the Supabase dashboard) into the
