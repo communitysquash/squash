@@ -477,6 +477,7 @@ export async function renderGroupProfilePage(supabase, profile) {
             }
             <label><span>${opponentEntries.length ? "…or type the opponent name" : "Opponent name"}</span><input name="opponent_name" type="text" maxlength="120" placeholder="${opponentEntries.length ? "Late / unentered opponent" : "Who they played"}" /></label>
             <label><span>Points won</span><input name="points" type="number" step="any" min="-100" max="100" required /></label>
+            <label><span>Result</span><select name="result"><option value="">Won/Lost not recorded</option><option value="won">Player won</option><option value="lost">Player lost</option></select></label>
             <button type="submit" class="button button-primary">Add game</button>
           </form>`;
   };
@@ -488,7 +489,7 @@ export async function renderGroupProfilePage(supabase, profile) {
             (score) => `
             <li>
               <span><strong>${escapeHtml(score.player_name)}</strong>
-              <small>vs ${escapeHtml(score.opponent_name)} · ${Number(score.points) > 0 ? "+" : ""}${escapeHtml(Number(score.points).toLocaleString())} pts</small></span>
+              <small>vs ${escapeHtml(score.opponent_name)} · ${Number(score.points) > 0 ? "+" : ""}${escapeHtml(Number(score.points).toLocaleString())} pts${score.player_won === true ? " · Won" : score.player_won === false ? " · Lost" : ""}</small></span>
               ${score.can_remove ? `<button type="button" class="button button-outline" data-sltc-score-remove="${escapeHtml(score.match_score_id)}">Remove</button>` : ""}
             </li>`,
           )
@@ -1585,6 +1586,12 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
               ? null
               : opponentEntryId || null,
             score_points: Number(data.get("points")),
+            new_player_won:
+              String(data.get("result") || "") === "won"
+                ? true
+                : String(data.get("result") || "") === "lost"
+                  ? false
+                  : null,
           }),
         "Game recorded.",
       );

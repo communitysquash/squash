@@ -592,9 +592,10 @@ async function loadSltcEntriesPanel(supabase) {
                       ${opponentGroups.size ? `<label><span>Opponent</span><select name="opponent"><option value="">Choose an entered player…</option>${[...opponentGroups.entries()].map(([groupName, groupPlayers]) => `<optgroup label="${escapeHtml(groupName)}">${groupPlayers.map((player) => `<option value="${escapeHtml(player.entry_id)}|${escapeHtml(player.user_id)}">${escapeHtml(player.display_name || "Member")}</option>`).join("")}</optgroup>`).join("")}</select></label>` : ""}
                       <label><span>${opponentGroups.size ? "…or type the opponent name" : "Opponent name"}</span><input name="opponent_name" type="text" maxlength="120" placeholder="${opponentGroups.size ? "Late / unentered opponent" : "Who they played"}" /></label>
                       <label><span>Points won</span><input name="points" type="number" step="any" min="-100" max="100" required /></label>
+                      <label><span>Result</span><select name="result"><option value="">Won/Lost not recorded</option><option value="won">Player won</option><option value="lost">Player lost</option></select></label>
                       <button class="button button-outline" type="submit">Add game</button>
                     </form>
-                    ${entryScores.length ? `<ul class="group-member-list sltc-match-list">${entryScores.map((score) => `<li><span><strong>${escapeHtml(score.player_name)}</strong><small>vs ${escapeHtml(score.opponent_name)} · ${Number(score.points) > 0 ? "+" : ""}${escapeHtml(Number(score.points).toLocaleString())} pts</small></span><button type="button" class="button button-outline" data-admin-sltc-score-remove="${escapeHtml(score.match_score_id)}">Remove</button></li>`).join("")}</ul>` : ""}
+                    ${entryScores.length ? `<ul class="group-member-list sltc-match-list">${entryScores.map((score) => `<li><span><strong>${escapeHtml(score.player_name)}</strong><small>vs ${escapeHtml(score.opponent_name)} · ${Number(score.points) > 0 ? "+" : ""}${escapeHtml(Number(score.points).toLocaleString())} pts${score.player_won === true ? " · Won" : score.player_won === false ? " · Lost" : ""}</small></span><button type="button" class="button button-outline" data-admin-sltc-score-remove="${escapeHtml(score.match_score_id)}">Remove</button></li>`).join("")}</ul>` : ""}
                   </li>`;
                 })
                 .join("")}</ul>`
@@ -732,6 +733,12 @@ function connectSltcResultsControls(supabase, onChange = () => {}) {
         opponent_name: opponentName || null,
         opponent_entry_id: opponentName ? null : opponentEntryId || null,
         score_points: Number(data.get("points")),
+        new_player_won:
+          String(data.get("result") || "") === "won"
+            ? true
+            : String(data.get("result") || "") === "lost"
+              ? false
+              : null,
       });
       if (error) {
         console.error("SLTC score entry failed:", error.message);
