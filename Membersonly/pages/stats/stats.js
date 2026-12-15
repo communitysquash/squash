@@ -49,8 +49,8 @@ function formatPoints(value) {
 
 
 
-async function loadView(supabase, view, select = "*", orderBy = []) {
-  return loadRows(supabase, view, { select, orderBy });
+async function loadView(supabase, view, select = "*", orderBy = [], eq = null) {
+  return loadRows(supabase, view, { select, orderBy, eq });
 }
 
 function renderError(message) {
@@ -743,14 +743,6 @@ async function renderSltcPage(supabase, rows, profile = null) {
     </section>`;
 }
 
-function scorecardPlayerLine(player) {
-  if (!player?.name) return "";
-  if (player.points == null) return escapeHtml(player.name);
-  return `${escapeHtml(player.name)} ${formatPoints(player.points)} pts${
-    player.played ? ` · ${escapeHtml(player.played)} played` : ""
-  }`;
-}
-
 function scorecardDateLabel(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
@@ -801,18 +793,6 @@ async function renderSltcScorecardsPage(supabase, profile) {
         `<option value="${escapeHtml(group.group_id)}">${escapeHtml(group.name)}</option>`,
     )
     .join("");
-
-  const seasonSquadText = (row) => {
-    if (Array.isArray(row.squad_points) && row.squad_points.length) {
-      return row.squad_points
-        .map(
-          (player) =>
-            `${player.name} ${player.points}${player.played != null ? `/${player.played}` : ""}${player.weeks != null ? ` (${player.weeks} wk${player.weeks === 1 ? "" : "s"})` : ""}`,
-        )
-        .join(" · ");
-    }
-    return (row.squad_names || []).join(", ");
-  };
 
   const resultOptionsHtml = (value) => `
                         <option value=""${value == null ? " selected" : ""}>Won/Lost not recorded</option>
@@ -1288,6 +1268,9 @@ export async function renderStatsPage(supabase, page, profile = null) {
       "member_competition_stats",
       "*",
       competitionStatsOrder,
+      pageCompetitionIds[page.id]
+        ? { column: "competition_id", value: pageCompetitionIds[page.id] }
+        : null,
     );
     const competitionRows = rows.filter(
       (row) => row.competition_id === pageCompetitionIds[page.id],
