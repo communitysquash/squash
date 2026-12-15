@@ -4039,6 +4039,10 @@ a.profile-friends-item:focus-visible {
   white-space: nowrap;
 }
 
+.member-identity-account-row .button {
+  flex: 1;
+}
+
 .friends-drawer-button {
   background: rgba(8, 15, 24, 0.48);
   border: 1px solid rgba(145, 162, 186, 0.28);
