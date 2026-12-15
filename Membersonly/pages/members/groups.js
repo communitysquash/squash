@@ -185,6 +185,17 @@ export async function renderGroupProfilePage(supabase, profile) {
         .catch(() => false),
     ]);
 
+  const allGroupsForAdmin =
+    profile?.role === "admin"
+      ? await rpcData(supabase, "community_list_groups").catch(() => [])
+      : [];
+  const adminGroupOptions = (allGroupsForAdmin || [])
+    .map(
+      (adminGroup) =>
+        `<option value="${escapeHtml(adminGroup.group_id)}">${escapeHtml(adminGroup.name)}</option>`,
+    )
+    .join("");
+
   const upcomingEvents = events
     .filter((event) => new Date(event.entry_deadline) >= new Date())
     .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
@@ -413,22 +424,40 @@ export async function renderGroupProfilePage(supabase, profile) {
       profile?.role === "admin") &&
     scoreWindowOpen(event);
 
-  const scoreFormHtml = (event, entryId, ownPlayers, opponentGroups) => `
+  const scoreFormHtml = (event, entryId, ownPlayers, opponentGroups) => {
+    const squadPlayers = (ownPlayers || []).filter((player) => player.user_id);
+    const opponentEntries = [...opponentGroups.entries()]
+      .map(([groupName, groupPlayers]) => [
+        groupName,
+        (groupPlayers || []).filter((player) => player.user_id),
+      ])
+      .filter(([, groupPlayers]) => groupPlayers.length);
+    return `
           <form data-sltc-score-form data-event-id="${escapeHtml(event.event_id)}" data-entry-id="${escapeHtml(entryId)}" class="sltc-score-form">
-            <label><span>Your player</span>
-              <select name="player_user" required>
-                ${ownPlayers.map((player) => `<option value="${escapeHtml(player.user_id)}">${escapeHtml(player.display_name || "Member")}</option>`).join("")}
-              </select></label>
-            <label><span>Opponent</span>
-              <select name="opponent" required>
+            ${
+              squadPlayers.length
+                ? `<label><span>Your player</span>
+              <select name="player_user">
+                <option value="">Choose a squad player…</option>
+                ${squadPlayers.map((player) => `<option value="${escapeHtml(player.user_id)}">${escapeHtml(player.display_name || "Member")}</option>`).join("")}
+              </select></label>`
+                : ""
+            }
+            <label><span>${squadPlayers.length ? "…or type the player name" : "Player name"}</span><input name="player_name" type="text" maxlength="120" placeholder="${squadPlayers.length ? "Late / unregistered player" : "Who played (not in an entered squad)"}" /></label>
+            ${
+              opponentEntries.length
+                ? `<label><span>Opponent</span>
+              <select name="opponent">
                 <option value="">Choose an entered player…</option>
-                ${[...opponentGroups.entries()].map(([groupName, groupPlayers]) => `<optgroup label="${escapeHtml(groupName)}">${groupPlayers.map((player) => `<option value="${escapeHtml(player.entry_id)}|${escapeHtml(player.user_id)}">${escapeHtml(player.display_name || "Member")}</option>`).join("")}</optgroup>`).join("")}
-              </select></label>
+                ${opponentEntries.map(([groupName, groupPlayers]) => `<optgroup label="${escapeHtml(groupName)}">${groupPlayers.map((player) => `<option value="${escapeHtml(player.entry_id)}|${escapeHtml(player.user_id)}">${escapeHtml(player.display_name || "Member")}</option>`).join("")}</optgroup>`).join("")}
+              </select></label>`
+                : ""
+            }
+            <label><span>${opponentEntries.length ? "…or type the opponent name" : "Opponent name"}</span><input name="opponent_name" type="text" maxlength="120" placeholder="${opponentEntries.length ? "Late / unentered opponent" : "Who they played"}" /></label>
             <label><span>Points won</span><input name="points" type="number" step="any" min="-100" max="100" required /></label>
-            <label><span>Late player — type a name instead</span><input name="player_name" type="text" maxlength="120" placeholder="Not in the entered squad" /></label>
-            <label><span>Late opponent — type a name instead</span><input name="opponent_name" type="text" maxlength="120" placeholder="Not entered" /></label>
             <button type="submit" class="button button-primary">Add game</button>
           </form>`;
+  };
 
   const matchListHtml = (scores) =>
     scores.length
@@ -449,13 +478,25 @@ export async function renderGroupProfilePage(supabase, profile) {
     : `
       <section class="member-panel" aria-labelledby="group-sltc-scores-title">
         <div class="member-kicker">ON THE NIGHT</div>
-        <h2 id="group-sltc-scores-title">Record scores</h2>
+        <h2 id="group-sltc-scores-title">Enter SLTC results</h2>
+        ${
+          profile?.role === "admin"
+            ? `
+          <p class="member-copy">Site admin extras: pick entered players from the dropdowns, or type any name — historic nights and teams with no signed-up squad included. Add a historic event or a team for any event below, and lock score entry when you're done.</p>
+          <form data-sltc-create-event-form class="account-form sltc-create-event-form">
+            <label><span>Event title</span><input name="title" type="text" maxlength="120" required placeholder="e.g. Squash Levels Team Challenge" /></label>
+            <label><span>Starts at</span><input name="starts_at" type="datetime-local" required /></label>
+            <label><span>Season</span><input name="season" type="text" maxlength="80" placeholder="e.g. Season 3" /></label>
+            <label><span>Notes</span><input name="notes" type="text" maxlength="500" /></label>
+            <button class="button button-primary" type="submit">Add event</button>
+          </form>`
+            : ""
+        }
         ${
           profile?.role === "admin"
             ? (events || [])
                 .map((event) => {
                   const players = eventPlayersByEvent[event.event_id] || [];
-                  if (!players.length) return "";
                   const entriesMap = new Map();
                   for (const player of players) {
                     if (!entriesMap.has(player.entry_id)) {
@@ -471,6 +512,11 @@ export async function renderGroupProfilePage(supabase, profile) {
                   return `
         <div class="group-sltc-event">
           <h3>${escapeHtml(event.title)} — ${escapeHtml(formatDate(event.starts_at))}</h3>
+          <form data-sltc-lock-form data-event-id="${escapeHtml(event.event_id)}" class="sltc-lock-form">
+            <span class="member-note">${event.scores_closed ? "Score entry is locked." : event.scores_close_at ? `Scores close ${escapeHtml(formatDateTime(event.scores_close_at))}.` : "Score entry closes at the end of the event day."}</span>
+            <button class="button button-outline" type="submit" name="action" value="${event.scores_closed ? "unlock" : "lock"}">${event.scores_closed ? "Unlock score entry" : "Lock score entry"}</button>
+          </form>
+          ${entriesMap.size ? "" : `<p class="member-copy">No teams entered for this event yet.</p>`}
           ${[...entriesMap.entries()]
             .map(([entryId, entryInfo]) => {
               const entryScores = allScores.filter(
@@ -490,6 +536,11 @@ export async function renderGroupProfilePage(supabase, profile) {
           ${matchListHtml(entryScores)}`;
             })
             .join("")}
+          <form data-admin-sltc-entry-form data-event-id="${escapeHtml(event.event_id)}" class="sltc-admin-entry-form">
+            <label><span>Team name</span><input name="team_name" type="text" maxlength="120" placeholder="For a team with no group" /></label>
+            <label><span>Existing group (optional)</span><select name="group_id"><option value="">No group — ad-hoc team</option>${adminGroupOptions}</select></label>
+            <button class="button button-outline" type="submit">Add team entry</button>
+          </form>
         </div>`;
                 })
                 .join("")
@@ -533,7 +584,7 @@ export async function renderGroupProfilePage(supabase, profile) {
         </div>`;
                 })
                 .join("")
-            : `<p class="member-copy">Enter a squad for an event above, then record its games here on the night.</p>`
+            : `<p class="member-copy">Enter a squad for an event above, then enter its results here on the night.</p>`
         }
       </section>`;
 
@@ -644,7 +695,8 @@ export async function renderGroupProfilePage(supabase, profile) {
         ${tabButton("activity", "Activity")}
         ${isMember || profile?.role === "admin" ? tabButton("sltc", "SLTC") : ""}
         ${canManage ? tabButton("manage", isGroupAdmin ? `Manage (${pendingRequests.length} requests)` : "Manage") : ""}
-      </nav>`
+      </nav>
+      <p id="groups-status" class="member-note" role="status" aria-live="polite"></p>`
           : ""
       }
 
@@ -661,7 +713,7 @@ export async function renderGroupProfilePage(supabase, profile) {
         </div>
         <div class="group-hero-actions">
           <button type="button" class="button button-outline" data-group-forum-group="${escapeHtml(group.group_id)}" data-group-forum-topic="">Open group forum</button>
-          ${canEnterAnyScore ? `<button type="button" class="button button-primary" data-group-tab="sltc">Record scores</button>` : ""}
+          ${canEnterAnyScore ? `<button type="button" class="button button-primary" data-group-tab="sltc">Enter SLTC results</button>` : ""}
           ${isGroupAdmin ? `<button type="button" class="button button-outline" data-group-tab="manage">Manage group</button>` : ""}
         </div>
         <p class="member-note">The public profile is the front door — everything in here is for members.</p>
@@ -1388,6 +1440,49 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
       );
       return;
     }
+    if (form.dataset.sltcCreateEventForm !== undefined) {
+      event.preventDefault();
+      const data = new FormData(form);
+      const startsAt = String(data.get("starts_at") || "");
+      await run(
+        () =>
+          rpcData(supabase, "community_create_sltc_event", {
+            event_title: String(data.get("title") || ""),
+            event_starts_at: startsAt ? new Date(startsAt).toISOString() : null,
+            event_season: String(data.get("season") || "").trim() || null,
+            event_notes: String(data.get("notes") || ""),
+          }),
+        "Event added.",
+      );
+      return;
+    }
+    if (form.dataset.sltcLockForm !== undefined) {
+      event.preventDefault();
+      const closed = new FormData(form).get("action") === "lock";
+      await run(
+        () =>
+          rpcData(supabase, "community_set_sltc_scores_closed", {
+            target_event_id: form.dataset.eventId,
+            closed,
+          }),
+        closed ? "Score entry locked." : "Score entry unlocked.",
+      );
+      return;
+    }
+    if (form.dataset.adminSltcEntryForm !== undefined) {
+      event.preventDefault();
+      const data = new FormData(form);
+      await run(
+        () =>
+          rpcData(supabase, "community_admin_create_sltc_entry", {
+            target_event_id: form.dataset.eventId,
+            entry_team_name: String(data.get("team_name") || "").trim() || null,
+            entry_group_id: String(data.get("group_id") || "") || null,
+          }),
+        "Team entry added.",
+      );
+      return;
+    }
     if (form.dataset.sltcScoreForm !== undefined) {
       event.preventDefault();
       const data = new FormData(form);
@@ -1397,6 +1492,14 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
       const [opponentEntryId, opponentUserId] = opponentRaw
         ? opponentRaw.split("|")
         : [];
+      if (!playerName && !String(data.get("player_user") || "")) {
+        setStatus("Choose your player from the dropdown, or type a name.", true);
+        return;
+      }
+      if (!opponentName && !opponentRaw) {
+        setStatus("Choose an opponent from the dropdown, or type a name.", true);
+        return;
+      }
       await run(
         () =>
           rpcData(supabase, "community_add_sltc_match_score", {

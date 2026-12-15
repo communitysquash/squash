@@ -519,6 +519,14 @@ async function loadSltcEntriesPanel(supabase) {
         );
         if (!error) scores = data || [];
       } catch {}
+      let eventPlayers = [];
+      try {
+        const { data, error } = await supabase.rpc(
+          "community_sltc_event_players",
+          { target_event_id: event.event_id },
+        );
+        if (!error) eventPlayers = data || [];
+      } catch {}
       const totalsByEntry = new Map();
       for (const score of scores) {
         const current = totalsByEntry.get(score.entry_id) || { pts: 0, games: 0 };
@@ -540,21 +548,41 @@ async function loadSltcEntriesPanel(supabase) {
         ${
           entries.length
             ? `<ul class="group-member-list">${entries
-                .map(
-                  (entry) => `
+                .map((entry) => {
+                  const entryScores = scores.filter(
+                    (score) => score.entry_id === entry.entry_id,
+                  );
+                  const ownPlayers = eventPlayers.filter(
+                    (player) =>
+                      player.entry_id === entry.entry_id && player.user_id,
+                  );
+                  const opponentGroups = new Map();
+                  for (const player of eventPlayers.filter(
+                    (candidate) =>
+                      candidate.user_id && candidate.entry_id !== entry.entry_id,
+                  )) {
+                    if (!opponentGroups.has(player.group_name)) {
+                      opponentGroups.set(player.group_name, []);
+                    }
+                    opponentGroups.get(player.group_name).push(player);
+                  }
+                  return `
                   <li>
                     <span><strong>${escapeHtml(entry.group_name)}</strong>
                     <small>Entered by ${escapeHtml(entry.entered_by_name || "a group admin")} · ${escapeHtml(new Date(entry.entered_at).toLocaleDateString([], { dateStyle: "medium" }))}</small></span>
                     <span>${(entry.squad_names || []).map(escapeHtml).join(", ")}</span>
                     ${totalsByEntry.has(entry.entry_id) ? `<span><strong>${escapeHtml(totalsByEntry.get(entry.entry_id).pts)} pts</strong> from ${escapeHtml(totalsByEntry.get(entry.entry_id).games)} games</span>` : ""}
                     <form data-admin-sltc-score-form data-event-id="${escapeHtml(event.event_id)}" data-entry-id="${escapeHtml(entry.entry_id)}" class="sltc-score-form">
-                      <label><span>Player name</span><input name="player_name" type="text" maxlength="120" required placeholder="Who played" /></label>
-                      <label><span>Opponent name</span><input name="opponent_name" type="text" maxlength="120" required placeholder="Who they played" /></label>
+                      ${ownPlayers.length ? `<label><span>Your player</span><select name="player_user"><option value="">Choose a squad player…</option>${ownPlayers.map((player) => `<option value="${escapeHtml(player.user_id)}">${escapeHtml(player.display_name || "Member")}</option>`).join("")}</select></label>` : ""}
+                      <label><span>${ownPlayers.length ? "…or type the player name" : "Player name"}</span><input name="player_name" type="text" maxlength="120" placeholder="${ownPlayers.length ? "Late / unregistered player" : "Who played (not in an entered squad)"}" /></label>
+                      ${opponentGroups.size ? `<label><span>Opponent</span><select name="opponent"><option value="">Choose an entered player…</option>${[...opponentGroups.entries()].map(([groupName, groupPlayers]) => `<optgroup label="${escapeHtml(groupName)}">${groupPlayers.map((player) => `<option value="${escapeHtml(player.entry_id)}|${escapeHtml(player.user_id)}">${escapeHtml(player.display_name || "Member")}</option>`).join("")}</optgroup>`).join("")}</select></label>` : ""}
+                      <label><span>${opponentGroups.size ? "…or type the opponent name" : "Opponent name"}</span><input name="opponent_name" type="text" maxlength="120" placeholder="${opponentGroups.size ? "Late / unentered opponent" : "Who they played"}" /></label>
                       <label><span>Points won</span><input name="points" type="number" step="any" min="-100" max="100" required /></label>
                       <button class="button button-outline" type="submit">Add game</button>
                     </form>
-                  </li>`,
-                )
+                    ${entryScores.length ? `<ul class="group-member-list sltc-match-list">${entryScores.map((score) => `<li><span><strong>${escapeHtml(score.player_name)}</strong><small>vs ${escapeHtml(score.opponent_name)} · ${Number(score.points) > 0 ? "+" : ""}${escapeHtml(Number(score.points).toLocaleString())} pts</small></span><button type="button" class="button button-outline" data-admin-sltc-score-remove="${escapeHtml(score.match_score_id)}">Remove</button></li>`).join("")}</ul>` : ""}
+                  </li>`;
+                })
                 .join("")}</ul>`
             : `<p class="member-copy">No entries yet.</p>`
         }
@@ -571,6 +599,7 @@ async function loadSltcEntriesPanel(supabase) {
     <section class="member-panel admin-panel" aria-labelledby="sltc-entries-title">
       <div class="member-kicker">SQUASH LEVELS TEAM CHALLENGE</div>
       <h2 id="sltc-entries-title">Event entries and results</h2>
+      <p class="member-copy">Enter results for any event: pick entered players from the dropdowns, or type any name for historic nights and players not in a squad. The same interface is in each group's SLTC tab.</p>
       <p id="sltc-entries-status" class="member-note" role="status" aria-live="polite"></p>
       <form id="sltc-create-event-form" class="account-form sltc-create-event-form">
         <label><span>Event title</span><input name="title" type="text" maxlength="120" required placeholder="e.g. Squash Levels Team Challenge" /></label>
@@ -640,14 +669,30 @@ function connectSltcResultsControls(supabase, onChange = () => {}) {
     if (scoreForm) {
       event.preventDefault();
       const data = new FormData(scoreForm);
+      const playerName = String(data.get("player_name") || "").trim();
+      const opponentName = String(data.get("opponent_name") || "").trim();
+      const opponentRaw = String(data.get("opponent") || "");
+      const [opponentEntryId, opponentUserId] = opponentRaw
+        ? opponentRaw.split("|")
+        : [];
+      if (!playerName && !String(data.get("player_user") || "")) {
+        setStatus("Choose your player from the dropdown, or type a name.", true);
+        return;
+      }
+      if (!opponentName && !opponentRaw) {
+        setStatus("Choose an opponent from the dropdown, or type a name.", true);
+        return;
+      }
       const { error } = await supabase.rpc("community_add_sltc_match_score", {
         target_event_id: scoreForm.dataset.eventId,
         target_entry_id: scoreForm.dataset.entryId,
-        player_user_id: null,
-        player_name: String(data.get("player_name") || ""),
-        opponent_user_id: null,
-        opponent_name: String(data.get("opponent_name") || ""),
-        opponent_entry_id: null,
+        player_user_id: playerName
+          ? null
+          : String(data.get("player_user") || "") || null,
+        player_name: playerName || null,
+        opponent_user_id: opponentName ? null : opponentUserId || null,
+        opponent_name: opponentName || null,
+        opponent_entry_id: opponentName ? null : opponentEntryId || null,
         score_points: Number(data.get("points")),
       });
       if (error) {
@@ -678,6 +723,32 @@ function connectSltcResultsControls(supabase, onChange = () => {}) {
     }
     if (status) {
       status.textContent = closed ? "Score entry locked." : "Score entry unlocked.";
+    }
+    await onChange();
+  });
+  panel.addEventListener("click", async (event) => {
+    const removeButton = event.target.closest(
+      "[data-admin-sltc-score-remove]",
+    );
+    if (!removeButton) return;
+    const { error } = await supabase.rpc(
+      "community_remove_sltc_match_score",
+      {
+        target_match_score_id: Number(removeButton.dataset.adminSltcScoreRemove),
+      },
+    );
+    const status = panel.querySelector("#sltc-entries-status");
+    if (error) {
+      console.error("SLTC score removal failed:", error.message);
+      if (status) {
+        status.textContent = `Could not remove game: ${error.message}`;
+        status.classList.add("member-error");
+      }
+      return;
+    }
+    if (status) {
+      status.textContent = "Game removed.";
+      status.classList.remove("member-error");
     }
     await onChange();
   });
