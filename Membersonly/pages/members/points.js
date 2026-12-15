@@ -130,7 +130,181 @@ function renderUnlockedPowers(powers) {
   `;
 }
 
-export async function renderMemberPoints(supabase) {
+const GRAPH_COLORS = [
+  "#39a9ff",
+  "#d5ff3f",
+  "#ff9f43",
+  "#b388ff",
+  "#ff6b9d",
+  "#4dd0a6",
+  "#ffd54f",
+  "#90caf9",
+];
+
+let graphPeers = [];
+let graphCompetition = null;
+let graphOwnPlayerKey = null;
+
+function formatAxisValue(value) {
+  if (Math.abs(value) >= 1000) {
+    return `${(value / 1000).toFixed(value % 1000 ? 1 : 0).replace(/\.0$/, "")}k`;
+  }
+  return String(Math.round(value));
+}
+
+function cumulativePoints(rows) {
+  const points = [];
+  let cumulative = 0;
+  for (const row of rows) {
+    cumulative += Number(row.points_gained || 0);
+    points.push({ t: new Date(row.created_at).getTime(), cum: cumulative });
+  }
+  return points;
+}
+
+function buildGraphSvg(seriesList) {
+  const width = 640;
+  const height = 300;
+  const margin = { top: 14, right: 14, bottom: 30, left: 46 };
+  const plotW = width - margin.left - margin.right;
+  const plotH = height - margin.top - margin.bottom;
+  let tMin = Infinity;
+  let tMax = -Infinity;
+  let yMaxRaw = 0;
+  let yMinRaw = 0;
+  for (const series of seriesList) {
+    for (const point of series.points) {
+      tMin = Math.min(tMin, point.t);
+      tMax = Math.max(tMax, point.t);
+      yMaxRaw = Math.max(yMaxRaw, point.cum);
+      yMinRaw = Math.min(yMinRaw, point.cum);
+    }
+  }
+  const now = Date.now();
+  if (!Number.isFinite(tMin)) {
+    tMin = now - 30 * 864e5;
+    tMax = now;
+  }
+  if (tMax <= tMin) tMax = tMin + 864e5;
+  const domainStart = tMin;
+  const pad = (tMax - tMin) * 0.04;
+  tMin -= pad;
+  tMax += pad;
+
+  const steps = [50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
+  const step = steps.find((candidate) => candidate >= yMaxRaw / 4) || 100000;
+  const yMax = Math.max(step * 4, step);
+  const yMin = yMinRaw < 0 ? -step * 2 : 0;
+
+  const x = (t) => margin.left + ((t - tMin) / (tMax - tMin)) * plotW;
+  const y = (value) =>
+    margin.top + plotH - ((value - yMin) / (yMax - yMin)) * plotH;
+
+  let grid = "";
+  for (let value = yMin; value <= yMax; value += step) {
+    grid += `
+      <line class="points-graph-grid" x1="${margin.left}" x2="${width - margin.right}" y1="${y(value)}" y2="${y(value)}"></line>
+      <text x="${margin.left - 6}" y="${y(value)}" dy="0.32em" text-anchor="end">${formatAxisValue(value)}</text>`;
+  }
+  let xLabels = "";
+  for (let i = 0; i <= 4; i++) {
+    const t = tMin + ((tMax - tMin) * i) / 4;
+    const label = new Date(t).toLocaleDateString([], {
+      month: "short",
+      year: "2-digit",
+    });
+    xLabels += `<text x="${x(t)}" y="${height - 8}" text-anchor="middle">${escapeHtml(label)}</text>`;
+  }
+
+  const paths = seriesList
+    .map((series) => {
+      const points = [
+        { t: domainStart, cum: 0 },
+        ...series.points,
+      ];
+      const d = points
+        .map(
+          (point, index) =>
+            `${index === 0 ? "M" : "L"}${x(point.t).toFixed(1)},${y(point.cum).toFixed(1)}`,
+        )
+        .join(" ");
+      const last = points[points.length - 1];
+      const total = last ? last.cum : 0;
+      return `
+        <title>${escapeHtml(series.name)}: ${formatPoints(total)} Community Points</title>
+        <path d="${d}" fill="none" stroke="${series.color}" stroke-width="2.5" stroke-linejoin="round"></path>
+        <circle cx="${x(last.t)}" cy="${y(last.cum)}" r="3.5" fill="${series.color}"></circle>`;
+    })
+    .join("");
+
+  return `
+    <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Points growth graph">
+      ${grid}
+      <line class="points-graph-axis" x1="${margin.left}" x2="${width - margin.right}" y1="${y(0)}" y2="${y(0)}"></line>
+      ${xLabels}
+      ${paths}
+    </svg>`;
+}
+
+async function fetchGraphSeries(supabase, playerKey) {
+  const { data, error } = await supabase.rpc(
+    "community_points_graph_series",
+    {
+      target_player_keys: [playerKey],
+      competition_ids: graphCompetition ? [graphCompetition] : null,
+    },
+  );
+  if (error) throw error;
+  return data || [];
+}
+
+async function refreshGraph(supabase) {
+  const chartElement = document.querySelector("#points-graph-chart");
+  const legendElement = document.querySelector("#points-graph-legend");
+  if (!chartElement || !graphOwnPlayerKey) return;
+
+  if (legendElement) {
+    const chip = (name, color, removeKey) => `
+      <span class="points-graph-chip">
+        <span class="points-graph-chip-dot" style="background: ${color}" aria-hidden="true"></span>
+        ${escapeHtml(name)}
+        ${removeKey ? `<button type="button" data-graph-remove="${escapeHtml(removeKey)}" aria-label="Remove ${escapeHtml(name)} from graph">×</button>` : ""}
+      </span>`;
+    legendElement.innerHTML = [
+      chip("You", GRAPH_COLORS[0], null),
+      ...graphPeers.map((peer, index) =>
+        chip(peer.name, GRAPH_COLORS[(index + 1) % GRAPH_COLORS.length], peer.playerKey),
+      ),
+    ].join("");
+  }
+
+  try {
+    const seriesList = [
+      {
+        name: "You",
+        color: GRAPH_COLORS[0],
+        points: cumulativePoints(await fetchGraphSeries(supabase, graphOwnPlayerKey)),
+      },
+    ];
+    for (let index = 0; index < graphPeers.length; index++) {
+      const peer = graphPeers[index];
+      seriesList.push({
+        name: peer.name,
+        color: GRAPH_COLORS[(index + 1) % GRAPH_COLORS.length],
+        points: cumulativePoints(await fetchGraphSeries(supabase, peer.playerKey)),
+      });
+    }
+    const hasData = seriesList.some((series) => series.points.length);
+    chartElement.innerHTML = hasData
+      ? buildGraphSvg(seriesList)
+      : `<p class="member-note">No points events in this selection yet. Imported results will grow the graph over time.</p>`;
+  } catch (error) {
+    console.error("Points graph load failed:", error.message);
+    chartElement.innerHTML = `<p class="member-error">Graph could not be loaded. Please check that migration 108 has been applied.</p>`;
+  }
+}
+
+export async function renderMemberPoints(supabase, profile) {
   const { data: rows, error } = await supabase.rpc("community_points_summary");
   if (error) {
     console.error("Member points load failed:", error.message);
@@ -205,6 +379,29 @@ export async function renderMemberPoints(supabase) {
   if (pointsActivityError) {
     console.error("Member points activity load failed:", pointsActivityError.message);
   }
+  graphOwnPlayerKey = profile?.player_key || null;
+  const { data: friendsData } = await supabase.rpc("community_list_friends");
+  const friendOptions = ((friendsData?.friends || []).filter(
+    (friend) =>
+      friend.profile_available &&
+      friend.player_key &&
+      friend.player_key !== graphOwnPlayerKey &&
+      !graphPeers.some((peer) => peer.playerKey === friend.player_key),
+  ).map(
+    (friend) =>
+      `<option value="${escapeHtml(friend.player_key)}">${escapeHtml(friend.friend_name)}</option>`,
+  ).join(""));
+  const competitionPills = [
+    `<button type="button" class="points-graph-pill${graphCompetition === null ? " is-active" : ""}" data-graph-competition="">All competitions</button>`,
+    ...breakdown
+      .map((competition) => competition.competition_id)
+      .filter(Boolean)
+      .map(
+        (competitionId) =>
+          `<button type="button" class="points-graph-pill${graphCompetition === competitionId ? " is-active" : ""}" data-graph-competition="${escapeHtml(competitionId)}">${escapeHtml(competitionName(competitionId))}</button>`,
+      ),
+  ].join("");
+
   const level = Number(summary.member_level) || 1;
   const currentLevelFloor =
     level <= 1 ? 0 : (level - 1) * 100 + (10 * (level - 2) * (level - 1)) / 2;
@@ -255,6 +452,21 @@ export async function renderMemberPoints(supabase) {
         ${renderCompetitionBreakdown(breakdown)}
       </section>
 
+      <section class="member-panel points-graph-panel" aria-labelledby="points-graph-title">
+        <div class="member-kicker">COMPARE AND GROW</div>
+        <h2 id="points-graph-title">Points growth graph</h2>
+        <p class="member-copy">How your Community Points have grown over time. Add friends to compare lines, and pick a competition to see just those points.</p>
+        <div class="points-graph-controls">
+          <label><span>Add a friend</span>
+            <select id="points-graph-friend-select">${friendOptions || `<option value="">No friends with public profiles yet</option>`}</select>
+          </label>
+          <button id="points-graph-add" class="button button-outline" type="button">Add to graph</button>
+        </div>
+        <div class="points-graph-competitions" role="group" aria-label="Competition">${competitionPills}</div>
+        <div id="points-graph-legend" class="points-graph-legend"></div>
+        <div id="points-graph-chart" class="points-graph-chart"><p class="member-note">Loading graph…</p></div>
+      </section>
+
       <section class="member-panel points-history-panel" aria-labelledby="points-history-title">
         <div class="member-kicker">RECENT PROGRESS</div>
         <h2 id="points-history-title">Community Points and level history</h2>
@@ -272,13 +484,50 @@ export async function renderMemberPoints(supabase) {
   `;
 }
 
-export function connectMemberPointsControls(onChange) {
+export function connectMemberPointsControls(supabase, onChange) {
   const page = document.querySelector(".points-page");
   if (!page) return;
   page.addEventListener("click", async (event) => {
-    const button = event.target.closest(".points-history-toggle");
-    if (!button) return;
-    showAllPointsHistory = button.dataset.showAll !== "true";
-    await onChange();
+    const toggleButton = event.target.closest(".points-history-toggle");
+    if (toggleButton) {
+      showAllPointsHistory = toggleButton.dataset.showAll !== "true";
+      await onChange();
+      return;
+    }
+
+    if (event.target.closest("#points-graph-add")) {
+      const select = document.querySelector("#points-graph-friend-select");
+      const playerKey = select?.value || "";
+      const name = select?.selectedOptions?.[0]?.textContent?.trim() || "Friend";
+      if (
+        playerKey &&
+        !graphPeers.some((peer) => peer.playerKey === playerKey)
+      ) {
+        graphPeers.push({ playerKey, name });
+      }
+      await refreshGraph(supabase);
+      return;
+    }
+
+    const removeButton = event.target.closest("[data-graph-remove]");
+    if (removeButton) {
+      graphPeers = graphPeers.filter(
+        (peer) => peer.playerKey !== removeButton.dataset.graphRemove,
+      );
+      await refreshGraph(supabase);
+      return;
+    }
+
+    const competitionButton = event.target.closest("[data-graph-competition]");
+    if (competitionButton) {
+      graphCompetition = competitionButton.dataset.graphCompetition || null;
+      document
+        .querySelectorAll("[data-graph-competition]")
+        .forEach((button) =>
+          button.classList.toggle("is-active", button === competitionButton),
+        );
+      await refreshGraph(supabase);
+    }
   });
+  refreshGraph(supabase);
 }

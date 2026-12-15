@@ -376,7 +376,7 @@ async function renderContent() {
     });
   }
   if (section.id === "members" && page.id === "points") {
-    connectMemberPointsControls(async () => {
+    connectMemberPointsControls(supabase, async () => {
       await renderContent();
     });
   }

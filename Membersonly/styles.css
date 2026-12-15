@@ -1583,6 +1583,86 @@ a.profile-friends-item:focus-visible {
 }
 
 .profile-activity-list,
+.points-graph-controls {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.points-graph-competitions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.points-graph-pill {
+  background: rgba(8, 15, 24, 0.48);
+  border: 1px solid rgba(145, 162, 186, 0.28);
+  border-radius: 999px;
+  color: #dbe7f5;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  padding: 5px 11px;
+}
+
+.points-graph-pill.is-active {
+  background: rgba(57, 169, 255, 0.18);
+  border-color: #39a9ff;
+  color: #9fd0ff;
+}
+
+.points-graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 8px 0;
+}
+
+.points-graph-chip {
+  align-items: center;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 6px;
+}
+
+.points-graph-chip-dot {
+  border-radius: 999px;
+  height: 10px;
+  width: 10px;
+}
+
+.points-graph-chip button {
+  background: none;
+  border: 0;
+  color: #91a2ba;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 2px;
+}
+
+.points-graph-chart svg {
+  height: auto;
+  width: 100%;
+}
+
+.points-graph-chart text {
+  fill: #91a2ba;
+  font-size: 10px;
+}
+
+.points-graph-grid {
+  stroke: rgba(145, 162, 186, 0.18);
+}
+
+.points-graph-axis {
+  stroke: rgba(145, 162, 186, 0.4);
+}
+
 .points-history-list {
   display: grid;
   gap: 8px;

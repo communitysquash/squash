@@ -54,7 +54,7 @@ export async function renderMemberPage(section, page, supabase, user, profile) {
   }
 
   if (section.id === "members" && page.id === "points") {
-    return renderMemberPoints(supabase);
+    return renderMemberPoints(supabase, profile);
   }
 
   if (section.id === "members" && page.id === "admin") {
