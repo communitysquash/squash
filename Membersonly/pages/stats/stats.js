@@ -1387,9 +1387,22 @@ async function renderSltcEnterResultsPage(supabase, profile) {
       )
       .join("");
 
+  const isAdmin = profile?.role === "admin";
+  let adminGroups = [];
+  if (isAdmin) {
+    try {
+      const { data, error } = await supabase.rpc("community_list_groups");
+      if (!error) adminGroups = data || [];
+    } catch {}
+  }
+
   const entryData = {
     events: events.map((event) => ({ event_id: event.event_id })),
     teamsByEvent,
+    adminGroups: adminGroups.map((group) => ({
+      group_id: group.group_id,
+      name: group.name,
+    })),
   };
 
   return `
@@ -1417,11 +1430,13 @@ async function renderSltcEnterResultsPage(supabase, profile) {
         ${
           events.length
             ? `
+        <p id="sltc-entry-no-teams" class="member-note"${defaultTeams.length ? " hidden" : ""}>No teams are entered for this stage yet. Player 1's team must be entered before a match can be recorded against it — add entries from a group's SLTC tab, the Admin SLTC panel, or the scorecard page${isAdmin ? ", or simply type the team name in Player 1's box and submit: as admin, the entry is created for you" : ""}.</p>
         <div class="sltc-entry-grid">
           <div class="sltc-entry-side">
             <h2>Player 1</h2>
             <label><span>Team</span><select name="p1_team_select" id="sltc-p1-team-select">${teamSelectOptions(defaultP1Entry)}</select></label>
             <label><span>Team name</span><input name="p1_team" id="sltc-p1-team" type="text" autocomplete="off" value="${escapeHtml(saved.p1TeamText || defaultP1TeamName)}" placeholder="…or type the team name" /></label>
+            ${isAdmin ? `<button type="button" id="sltc-add-typed-team" class="button button-outline">Add typed team entry</button>` : ""}
             <label><span>Player</span><select name="p1_player" id="sltc-p1-player">${playerOptions(defaultP1Entry, defaultP1User)}</select></label>
             <label><span>Player name</span><input name="p1_name" id="sltc-p1-name" type="text" maxlength="120" value="${escapeHtml(saved.p1Name || "")}" placeholder="…or type the name" /></label>
           </div>
@@ -1477,6 +1492,8 @@ export function connectSltcEnterResultsControls(supabase) {
   const p2Team = form.querySelector("#sltc-p2-team");
   const p2Player = form.querySelector("#sltc-p2-player");
   const p2Name = form.querySelector("#sltc-p2-name");
+  const noTeamsNote = page.querySelector("#sltc-entry-no-teams");
+  const addTypedTeamBtn = form.querySelector("#sltc-add-typed-team");
   const scoreBoxes = [...form.querySelectorAll(".sltc-score-box")];
   const status = page.querySelector("#sltc-entry-status");
   const setStatus = (message, isError = false) => {
@@ -1559,6 +1576,41 @@ export function connectSltcEnterResultsControls(supabase) {
       p2Name: p2Name?.value || "",
     });
   };
+  const updateNoTeamsNote = () => {
+    if (noTeamsNote) noTeamsNote.hidden = teamsForStage().length > 0;
+  };
+  const refreshStageTeams = async (stageId) => {
+    const { data, error } = await supabase.rpc("community_sltc_scorecards");
+    if (error) throw error;
+    const card = (data || []).find((candidate) => candidate.event_id === stageId);
+    const teams = (card?.teams || []).map((team) => ({
+      entry_id: team.entry_id,
+      team_name: team.team_name,
+      group_id: team.group_id,
+      players: [],
+    }));
+    const { data: players, error: playersError } = await supabase.rpc(
+      "community_sltc_event_players",
+      { target_event_id: stageId },
+    );
+    if (!playersError) {
+      for (const player of players || []) {
+        if (!player.user_id) continue;
+        const team = teams.find(
+          (candidate) => candidate.entry_id === player.entry_id,
+        );
+        if (team) {
+          team.players.push({
+            user_id: player.user_id,
+            name: player.display_name || "Member",
+          });
+        }
+      }
+    }
+    if (!entryData.teamsByEvent) entryData.teamsByEvent = {};
+    entryData.teamsByEvent[stageId] = teams;
+  };
+
   const settleSide = (
     teamSelect,
     teamInput,
@@ -1598,6 +1650,7 @@ export function connectSltcEnterResultsControls(supabase) {
     initialSaved.p2EntryId,
     initialSaved.p2UserId,
   );
+  updateNoTeamsNote();
 
   stageSelect?.addEventListener("change", () => {
     const saved = loadSltcEntrySelections();
@@ -1637,6 +1690,7 @@ export function connectSltcEnterResultsControls(supabase) {
         p2Player.options[p2Player.selectedIndex]?.text || p2Name.value;
     }
     persist();
+    updateNoTeamsNote();
     scoreBoxes[0]?.focus();
   });
   const syncFromTeamSelect = (
@@ -1718,6 +1772,46 @@ export function connectSltcEnterResultsControls(supabase) {
   p1Name?.addEventListener("input", persist);
   p2Name?.addEventListener("input", persist);
 
+  addTypedTeamBtn?.addEventListener("click", async () => {
+    const text = p1Team.value.trim();
+    if (!text) {
+      setStatus("Type the team name first, then add its entry.", true);
+      return;
+    }
+    if (resolveTeam(p1Team)) {
+      setStatus(`"${text}" is already entered for this stage.`, false);
+      return;
+    }
+    const group = (entryData.adminGroups || []).find(
+      (candidate) =>
+        (candidate.name || "").trim().toLowerCase() === text.toLowerCase(),
+    );
+    const { error } = await supabase.rpc(
+      "community_admin_create_sltc_entry",
+      {
+        target_event_id: stageSelect.value,
+        entry_team_name: group ? null : text,
+        entry_group_id: group?.group_id || null,
+      },
+    );
+    if (error) {
+      setStatus(
+        `Could not add team entry: ${error.message} (check migration 118 has been applied)`,
+        true,
+      );
+      return;
+    }
+    try {
+      await refreshStageTeams(stageSelect.value);
+    } catch {}
+    const team = resolveTeam(p1Team);
+    if (p1TeamSelect) p1TeamSelect.value = team?.entry_id || "";
+    fillPlayerSelect(team?.entry_id || "", p1Player, p1Player.value || "");
+    updateNoTeamsNote();
+    persist();
+    setStatus(`Team entry added for ${text} — now submit the match.`);
+  });
+
   scoreBoxes.forEach((box, index) => {
     box.addEventListener("input", () => {
       box.value = box.value.replace(/\D/g, "").slice(0, 2);
@@ -1778,11 +1872,56 @@ export function connectSltcEnterResultsControls(supabase) {
       return;
     }
 
-    const p1EntryTeam = resolveTeam(p1Team);
-    const p2EntryTeam = resolveTeam(p2Team);
+    let p1EntryTeam = resolveTeam(p1Team);
+    let p2EntryTeam = resolveTeam(p2Team);
+    // Admins: a typed-but-not-entered team name creates its entry
+    // for this stage on submit, so the match can attach to it.
+    if (
+      addTypedTeamBtn &&
+      (!p1EntryTeam || (p2Team.value.trim() && !p2EntryTeam))
+    ) {
+      for (const [teamInput, resolved] of [
+        [p1Team, p1EntryTeam],
+        [p2Team, p2EntryTeam],
+      ]) {
+        const text = teamInput.value.trim();
+        if (!text || resolved) continue;
+        const group = (entryData.adminGroups || []).find(
+          (candidate) =>
+            (candidate.name || "").trim().toLowerCase() ===
+            text.toLowerCase(),
+        );
+        const { error: createError } = await supabase.rpc(
+          "community_admin_create_sltc_entry",
+          {
+            target_event_id: stageSelect.value,
+            entry_team_name: group ? null : text,
+            entry_group_id: group?.group_id || null,
+          },
+        );
+        if (createError) {
+          setStatus(
+            `Could not add team entry for "${text}": ${createError.message}`,
+            true,
+          );
+          return;
+        }
+      }
+      try {
+        await refreshStageTeams(stageSelect.value);
+      } catch {}
+      p1EntryTeam = resolveTeam(p1Team);
+      p2EntryTeam = resolveTeam(p2Team);
+      if (p1TeamSelect) p1TeamSelect.value = p1EntryTeam?.entry_id || "";
+      if (p2TeamSelect) p2TeamSelect.value = p2EntryTeam?.entry_id || "";
+      fillPlayerSelect(p1EntryTeam?.entry_id || "", p1Player, p1Player.value || "");
+      fillPlayerSelect(p2EntryTeam?.entry_id || "", p2Player, p2Player.value || "");
+      updateNoTeamsNote();
+      persist();
+    }
     if (!p1EntryTeam) {
       setStatus(
-        "Choose player 1's entered team — pick it above, or type its exact name.",
+        `Player 1's team isn't entered for this stage yet. Pick an entered team above, or type its exact name${addTypedTeamBtn ? " — submitting as admin will create the entry for you" : " (a group admin needs to enter the squad for this stage first)"}.`,
         true,
       );
       return;
