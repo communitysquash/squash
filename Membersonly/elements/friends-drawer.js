@@ -100,7 +100,7 @@ function startPolling(supabase) {
       await renderFriendList(supabase);
     }
     refreshFriendsOnlineCount(supabase);
-  }, 10000);
+  }, 5000);
 }
 
 function drawerTabsHtml() {
