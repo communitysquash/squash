@@ -2,18 +2,14 @@
 --
 -- Signup already defaults to sharing (opt-out checkbox in
 -- loginsystem, DB default true since 004); this reaffirms the
--- column default and turns sharing on for Katie Ford's account
--- specifically. She registered as "K L Ford" with the hide-name
--- box ticked, so her merged player's results (e.g. her
--- Generation Cup row with Rupert Ford) showed as "Anonymous
--- player". Accounts that deliberately opted out are not
--- touched -- only this account, at the site owner's request
--- after he merged her profiles (126ff context: 125/126).
+-- column default for any future signup path. It deliberately
+-- does NOT change any existing account: members who chose to
+-- hide their name (share_competition_stats = false) stay
+-- hidden -- their choice stands, and stats views keep showing
+-- them as "Anonymous player". (An earlier draft of this
+-- migration also flipped one recently merged account to
+-- sharing; that was wrong -- she had chosen not to share, so
+-- the update was removed before this was ever applied.)
 
 alter table public.member_profiles
   alter column share_competition_stats set default true;
-
-update public.member_profiles
-set share_competition_stats = true
-where user_id = 'cc7572f9-fa7b-437e-bb6d-3ddcce5959a8'::uuid
-  and coalesce(share_competition_stats, true) = false;
