@@ -130,7 +130,9 @@ hard-reload (Ctrl+F5) if something looks stale.
   friend slot (096), envelope counts message centre only (097), admin
   system message on each new registration (098), friend-added notice
   (099), group sender profile links (100), forum author profile links
-  (101) — 095–101 verified applied. Chat facts worth
+  (101), message pinning (102), platform stats bar (103–105),
+  points history from messages (106), per-title breakdown (107),
+  points growth graph (108) — 095–108 verified applied. Chat facts worth
   knowing: the drawer polls every 5s while open (drafts/cursor/scroll
   preserved); badges refresh in the background every 15s (`app.js`
   `startBadgeRefresh`) so indicators appear without a page reload once

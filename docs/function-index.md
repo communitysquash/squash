@@ -82,7 +82,7 @@ definition seen for each name wins.
 | `community_guestbook_list` | `023_public_guestbook.sql` |
 | `community_guestbook_sign` | `023_public_guestbook.sql` |
 | `community_has_linked_player` | `013_admin_progression_powers.sql` |
-| `community_heartbeat` | `075_presence.sql` |
+| `community_heartbeat` | `103_platform_online_stats.sql` |
 | `community_invite_group_member` | `068_groups_and_sltc.sql` |
 | `community_is_group_admin` | `068_groups_and_sltc.sql` |
 | `community_is_moderator` | `009_account_guardians_avatars.sql` |
@@ -99,8 +99,10 @@ definition seen for each name wins.
 | `community_list_my_group_chats` | `086_group_chats.sql` |
 | `community_list_my_messages` | `102_message_pinning.sql` |
 | `community_list_my_sent_messages` | `088_per_person_message_delete.sql` |
+| `community_list_online_members` | `105_stats_bar_mod_flag.sql` |
 | `community_list_pending_avatars` | `009_account_guardians_avatars.sql` |
 | `community_list_player_profile_names` | `038_player_merge_management.sql` |
+| `community_list_registered_members` | `105_stats_bar_mod_flag.sql` |
 | `community_list_sltc_entries` | `068_groups_and_sltc.sql` |
 | `community_list_sltc_events` | `068_groups_and_sltc.sql` |
 | `community_list_topics` | `101_forum_author_links.sql` |
@@ -109,12 +111,13 @@ definition seen for each name wins.
 | `community_mark_messages_read` | `074_messages_to_players.sql` |
 | `community_member_name` | `006_community_forum.sql` |
 | `community_my_group_requests` | `068_groups_and_sltc.sql` |
-| `community_my_points_activity` | `020_positive_progress_events.sql` |
+| `community_my_points_activity` | `106_my_points_activity_from_messages.sql` |
 | `community_my_title_catalog` | `095_my_title_catalog.sql` |
 | `community_my_titles` | `042_member_title_unlocks.sql` |
 | `community_my_unread_count` | `097_envelope_excludes_chats.sql` |
 | `community_notify_admins_on_registration` | `098_admin_registration_notice.sql` |
 | `community_notify_on_friend_added` | `099_friend_added_notice.sql` |
+| `community_platform_stats` | `104_stats_bar_alltime_and_registered.sql` |
 | `community_player_activity` | `044_automatic_community_titles.sql` |
 | `community_player_friended_by` | `078_player_friended_by.sql` |
 | `community_player_friends` | `040_player_profile_friends_list.sql` |
@@ -126,10 +129,11 @@ definition seen for each name wins.
 | `community_player_selected_title` | `058_player_title_defaults.sql` |
 | `community_points_for_result` | `064_generic_points_formula.sql` |
 | `community_points_get_rules` | `035_community_points_rules.sql` |
+| `community_points_graph_series` | `108_points_graph_series.sql` |
 | `community_points_json_number` | `035_community_points_rules.sql` |
 | `community_points_place_bonus` | `035_community_points_rules.sql` |
 | `community_points_rebuild` | `054_club_team_buckets.sql` |
-| `community_points_summary` | `083_points_breakdown_labels.sql` |
+| `community_points_summary` | `107_titles_breakdown_by_title.sql` |
 | `community_preserve_activity_player_key` | `038_player_merge_management.sql` |
 | `community_progress_messages_from_activity` | `048_admin_progress_preview.sql` |
 | `community_progress_sync_activity` | `055_team_results_with_points_only.sql` |
