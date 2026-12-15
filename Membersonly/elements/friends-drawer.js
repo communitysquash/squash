@@ -58,7 +58,11 @@ function captureChatFocus() {
   ) {
     return null;
   }
-  return { start: active.selectionStart, end: active.selectionEnd };
+  return {
+    start: active.selectionStart,
+    end: active.selectionEnd,
+    length: active.value.length,
+  };
 }
 
 function restoreChatFocus(state) {
@@ -66,11 +70,13 @@ function restoreChatFocus(state) {
   const textarea = bodyElement.querySelector(".friends-chat-form textarea");
   if (!textarea) return;
   textarea.focus();
+  const textChanged = textarea.value.length !== state.length;
+  const end = textChanged
+    ? textarea.value.length
+    : (state.end ?? textarea.value.length);
+  const start = textChanged ? end : (state.start ?? end);
   try {
-    textarea.setSelectionRange(
-      state.start ?? textarea.value.length,
-      state.end ?? textarea.value.length,
-    );
+    textarea.setSelectionRange(start, end);
   } catch {
     // Selection ranges are unavailable for some input types; ignore.
   }
@@ -255,7 +261,7 @@ async function renderGroupChatCreate(supabase) {
 }
 
 async function renderGroupChat(supabase, { preserveScroll = false } = {}) {
-  const focusState = captureChatFocus();
+  let focusState = captureChatFocus();
   const scrollElement = bodyElement.querySelector(".friends-chat-messages");
   const wasNearBottom = scrollElement
     ? scrollElement.scrollHeight - scrollElement.scrollTop - scrollElement.clientHeight < 80
@@ -297,6 +303,8 @@ async function renderGroupChat(supabase, { preserveScroll = false } = {}) {
 
   const title = chat?.name || groupChatName || groupChatLabel(chat || {});
   const memberNames = chat?.member_names || [];
+
+  focusState = captureChatFocus() || focusState;
 
   bodyElement.innerHTML = `
     <div class="friends-chat-head">
@@ -375,7 +383,7 @@ async function renderGroupChat(supabase, { preserveScroll = false } = {}) {
 }
 
 async function renderChat(supabase, { preserveScroll = false } = {}) {
-  const focusState = captureChatFocus();
+  let focusState = captureChatFocus();
   const scrollElement = bodyElement.querySelector(".friends-chat-messages");
   const wasNearBottom = scrollElement
     ? scrollElement.scrollHeight - scrollElement.scrollTop - scrollElement.clientHeight < 80
@@ -411,6 +419,8 @@ async function renderChat(supabase, { preserveScroll = false } = {}) {
       canChat = false;
     }
   }
+
+  focusState = captureChatFocus() || focusState;
 
   bodyElement.innerHTML = `
     <div class="friends-chat-head">

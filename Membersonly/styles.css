@@ -3346,6 +3346,18 @@ a.friends-card-name:focus-visible {
   padding: 5px 0;
 }
 
+.friends-drawer .group-squad-option {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  padding: 5px 0;
+}
+
+.friends-drawer .group-squad-option input {
+  flex: none;
+  margin: 0;
+}
+
 .groups-page .group-sltc-event {
   border-top: 1px solid rgba(145, 162, 186, 0.14);
   padding-top: 12px;
