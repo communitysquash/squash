@@ -11,6 +11,7 @@ let pollTimer = null;
 let currentUserId = null;
 let chatUserId = null;
 let chatPlayerKey = null;
+let chatProfileKey = null;
 let chatName = "";
 let canChat = null;
 
@@ -82,7 +83,7 @@ async function renderFriendList(supabase) {
       ${Number(friend.unread_count) > 0 ? `<span class="friends-unread-badge">${escapeHtml(Number(friend.unread_count) > 99 ? "99+" : friend.unread_count)}</span>` : ""}
       ${
         friend.friend_user_id
-          ? `<button type="button" class="button button-outline friends-chat-button" data-chat-user="${escapeHtml(friend.friend_user_id)}" data-chat-name="${escapeHtml(friend.friend_name)}">Chat</button>`
+          ? `<button type="button" class="button button-outline friends-chat-button" data-chat-user="${escapeHtml(friend.friend_user_id)}" data-chat-player-key="${escapeHtml(friend.player_key || "")}" data-chat-name="${escapeHtml(friend.friend_name)}">Chat</button>`
           : friend.friend_key
             ? `<button type="button" class="button button-outline friends-chat-button" data-chat-player="${escapeHtml(friend.friend_key)}" data-chat-name="${escapeHtml(friend.friend_name)}">Chat</button>`
             : ""
@@ -137,7 +138,11 @@ async function renderChat(supabase, { preserveScroll = false } = {}) {
   bodyElement.innerHTML = `
     <div class="friends-chat-head">
       <button type="button" class="button button-outline" data-chat-back>← Friends list</button>
-      <strong>${escapeHtml(chatName)}</strong>
+      ${
+        chatProfileKey
+          ? `<button type="button" class="friends-chat-name-link" data-player-profile-key="${escapeHtml(chatProfileKey)}">${escapeHtml(chatName)}</button>`
+          : `<strong>${escapeHtml(chatName)}</strong>`
+      }
     </div>
     <div class="friends-chat-messages">
       ${
@@ -179,9 +184,10 @@ async function renderChat(supabase, { preserveScroll = false } = {}) {
   window.dispatchEvent(new CustomEvent("messages-read"));
 }
 
-async function openChat(supabase, { userId = null, playerKey = null, name = "" } = {}) {
+async function openChat(supabase, { userId = null, playerKey = null, profileKey = null, name = "" } = {}) {
   chatUserId = userId;
   chatPlayerKey = playerKey;
+  chatProfileKey = profileKey || playerKey;
   chatName = name || "Member";
   await renderChat(supabase);
 }
@@ -260,6 +266,7 @@ export function initFriendsDrawer(supabase, userId) {
     if (event.target.closest("[data-chat-back]")) {
       chatUserId = null;
       chatPlayerKey = null;
+      chatProfileKey = null;
       chatName = "";
       await renderFriendList(supabase);
       return;
@@ -269,6 +276,7 @@ export function initFriendsDrawer(supabase, userId) {
       await openChat(supabase, {
         userId: chatButton.dataset.chatUser || null,
         playerKey: chatButton.dataset.chatPlayer || null,
+        profileKey: chatButton.dataset.chatPlayerKey || chatButton.dataset.chatPlayer || null,
         name: chatButton.dataset.chatName,
       });
     }

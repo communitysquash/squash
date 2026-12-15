@@ -3638,6 +3638,23 @@ a.friends-card-name:focus-visible {
   flex: none;
 }
 
+.friends-chat-name-link {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  padding: 0;
+  text-align: left;
+}
+
+.friends-chat-name-link:hover,
+.friends-chat-name-link:focus-visible {
+  color: #39a9ff;
+  text-decoration: underline;
+}
+
 .friends-chat-head {
   align-items: center;
   display: flex;
