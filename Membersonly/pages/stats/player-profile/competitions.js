@@ -8,6 +8,7 @@ const COMPETITION_META = {
   racketballclubnight: { label: "Racketball Handicap", page: "racketball-handicap" },
   generationcup: { label: "Generation Cup", page: "generation-cup" },
   sltc: { label: "Squash Levels Team Challenge", page: "squash-levels-team-challenge" },
+  helper: { label: "Helping out", page: "" },
 };
 
 const TEAM_DIVISIONS = [
@@ -26,6 +27,7 @@ const COMPETITION_ORDER = [
   "racketballclubnight",
   "juniorclubnight",
   "sltc",
+  "helper",
 ];
 
 function seasonSortValue(season) {
@@ -484,7 +486,17 @@ export async function renderPlayerCompetitionsSection(supabase, playerKey, fullA
   }
 
   const individualIds = [...compById.keys()].filter(
-    (id) => !TEAM_COMPETITION_IDS.has(id),
+    (id) =>
+      !TEAM_COMPETITION_IDS.has(id) &&
+      // The zero-points helper row every non-player account starts with
+      // is bookkeeping, not a competition to show off.
+      !(
+        id === "helper" &&
+        (compById.get(id) || []).reduce(
+          (total, row) => total + Number(row.points || 0),
+          0,
+        ) <= 0
+      ),
   );
   const hasTeams = TEAM_DIVISIONS.some(
     (d) =>
