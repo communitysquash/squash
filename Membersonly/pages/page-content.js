@@ -4,6 +4,7 @@ import { renderMemberAccount, renderMyTitles } from "./members/account.js";
 import {
   connectCommunityControls,
   renderCommunityPage,
+  setActiveForumThread,
 } from "./members/community.js";
 import {
   connectGroupsControls,
@@ -62,7 +63,7 @@ export async function renderMemberPage(section, page, supabase, user, profile) {
   return renderPublicPageContent(section, page);
 }
 
-export { connectCommunityControls };
+export { connectCommunityControls, setActiveForumThread };
 export { connectGroupsControls, getActiveGroupProfileId, setActiveGroupProfile };
 export { connectMessagesControls };
 export { connectMemberPointsControls };

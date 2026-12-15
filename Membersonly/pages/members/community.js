@@ -257,6 +257,11 @@ async function renderTopic(supabase, topicId, access, opts = {}) {
 let activeTopicId = null;
 let activeForumGroupId = null;
 
+export function setActiveForumThread(groupId, topicId) {
+  activeForumGroupId = groupId || null;
+  activeTopicId = topicId || null;
+}
+
 export async function renderCommunityPage(supabase, profile) {
   if (!profile.player_key) {
     return `

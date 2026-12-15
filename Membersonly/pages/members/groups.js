@@ -633,7 +633,8 @@ export async function renderGroupProfilePage(supabase, profile) {
           <span class="group-chip">${Number(stats.post_count || 0)} posts</span>
           ${newestMember ? `<span class="group-chip is-status">Newest: ${escapeHtml(newestMember.display_name || "Member")}</span>` : ""}
         </div>
-        ${stats.latest_topic_title ? `<p class="member-copy">Latest discussion: <strong>${escapeHtml(stats.latest_topic_title)}</strong> · ${escapeHtml(formatDateTime(stats.latest_post_at))}</p>` : `<p class="member-copy">No forum discussions yet.</p>`}
+        ${stats.latest_topic_title ? `<p class="member-copy">Latest discussion: ${stats.latest_topic_id ? `<button type="button" class="group-member-link" data-group-forum-group="${escapeHtml(group.group_id)}" data-group-forum-topic="${escapeHtml(stats.latest_topic_id)}">${escapeHtml(stats.latest_topic_title)}</button>` : `<strong>${escapeHtml(stats.latest_topic_title)}</strong>`} · ${escapeHtml(formatDateTime(stats.latest_post_at))}</p>` : `<p class="member-copy">No forum discussions yet.</p>`}
+        <p><button type="button" class="button button-outline" data-group-forum-group="${escapeHtml(group.group_id)}" data-group-forum-topic="">Open group forum</button></p>
       </section>`
           : ""
       }

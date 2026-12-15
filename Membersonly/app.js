@@ -17,6 +17,7 @@ import {
   setActiveGroupProfile,
   connectMessagesControls,
   connectCommunityControls,
+  setActiveForumThread,
   connectMemberPointsControls,
   renderMemberPage,
 } from "./pages/page-content.js";
@@ -866,6 +867,7 @@ document.addEventListener("click", async (event) => {
   const pageButton = event.target.closest("[data-page-id]");
   const communityPointsLink = event.target.closest("[data-community-points-link]");
   const logoutButton = event.target.closest("#logout-button");
+  const groupForumLink = event.target.closest("[data-group-forum-group]");
   const groupProfileLink = event.target.closest("[data-group-profile-open]");
   const playerProfileLink = event.target.closest("[data-player-profile-key]");
   const privateMessageButton = event.target.closest("[data-private-message-player]");
@@ -876,6 +878,24 @@ document.addEventListener("click", async (event) => {
     );
   }
   const profileBackButton = event.target.closest(".profile-back");
+
+  if (groupForumLink) {
+    event.preventDefault();
+    setActiveForumThread(
+      groupForumLink.dataset.groupForumGroup || null,
+      groupForumLink.dataset.groupForumTopic || null,
+    );
+    setActivePlayerProfile(null);
+    setActiveGroupProfile(null);
+    activeSectionId = "members";
+    activePageId = "community";
+    activeStatsPageOverride = null;
+    pushNavigationState();
+    renderHeader();
+    await renderContent();
+    window.scrollTo(0, 0);
+    return;
+  }
 
   if (groupProfileLink) {
     event.preventDefault();
