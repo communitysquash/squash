@@ -1,9 +1,50 @@
 import { escapeHtml, initials } from "../../../shared/html.js";
 import { levelBadgeHtml } from "../../elements/friends-drawer.js";
+import { getAvatarUrl } from "./avatars.js";
 
 let activeGroupId = null;
 let activeGroupProfileId = null;
 let groupProfileTab = "overview";
+let groupEntered = false;
+let currentGroupLogoPath = null;
+let currentGroupName = null;
+let savedBrandHtml = null;
+
+export function getGroupEntered() {
+  return groupEntered;
+}
+
+async function applyGroupBrand(supabase) {
+  const titleEl = document.querySelector("#site-title");
+  const headerEl = document.querySelector(".site-header");
+  if (!titleEl || !headerEl) return;
+  const entered = Boolean(groupEntered && activeGroupProfileId);
+  headerEl.classList.toggle("group-entered", entered);
+  const mark = titleEl.querySelector(".brand-mark");
+  if (!mark) return;
+  if (savedBrandHtml === null) savedBrandHtml = titleEl.innerHTML;
+  if (!entered) {
+    if (titleEl.dataset.groupBrand === "1") {
+      titleEl.innerHTML = savedBrandHtml;
+      delete titleEl.dataset.groupBrand;
+    }
+    return;
+  }
+  if (currentGroupLogoPath) {
+    const url = await getAvatarUrl(supabase, currentGroupLogoPath);
+    if (url) {
+      mark.innerHTML = `<img class="group-brand-logo" src="${escapeHtml(url)}" alt="" />`;
+      const strong = titleEl.querySelector(".brand-wordmark strong");
+      if (strong) strong.textContent = currentGroupName || strong.textContent;
+      titleEl.dataset.groupBrand = "1";
+      return;
+    }
+  }
+  if (titleEl.dataset.groupBrand === "1") {
+    titleEl.innerHTML = savedBrandHtml;
+    delete titleEl.dataset.groupBrand;
+  }
+}
 
 export function getActiveGroupProfileId() {
   return activeGroupProfileId;
@@ -14,6 +55,7 @@ export function setActiveGroupProfile(groupId) {
   if (groupId) {
     activeGroupId = groupId;
     groupProfileTab = "overview";
+    groupEntered = false;
   }
 }
 
@@ -66,8 +108,16 @@ export async function renderGroupProfilePage(supabase, profile) {
   if (!group) {
     activeGroupId = null;
     activeGroupProfileId = null;
+    groupEntered = false;
     return renderGroupsList(supabase, profile);
   }
+
+  currentGroupLogoPath = group.logo_path || null;
+  currentGroupName = group.name;
+  const logoUrl = currentGroupLogoPath
+    ? await getAvatarUrl(supabase, currentGroupLogoPath)
+    : null;
+  void applyGroupBrand(supabase);
 
   const isGroupAdmin = ["owner", "admin"].includes(group.my_role) || profile?.role === "admin";
   const isMember = Boolean(group.my_role) || profile?.role === "admin";
@@ -476,7 +526,14 @@ export async function renderGroupProfilePage(supabase, profile) {
   return `
     <section class="member-page groups-page group-profile-page">
       <button type="button" class="button button-outline" data-page-id="groups">← All groups</button>
+      ${
+        groupEntered
+          ? ""
+          : `
       <section class="member-panel">
+        <div class="group-hero">
+          ${logoUrl ? `<img class="group-hero-logo" src="${escapeHtml(logoUrl)}" alt="" />` : ""}
+          <div class="group-hero-main">
         <div class="member-kicker">GROUP PROFILE</div>
         <h1>${escapeHtml(group.name)}</h1>
         ${group.description ? `<p class="member-copy">${escapeHtml(group.description)}</p>` : `<p class="member-copy">No description yet.</p>`}
@@ -489,6 +546,15 @@ export async function renderGroupProfilePage(supabase, profile) {
           ${group.my_role ? `<span class="group-chip is-status">You: ${escapeHtml(roleLabel(group.my_role))}</span>` : ""}
           <span class="member-note">Founded by ${founderMember?.share_stats && founderMember?.player_key ? `<button type="button" class="group-member-link" data-player-profile-key="${escapeHtml(founderMember.player_key)}">${escapeHtml(group.creator_name || "a member")}</button>` : escapeHtml(group.creator_name || "a member")}</span>
         </div>
+        ${
+          facepileMembers.length
+            ? `<div class="group-facepile" aria-hidden="true">${facepileMembers
+                .map(
+                  (member, index) => `<span class="group-facepile-avatar" style="background: ${["#1b79c9", "#b6df26", "#ff9f43", "#b388ff", "#ff6b9d", "#4dd0a6", "#ffd54f", "#90caf9"][index % 8]}" title="${escapeHtml(member.display_name || "Member")}">${escapeHtml(initials(member.display_name))}</span>`,
+                )
+                .join("")}${members.length > facepileMembers.length ? `<span class="group-facepile-avatar group-facepile-more">+${members.length - facepileMembers.length}</span>` : ""}</div>`
+            : ""
+        }
         ${isMember ? `<p class="member-note">Group discussion lives in <strong>Community → ${escapeHtml(group.name)}</strong>.</p>` : ""}
         ${
           !group.my_role
@@ -507,11 +573,14 @@ export async function renderGroupProfilePage(supabase, profile) {
                   .join("")
               : `<button type="button" class="button button-primary" data-group-apply="${escapeHtml(group.group_id)}">Apply to join</button>`
             : group.my_role === "owner"
-              ? `<button type="button" class="button button-outline" data-group-tab="manage">Manage group…</button>`
-              : `<button type="button" class="button button-outline" data-group-leave="${escapeHtml(group.group_id)}">Leave group</button>`
+              ? `<button type="button" class="button button-primary" data-group-enter>Enter group</button>`
+              : `<button type="button" class="button button-primary" data-group-enter>Enter group</button>`
         }
+          </div>
+        </div>
         <p id="groups-status" class="member-note" role="status" aria-live="polite"></p>
-      </section>
+      </section>`
+      }
 
       ${
         group.deletion_requested_at &&
@@ -530,16 +599,25 @@ export async function renderGroupProfilePage(supabase, profile) {
           : ""
       }
 
+      ${
+        groupEntered
+          ? `
+      <div class="group-enter-strip">
+        <strong>${escapeHtml(group.name)}</strong>
+        <button type="button" class="button button-outline" data-group-exit>← Public profile</button>
+      </div>
       <nav class="points-anchor-nav groups-anchor-nav" aria-label="Group profile sections">
         ${tabButton("overview", "Overview")}
         ${tabButton("members", "Members")}
         ${tabButton("activity", "Activity")}
         ${isMember || profile?.role === "admin" ? tabButton("sltc", "SLTC") : ""}
         ${canManage ? tabButton("manage", isGroupAdmin ? `Manage (${pendingRequests.length} requests)` : "Manage") : ""}
-      </nav>
+      </nav>`
+          : ""
+      }
 
       ${
-        groupProfileTab === "overview"
+        !groupEntered || groupProfileTab === "overview"
           ? `
       <section class="member-panel" aria-labelledby="group-shouts-title">
         <div class="member-kicker">SHOUT BOX</div>
@@ -575,7 +653,7 @@ export async function renderGroupProfilePage(supabase, profile) {
       }
 
       ${
-        groupProfileTab === "activity"
+        groupEntered && groupProfileTab === "activity"
           ? `
       <section class="member-panel" aria-labelledby="group-feed-title">
         <div class="member-kicker">ACTIVITY</div>
@@ -590,7 +668,7 @@ export async function renderGroupProfilePage(supabase, profile) {
       }
 
       ${
-        groupProfileTab === "manage" && isGroupAdmin
+        groupEntered && groupProfileTab === "manage" && isGroupAdmin
           ? `
             <section class="member-panel" aria-labelledby="group-requests-title">
               <div class="member-kicker">MEMBERSHIP</div>
@@ -620,27 +698,18 @@ export async function renderGroupProfilePage(supabase, profile) {
       }
 
       ${
-        groupProfileTab === "members"
+        groupEntered && groupProfileTab === "members"
           ? `
       <section class="member-panel" aria-labelledby="group-members-title">
         <div class="member-kicker">MEMBERS</div>
         <h2 id="group-members-title">Who's in the group</h2>
-        ${
-          facepileMembers.length
-            ? `<div class="group-facepile" aria-hidden="true">${facepileMembers
-                .map(
-                  (member, index) => `<span class="group-facepile-avatar" style="background: ${["#1b79c9", "#b6df26", "#ff9f43", "#b388ff", "#ff6b9d", "#4dd0a6", "#ffd54f", "#90caf9"][index % 8]}" title="${escapeHtml(member.display_name || "Member")}">${escapeHtml(initials(member.display_name))}</span>`,
-                )
-                .join("")}${members.length > facepileMembers.length ? `<span class="group-facepile-avatar group-facepile-more">+${members.length - facepileMembers.length}</span>` : ""}</div>`
-            : ""
-        }
         <ul class="group-member-list">${membersHtml || "<li>No members listed.</li>"}</ul>
       </section>`
           : ""
       }
 
       ${
-        groupProfileTab === "manage" && canManage
+        groupEntered && groupProfileTab === "manage" && canManage
           ? `
       <section class="member-panel" aria-labelledby="group-manage-members-title">
         <div class="member-kicker">WORKINGS</div>
@@ -664,7 +733,7 @@ export async function renderGroupProfilePage(supabase, profile) {
       }
 
       ${
-        groupProfileTab === "overview" && feed.length
+        (!groupEntered || groupProfileTab === "overview") && feed.length
           ? `
       <section class="member-panel" aria-labelledby="group-latest-title">
         <div class="member-kicker">LATEST ACTIVITY</div>
@@ -676,14 +745,14 @@ export async function renderGroupProfilePage(supabase, profile) {
       }
 
       ${
-        groupProfileTab === "overview" && stats
+        (!groupEntered || groupProfileTab === "overview") && stats
           ? `
       <section class="member-panel" aria-labelledby="group-activity-title">
         <div class="member-kicker">GROUP LIFE</div>
         <h2 id="group-activity-title">Forum activity</h2>
         <div class="group-card-foot">
-          <span class="group-chip">${Number(stats.topic_count || 0)} topics</span>
-          <span class="group-chip">${Number(stats.post_count || 0)} posts</span>
+          <span class="group-chip">${Number(stats.topic_count || 0)} topic${Number(stats.topic_count || 0) === 1 ? "" : "s"}</span>
+          <span class="group-chip">${Number(stats.post_count || 0)} post${Number(stats.post_count || 0) === 1 ? "" : "s"}</span>
           ${newestMember ? `<span class="group-chip is-status">Newest: ${escapeHtml(newestMember.display_name || "Member")}</span>` : ""}
         </div>
         ${stats.latest_topic_title ? `<p class="member-copy">Latest discussion: ${stats.latest_topic_id ? `<button type="button" class="group-member-link" data-group-forum-group="${escapeHtml(group.group_id)}" data-group-forum-topic="${escapeHtml(stats.latest_topic_id)}">${escapeHtml(stats.latest_topic_title)}</button>` : `<strong>${escapeHtml(stats.latest_topic_title)}</strong>`} · ${escapeHtml(formatDateTime(stats.latest_post_at))}</p>` : `<p class="member-copy">No forum discussions yet.</p>`}
@@ -693,7 +762,43 @@ export async function renderGroupProfilePage(supabase, profile) {
       }
 
       ${
-        groupProfileTab === "manage" && group.my_role === "owner"
+        groupEntered &&
+        groupProfileTab === "manage" &&
+        group.my_role &&
+        group.my_role !== "owner"
+          ? `
+      <section class="member-panel" aria-labelledby="group-membership-title">
+        <div class="member-kicker">YOUR MEMBERSHIP</div>
+        <h2 id="group-membership-title">Leave this group</h2>
+        <p class="member-copy">You are ${escapeHtml(roleLabel(group.my_role).toLowerCase())} of ${escapeHtml(group.name)}. Leaving removes you straight away.</p>
+        <button type="button" class="button button-outline" data-group-leave="${escapeHtml(group.group_id)}">Leave group</button>
+      </section>`
+          : ""
+      }
+
+      ${
+        groupEntered &&
+        groupProfileTab === "manage" &&
+        (group.my_role === "owner" ||
+          group.my_role === "admin" ||
+          profile?.role === "admin")
+          ? `
+      <section class="member-panel" aria-labelledby="group-logo-title">
+        <div class="member-kicker">GROUP LOGO</div>
+        <h2 id="group-logo-title">Logo</h2>
+        <p class="member-copy">Shown on the group profile and in the header while members are inside the group. With no logo set, the Squash Community logo shows instead.</p>
+        ${logoUrl ? `<p><img class="group-hero-logo" src="${escapeHtml(logoUrl)}" alt="Current group logo" /></p>` : ""}
+        <form id="group-logo-form" class="account-form">
+          <label><span>Upload a logo (image, up to 5 MB)</span><input name="logo" type="file" accept="image/*" required /></label>
+          <button type="submit" class="button button-outline">Upload logo</button>
+        </form>
+        ${group.logo_path ? `<p><button type="button" class="button button-outline" data-group-logo-remove>Remove logo</button></p>` : ""}
+      </section>`
+          : ""
+      }
+
+      ${
+        groupEntered && groupProfileTab === "manage" && group.my_role === "owner"
           ? `
       <section class="member-panel group-danger-zone" aria-labelledby="group-danger-title">
         <div class="member-kicker">DANGER ZONE</div>
@@ -710,7 +815,7 @@ export async function renderGroupProfilePage(supabase, profile) {
       }
 
       ${
-        groupProfileTab === "overview" && sltcResults.length
+        (!groupEntered || groupProfileTab === "overview") && sltcResults.length
           ? `
       <section class="member-panel" aria-labelledby="group-sltc-record-title">
         <div class="member-kicker">SLTC RECORD</div>
@@ -962,6 +1067,34 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
       );
       return;
     }
+    const enterButton = event.target.closest("[data-group-enter]");
+    if (enterButton) {
+      groupEntered = true;
+      groupProfileTab = "overview";
+      await applyGroupBrand(supabase);
+      await onChange();
+      return;
+    }
+    const exitButton = event.target.closest("[data-group-exit]");
+    if (exitButton) {
+      groupEntered = false;
+      groupProfileTab = "overview";
+      await applyGroupBrand(supabase);
+      await onChange();
+      return;
+    }
+    const logoRemoveButton = event.target.closest("[data-group-logo-remove]");
+    if (logoRemoveButton) {
+      await run(
+        () =>
+          rpcData(supabase, "community_set_group_logo", {
+            target_group_id: activeGroupId,
+            new_logo_path: null,
+          }),
+        "Logo removed.",
+      );
+      return;
+    }
     const tabButton = event.target.closest("[data-group-tab]");
     if (tabButton) {
       groupProfileTab = tabButton.dataset.groupTab || "overview";
@@ -1077,6 +1210,36 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
 
   page.addEventListener("submit", async (event) => {
     const form = event.target;
+    if (form.id === "group-logo-form") {
+      event.preventDefault();
+      const file = new FormData(form).get("logo");
+      if (!(file instanceof File) || !file.size) {
+        setStatus("Choose a logo image first.", true);
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        setStatus("Logo must be 5 MB or smaller.", true);
+        return;
+      }
+      const extension =
+        (file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "") ||
+        "png";
+      const objectPath = `groups/${activeGroupId}/logo-${crypto.randomUUID()}.${extension}`;
+      await run(async () => {
+        const { error: uploadError } = await supabase.storage
+          .from("community-avatars")
+          .upload(objectPath, file, {
+            contentType: file.type || "image/png",
+            upsert: false,
+          });
+        if (uploadError) throw uploadError;
+        await rpcData(supabase, "community_set_group_logo", {
+          target_group_id: activeGroupId,
+          new_logo_path: objectPath,
+        });
+      }, "Logo updated.");
+      return;
+    }
     if (form.id === "group-create-form") {
       event.preventDefault();
       const data = new FormData(form);

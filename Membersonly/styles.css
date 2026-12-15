@@ -3639,6 +3639,54 @@ a.profile-friends-item:focus-visible {
   padding: 7px 9px;
 }
 
+.site-header.group-entered #section-navigation,
+.site-header.group-entered #page-navigation {
+  display: none;
+}
+
+.group-brand-logo {
+  border-radius: 14px;
+  display: block;
+  height: 58px;
+  object-fit: cover;
+  width: 58px;
+}
+
+.group-hero {
+  align-items: flex-start;
+  display: flex;
+  gap: 14px;
+}
+
+.group-hero-main {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.group-hero-logo {
+  border: 1px solid rgba(145, 162, 186, 0.35);
+  border-radius: 16px;
+  flex: none;
+  height: 64px;
+  object-fit: cover;
+  width: 64px;
+}
+
+.group-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.group-enter-strip {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 .groups-page .group-sltc-history-title {
   margin-top: 18px;
 }
