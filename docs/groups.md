@@ -40,6 +40,10 @@ entries close at the event start ("on the night").
   members can delete their own messages from the Messages page (per-person
   deletion since migration 088 — deleting your copy never removes the
   other person's).
+- **1:1 chat is its own system** (migration 092): friends-drawer conversations
+  use kind `chat` and never appear in the Messages page; chat unread signals
+  are the per-friend/drawer/Friends-button badges only. Formal PMs composed
+  on the Messages page remain kind `private` in the message centre.
 - **Group chats** (migration 086): WhatsApp-style multi-person threads in
   the Friends drawer (Friends / Group chats tabs). Creating one needs the
   `create_group_chat` power (level 8); anyone in the chat can add friends

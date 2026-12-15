@@ -753,12 +753,12 @@ export function initFriendsDrawer(supabase, userId) {
             message_body: body,
           })
         : chatPlayerKey
-          ? await supabase.rpc("community_send_private_message_to_player", {
+          ? await supabase.rpc("community_send_chat_message_to_player", {
               target_player_key: chatPlayerKey,
               message_subject: "Message",
               message_body: body,
             })
-          : await supabase.rpc("community_send_private_message", {
+          : await supabase.rpc("community_send_chat_message", {
               recipient_user_id: chatUserId,
               message_subject: "Message",
               message_body: body,
