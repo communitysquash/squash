@@ -29,7 +29,7 @@ let lastDirectUnread = 0;
 let lastGroupUnread = 0;
 let lastFriendsOnline = 0;
 
-function levelBadgeHtml(level) {
+export function levelBadgeHtml(level) {
   const value = Number(level);
   if (!value) return "";
   const label = value > 99 ? "99" : String(value);

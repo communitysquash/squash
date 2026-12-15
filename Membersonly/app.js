@@ -13,6 +13,7 @@ import {
 import { sections } from "./config.js";
 import {
   connectGroupsControls,
+  setActiveGroupProfile,
   connectMessagesControls,
   connectCommunityControls,
   connectMemberPointsControls,
@@ -359,7 +360,10 @@ async function renderContent() {
   if (section.id === "members" && page.id === "my-account" && currentProfile) {
     connectMemberAccountControls(supabase, currentUser);
   }
-  if (section.id === "members" && page.id === "groups") {
+  if (
+    section.id === "members" &&
+    (page.id === "groups" || page.id === "group-profile")
+  ) {
     connectGroupsControls(supabase, async () => {
       await renderContent();
     });
@@ -809,6 +813,7 @@ document.addEventListener("click", async (event) => {
   const pageButton = event.target.closest("[data-page-id]");
   const communityPointsLink = event.target.closest("[data-community-points-link]");
   const logoutButton = event.target.closest("#logout-button");
+  const groupProfileLink = event.target.closest("[data-group-profile-open]");
   const playerProfileLink = event.target.closest("[data-player-profile-key]");
   const privateMessageButton = event.target.closest("[data-private-message-player]");
   if (privateMessageButton) {
@@ -818,6 +823,19 @@ document.addEventListener("click", async (event) => {
     );
   }
   const profileBackButton = event.target.closest(".profile-back");
+
+  if (groupProfileLink) {
+    event.preventDefault();
+    setActiveGroupProfile(groupProfileLink.dataset.groupProfileOpen);
+    setActivePlayerProfile(null);
+    activeSectionId = "members";
+    activePageId = "group-profile";
+    activeStatsPageOverride = null;
+    renderHeader();
+    await renderContent();
+    window.scrollTo(0, 0);
+    return;
+  }
 
   if (playerProfileLink) {
     event.preventDefault();

@@ -3138,7 +3138,9 @@ a.friends-card-name:focus-visible {
 .friends-chat-name-link,
 .friends-chat-sender-link,
 .friends-drawer-title-button,
-.platform-online-name {
+.platform-online-name,
+.group-member-link,
+.group-card-title {
   background: none;
   border: 0;
   color: inherit;
@@ -3159,7 +3161,11 @@ a.friends-card-name:focus-visible {
 .friends-drawer-title-button:hover,
 .friends-drawer-title-button:focus-visible,
 .platform-online-name:hover,
-.platform-online-name:focus-visible {
+.platform-online-name:focus-visible,
+.group-card-title:hover,
+.group-card-title:focus-visible,
+.group-member-link:hover,
+.group-member-link:focus-visible {
   color: #39a9ff;
   text-decoration: underline;
 }
@@ -3549,6 +3555,149 @@ a.friends-card-name:focus-visible {
   padding: 14px;
 }
 
+.groups-page .group-member-list li.is-online .friends-presence-dot {
+  background: #d5ff3f;
+  box-shadow: 0 0 6px rgba(213, 255, 63, 0.8);
+}
+
+.group-shout-list {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.group-shout-item {
+  border-bottom: 1px solid rgba(145, 162, 186, 0.12);
+  padding-bottom: 10px;
+}
+
+.group-shout-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.group-shout-head time {
+  color: #91a2ba;
+  font-size: 11px;
+}
+
+.group-feed-list {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.group-feed-list li {
+  align-items: flex-start;
+  display: flex;
+  gap: 10px;
+}
+
+.group-feed-list small {
+  color: #91a2ba;
+  display: block;
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.group-feed-dot {
+  border-radius: 999px;
+  flex: none;
+  height: 10px;
+  margin-top: 4px;
+  width: 10px;
+}
+
+.group-feed-joined {
+  background: #39a9ff;
+}
+
+.group-feed-topic {
+  background: #d5ff3f;
+}
+
+.group-feed-shout {
+  background: #b388ff;
+}
+
+.group-feed-sltc {
+  background: #ff9f43;
+}
+
+.groups-page .button-primary {
+  background: linear-gradient(105deg, #1b79c9, #39a9ff);
+  border-color: rgba(57, 169, 255, 0.5);
+  color: #fff;
+}
+
+.group-facepile {
+  display: flex;
+  margin: 4px 0 10px;
+}
+
+.group-facepile-avatar {
+  align-items: center;
+  border: 2px solid #0b1420;
+  border-radius: 999px;
+  color: #fff;
+  display: inline-flex;
+  font-size: 10px;
+  font-weight: 800;
+  height: 30px;
+  justify-content: center;
+  margin-left: -8px;
+  width: 30px;
+}
+
+.group-facepile-avatar:first-child {
+  margin-left: 0;
+}
+
+.group-facepile-more {
+  background: #26351f;
+  color: #d5ff3f;
+}
+
+.group-danger-zone {
+  border-color: rgba(229, 72, 77, 0.55);
+}
+
+.group-danger-zone label {
+  display: block;
+  margin: 10px 0;
+}
+
+.group-danger-zone input[type="text"] {
+  background: rgba(8, 15, 24, 0.72);
+  border: 1px solid rgba(145, 162, 186, 0.28);
+  border-radius: 8px;
+  color: #dbe7f5;
+  font: inherit;
+  font-size: 12px;
+  padding: 7px 9px;
+  width: 100%;
+}
+
+.group-delete-button {
+  border-color: rgba(229, 72, 77, 0.7);
+  color: #ff8f94;
+}
+
+.group-delete-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.groups-page .group-sltc-history-title {
+  margin-top: 18px;
+}
+
 .groups-page .group-member-list li {
   align-items: center;
   display: flex;
@@ -3557,6 +3706,11 @@ a.friends-card-name:focus-visible {
   justify-content: space-between;
   padding: 8px 0;
   border-bottom: 1px solid rgba(145, 162, 186, 0.12);
+}
+
+.groups-page .group-member-list li > span:nth-of-type(2) {
+  flex: 1;
+  min-width: 0;
 }
 
 .groups-page .group-member-list small {
@@ -3583,13 +3737,133 @@ a.friends-card-name:focus-visible {
   font-size: 11px;
 }
 
-.groups-page .group-squad-option {
-  align-items: center;
-  display: flex;
-  gap: 8px;
-  padding: 5px 0;
+.groups-layout {
+  display: grid;
+  gap: 18px;
 }
 
+.groups-sidebar {
+  align-content: start;
+  display: grid;
+  gap: 18px;
+}
+
+.groups-search-row {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.groups-search {
+  display: grid;
+  gap: 4px;
+}
+
+.groups-search input {
+  background: rgba(8, 15, 24, 0.72);
+  border: 1px solid rgba(145, 162, 186, 0.28);
+  border-radius: 8px;
+  color: #dbe7f5;
+  font: inherit;
+  font-size: 12px;
+  min-width: 180px;
+  padding: 7px 9px;
+}
+
+.groups-page .profile-back {
+  width: fit-content;
+}
+
+.groups-create-details summary {
+  cursor: pointer;
+  display: grid;
+  gap: 2px;
+}
+
+.groups-create-summary-title {
+  font-family: Manrope, sans-serif;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.groups-create-details form {
+  margin-top: 12px;
+}
+
+.group-card-title {
+  font-family: Manrope, sans-serif;
+  font-size: 16px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.group-card-foot {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.group-chip {
+  border: 1px solid rgba(145, 162, 186, 0.3);
+  border-radius: 999px;
+  color: #c9d6e5;
+  display: inline-flex;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+}
+
+.group-chip.is-status {
+  border-color: rgba(57, 169, 255, 0.55);
+  color: #9fd0ff;
+}
+
+.group-member-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.group-squad-grid {
+  display: grid;
+  gap: 2px 16px;
+  margin: 8px 0;
+}
+
+@media (min-width: 700px) {
+  .group-squad-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 981px) {
+  .groups-layout {
+    align-items: start;
+    grid-template-columns: 320px minmax(0, 1fr);
+  }
+
+  .groups-sidebar {
+    position: sticky;
+    top: 12px;
+  }
+
+  .groups-page .group-card-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 980px) {
+  .groups-main-panel {
+    order: -1;
+  }
+}
+
+.groups-page .group-squad-option,
 .friends-drawer .group-squad-option {
   align-items: center;
   display: flex;

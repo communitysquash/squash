@@ -9,6 +9,7 @@ export const sections = [
       { id: "my-account", label: "My Account", tabHidden: true },
       { id: "my-titles", label: "Your Titles", tabHidden: true },
       { id: "groups", label: "Groups" },
+      { id: "group-profile", label: "Group", tabHidden: true },
       { id: "messages", label: "Messages", tabHidden: true },
       { id: "community", label: "Community", linkedOnly: true },
       { id: "points", label: "My Squash" },

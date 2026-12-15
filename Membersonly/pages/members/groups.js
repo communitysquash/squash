@@ -1,6 +1,17 @@
-import { escapeHtml } from "../../../shared/html.js";
+import { escapeHtml, initials } from "../../../shared/html.js";
+import { levelBadgeHtml } from "../../elements/friends-drawer.js";
 
 let activeGroupId = null;
+let activeGroupProfileId = null;
+let groupProfileTab = "overview";
+
+export function setActiveGroupProfile(groupId) {
+  activeGroupProfileId = groupId || null;
+  if (groupId) {
+    activeGroupId = groupId;
+    groupProfileTab = "overview";
+  }
+}
 
 function formatDate(value) {
   const date = new Date(value);
@@ -18,6 +29,8 @@ function formatDateTime(value) {
 
 export function resetGroupsView() {
   activeGroupId = null;
+  activeGroupProfileId = null;
+  groupProfileTab = "overview";
 }
 
 async function rpcData(supabase, fn, args = {}) {
@@ -47,20 +60,21 @@ function requestStatusLabel(request) {
     : `Application ${request.status}`;
 }
 
-async function renderGroupDetail(supabase, profile) {
+export async function renderGroupProfilePage(supabase, profile) {
   const groupRows = await rpcData(supabase, "community_get_group", {
     target_group_id: activeGroupId,
   });
   const group = groupRows?.[0];
   if (!group) {
     activeGroupId = null;
+    activeGroupProfileId = null;
     return renderGroupsList(supabase, profile);
   }
 
   const isGroupAdmin = ["owner", "admin"].includes(group.my_role) || profile?.role === "admin";
   const isMember = Boolean(group.my_role) || profile?.role === "admin";
 
-  const [members, pendingRequests, myRequests, friends, events] =
+  const [members, pendingRequests, myRequests, friends, events, profileStats, sltcHistory, shouts, feed, canShout] =
     await Promise.all([
       rpcData(supabase, "community_list_group_members", {
         target_group_id: activeGroupId,
@@ -71,12 +85,28 @@ async function renderGroupDetail(supabase, profile) {
           }).catch(() => [])
         : Promise.resolve([]),
       rpcData(supabase, "community_my_group_requests").catch(() => []),
-      isGroupAdmin
-        ? supabase.rpc("community_list_friends").then(({ data }) => data?.friends || []).catch(() => [])
-        : Promise.resolve([]),
+      supabase.rpc("community_list_friends").then(({ data }) => data?.friends || []).catch(() => []),
       isMember
         ? rpcData(supabase, "community_list_sltc_events").catch(() => [])
         : Promise.resolve([]),
+      rpcData(supabase, "community_group_profile_stats", {
+        target_group_id: activeGroupId,
+      }).catch(() => null),
+      rpcData(supabase, "community_group_sltc_history", {
+        target_group_id: activeGroupId,
+      }).catch(() => []),
+      rpcData(supabase, "community_list_group_shouts", {
+        target_group_id: activeGroupId,
+        limit_count: 50,
+      }).catch(() => []),
+      rpcData(supabase, "community_group_feed", {
+        target_group_id: activeGroupId,
+        limit_count: 50,
+      }).catch(() => []),
+      supabase
+        .rpc("community_can_use", { ability: "leave_profile_shout" })
+        .then(({ data }) => data === true)
+        .catch(() => false),
     ]);
 
   const upcomingEvents = events
@@ -100,6 +130,34 @@ async function renderGroupDetail(supabase, profile) {
     );
   }
 
+  const stats = profileStats?.[0] || null;
+  const friendIdSet = new Set(
+    (friends || []).map((friend) => friend.friend_user_id).filter(Boolean),
+  );
+  const friendMemberCount = members.filter((member) =>
+    friendIdSet.has(member.user_id),
+  ).length;
+  const founderMember = members.find((member) => member.role === "owner");
+  const groupAgeDays = Math.max(
+    0,
+    Math.floor(
+      (Date.now() - new Date(group.created_at).getTime()) / 864e5,
+    ),
+  );
+  const nextSltcEvent = upcomingEvents[0] || null;
+  const facepileMembers = members.slice(0, 8);
+  const onlineMemberCount = members.filter((member) => member.is_online).length;
+  const newestMember = members.reduce(
+    (newest, member) =>
+      !newest || new Date(member.joined_at) > new Date(newest.joined_at)
+        ? member
+        : newest,
+    null,
+  );
+  const pastSltcHistory = (sltcHistory || []).filter(
+    (entry) => new Date(entry.entry_deadline) < new Date(),
+  );
+
   const myPending = myRequests.filter(
     (request) =>
       request.group_id === activeGroupId && request.status === "pending",
@@ -115,14 +173,14 @@ async function renderGroupDetail(supabase, profile) {
   const roleLabel = (role) =>
     role === "owner" ? "Owner" : role === "admin" ? "Group admin" : "Member";
 
-  const membersHtml = members
-    .map(
-      (member) => `
-        <li>
-          <span><strong>${escapeHtml(member.display_name || "Member")}</strong>
-          <small>${escapeHtml(roleLabel(member.role))} · Level ${escapeHtml(member.level ?? 1)} · Joined ${escapeHtml(formatDate(member.joined_at))}</small></span>
-          ${group.my_role === "owner" && member.role !== "owner" ? `
-            <span>
+  const memberRow = (member, controls) => `
+        <li${member.is_online ? ` class="is-online"` : ""}>
+          <span class="friends-presence-dot" aria-hidden="true"></span>
+          <span>${member.share_stats && member.player_key ? `<button type="button" class="group-member-link" data-player-profile-key="${escapeHtml(member.player_key)}">${escapeHtml(member.display_name || "Member")}</button>` : `<strong>${escapeHtml(member.display_name || "Member")}</strong>`}
+          <small>${escapeHtml(roleLabel(member.role))} · Level ${escapeHtml(member.level ?? 1)}${member.rank ? ` · Rank #${escapeHtml(member.rank)}` : ""}${Number(member.total_points) > 0 ? ` · ${escapeHtml(Number(member.total_points).toLocaleString())} CP` : ""} · Joined ${escapeHtml(formatDate(member.joined_at))}</small></span>
+          ${levelBadgeHtml(member.level)}
+          ${controls && group.my_role === "owner" && member.role !== "owner" ? `
+            <span class="group-member-actions">
               <select data-member-role-select="${escapeHtml(member.user_id)}" aria-label="Role for ${escapeHtml(member.display_name || "member")}">
                 <option value="member" ${member.role === "member" ? "selected" : ""}>Member</option>
                 <option value="admin" ${member.role === "admin" ? "selected" : ""}>Group admin</option>
@@ -130,8 +188,10 @@ async function renderGroupDetail(supabase, profile) {
               <button type="button" class="button button-outline" data-member-remove="${escapeHtml(member.user_id)}">Remove</button>
               <button type="button" class="button button-outline" data-member-transfer="${escapeHtml(member.user_id)}">Make owner</button>
             </span>` : ""}
-        </li>`,
-    )
+        </li>`;
+  const membersHtml = members.map((member) => memberRow(member, false)).join("");
+  const manageMembersHtml = members
+    .map((member) => memberRow(member, true))
     .join("");
 
   const requestsHtml = pendingRequests.length
@@ -175,6 +235,7 @@ async function renderGroupDetail(supabase, profile) {
                           ? `
                             <form data-sltc-entry-form data-event-id="${escapeHtml(event.event_id)}">
                               <p class="member-copy">Pick up to five squad members:</p>
+                              <div class="group-squad-grid">
                               ${members
                                 .map(
                                   (member) => `
@@ -184,6 +245,7 @@ async function renderGroupDetail(supabase, profile) {
                                     </label>`,
                                 )
                                 .join("")}
+                              </div>
                               <button type="submit" class="button button-primary">${existing ? "Update entry" : "Enter group"}</button>
                             </form>`
                           : `<p class="member-note">Only group admins can enter the group. Ask an admin to submit the squad.</p>`
@@ -193,16 +255,51 @@ async function renderGroupDetail(supabase, profile) {
                 .join("")
             : `<p class="member-copy">No upcoming SLTC events are open for entry.</p>`
         }
+        ${
+          pastSltcHistory.length
+            ? `<h3 class="group-sltc-history-title">SLTC history</h3><ul class="group-member-list">${pastSltcHistory
+                .map(
+                  (entry) => `
+                    <li>
+                      <span><strong>${escapeHtml(entry.title)}</strong>
+                      <small>${escapeHtml(formatDate(entry.starts_at))} · ${entry.entered ? `Entered by ${escapeHtml(entry.entered_by_name || "a group admin")} on ${escapeHtml(formatDate(entry.entered_at))}: ${(entry.squad_names || []).map(escapeHtml).join(", ")}` : "Not entered"}</small></span>
+                    </li>`,
+                )
+                .join("")}</ul>`
+            : ""
+        }
       </section>`;
 
+  const canManage = Boolean(group.my_role) || profile?.role === "admin";
+  const canEditDescription =
+    group.my_role === "owner" ||
+    group.my_role === "admin" ||
+    profile?.role === "admin";
+  const tabButton = (key, label) =>
+    `<button type="button" class="points-graph-pill${groupProfileTab === key ? " is-active" : ""}" data-group-tab="${key}">${label}</button>`;
+  const feedItemHtml = (item) => `
+                    <li>
+                      <span class="group-feed-dot group-feed-${escapeHtml(item.kind)}" aria-hidden="true"></span>
+                      <span><strong>${escapeHtml(item.actor_name || "Member")}</strong> ${escapeHtml(item.detail)}
+                      <small>${escapeHtml(formatDateTime(item.created_at))}</small></span>
+                    </li>`;
+
   return `
-    <section class="member-page groups-page">
-      <button type="button" class="button button-outline profile-back" data-group-back>← All groups</button>
+    <section class="member-page groups-page group-profile-page">
+      <button type="button" class="button button-outline profile-back" data-page-id="groups">← All groups</button>
       <section class="member-panel">
-        <div class="member-kicker">GROUP</div>
-        <h2>${escapeHtml(group.name)}</h2>
-        <p class="member-copy">${escapeHtml(group.description || "")}</p>
-        <p class="member-note">Founded by ${escapeHtml(group.creator_name || "a member")} · ${Number(group.member_count || 0)} members${group.my_role ? ` · You are ${escapeHtml(roleLabel(group.my_role).toLowerCase())}` : ""}</p>
+        <div class="member-kicker">GROUP PROFILE</div>
+        <h1>${escapeHtml(group.name)}</h1>
+        ${group.description ? `<p class="member-copy">${escapeHtml(group.description)}</p>` : `<p class="member-copy">No description yet.</p>`}
+        <div class="group-card-foot">
+          <span class="group-chip">${Number(group.member_count || 0)} members</span>
+          <span class="group-chip">Founded ${escapeHtml(formatDate(group.created_at))} · ${groupAgeDays} day${groupAgeDays === 1 ? "" : "s"} old</span>
+          ${onlineMemberCount ? `<span class="group-chip is-status">${onlineMemberCount} online now</span>` : ""}
+          ${friendMemberCount ? `<span class="group-chip is-status">${friendMemberCount} of your friends are members</span>` : ""}
+          ${nextSltcEvent ? `<span class="group-chip">Next SLTC: ${escapeHtml(nextSltcEvent.title)} · ${escapeHtml(formatDate(nextSltcEvent.starts_at))}</span>` : ""}
+          ${group.my_role ? `<span class="group-chip is-status">You: ${escapeHtml(roleLabel(group.my_role))}</span>` : ""}
+          <span class="member-note">Founded by ${founderMember?.share_stats && founderMember?.player_key ? `<button type="button" class="group-member-link" data-player-profile-key="${escapeHtml(founderMember.player_key)}">${escapeHtml(group.creator_name || "a member")}</button>` : escapeHtml(group.creator_name || "a member")}</span>
+        </div>
         ${isMember ? `<p class="member-note">Group discussion lives in <strong>Community → ${escapeHtml(group.name)}</strong>.</p>` : ""}
         ${
           !group.my_role
@@ -220,13 +317,73 @@ async function renderGroupDetail(supabase, profile) {
                   )
                   .join("")
               : `<button type="button" class="button button-primary" data-group-apply="${escapeHtml(group.group_id)}">Apply to join</button>`
-            : `<button type="button" class="button button-outline" data-group-leave="${escapeHtml(group.group_id)}">${group.my_role === "owner" ? "Delete group (owner leaving)" : "Leave group"}</button>`
+            : group.my_role === "owner"
+              ? `<button type="button" class="button button-outline" data-group-tab="manage">Leave or delete group…</button>`
+              : `<button type="button" class="button button-outline" data-group-leave="${escapeHtml(group.group_id)}">Leave group</button>`
         }
         <p id="groups-status" class="member-note" role="status" aria-live="polite"></p>
       </section>
 
+      <nav class="points-anchor-nav groups-anchor-nav" aria-label="Group profile sections">
+        ${tabButton("overview", "Overview")}
+        ${tabButton("members", "Members")}
+        ${tabButton("activity", "Activity")}
+        ${canManage ? tabButton("manage", isGroupAdmin ? `Manage (${pendingRequests.length} requests)` : "Manage") : ""}
+      </nav>
+
       ${
-        isGroupAdmin
+        groupProfileTab === "overview"
+          ? `
+      <section class="member-panel" aria-labelledby="group-shouts-title">
+        <div class="member-kicker">SHOUT BOX</div>
+        <h2 id="group-shouts-title">Say hello</h2>
+        ${
+          canShout
+            ? `<form id="group-shout-form" class="account-form">
+                <label><span>Leave a shout</span><textarea name="body" rows="2" maxlength="500" required placeholder="Say hello to ${escapeHtml(group.name)}..."></textarea></label>
+                <button type="submit" class="button button-primary">Post shout</button>
+              </form>`
+            : `<p class="member-note">Shout posting unlocks at level 3.</p>`
+        }
+        ${
+          shouts.length
+            ? `<ul class="group-shout-list">${shouts
+                .map(
+                  (shout) => `
+                    <li class="group-shout-item">
+                      <div class="group-shout-head">
+                        ${shout.author_player_key ? `<button type="button" class="group-member-link" data-player-profile-key="${escapeHtml(shout.author_player_key)}">${escapeHtml(shout.author_name || "Member")}</button>` : `<strong>${escapeHtml(shout.author_name || "Member")}</strong>`}
+                        ${levelBadgeHtml(shout.author_level)}
+                        <time>${escapeHtml(formatDateTime(shout.created_at))}</time>
+                        ${shout.can_remove ? `<button type="button" class="button button-outline" data-shout-remove="${escapeHtml(shout.shout_id)}">Remove</button>` : ""}
+                      </div>
+                      ${shout.is_removed ? `<p class="member-note"><em>This shout was removed.</em></p>` : `<p>${escapeHtml(shout.body)}</p>`}
+                    </li>`,
+                )
+                .join("")}</ul>`
+            : `<p class="member-copy">No shouts yet. Be the first to say hello.</p>`
+        }
+      </section>`
+          : ""
+      }
+
+      ${
+        groupProfileTab === "activity"
+          ? `
+      <section class="member-panel" aria-labelledby="group-feed-title">
+        <div class="member-kicker">ACTIVITY</div>
+        <h2 id="group-feed-title">Group feed</h2>
+        ${
+          feed.length
+            ? `<ul class="group-feed-list">${feed.map(feedItemHtml).join("")}</ul>`
+            : `<p class="member-copy">Nothing here yet — joins, discussions, shouts and SLTC entries will appear here.</p>`
+        }
+      </section>`
+          : ""
+      }
+
+      ${
+        groupProfileTab === "manage" && isGroupAdmin
           ? `
             <section class="member-panel" aria-labelledby="group-requests-title">
               <div class="member-kicker">MEMBERSHIP</div>
@@ -255,13 +412,93 @@ async function renderGroupDetail(supabase, profile) {
           : ""
       }
 
+      ${
+        groupProfileTab === "members"
+          ? `
       <section class="member-panel" aria-labelledby="group-members-title">
         <div class="member-kicker">MEMBERS</div>
         <h2 id="group-members-title">Who's in the group</h2>
+        ${
+          facepileMembers.length
+            ? `<div class="group-facepile" aria-hidden="true">${facepileMembers
+                .map(
+                  (member, index) => `<span class="group-facepile-avatar" style="background: ${["#1b79c9", "#b6df26", "#ff9f43", "#b388ff", "#ff6b9d", "#4dd0a6", "#ffd54f", "#90caf9"][index % 8]}" title="${escapeHtml(member.display_name || "Member")}">${escapeHtml(initials(member.display_name))}</span>`,
+                )
+                .join("")}${members.length > facepileMembers.length ? `<span class="group-facepile-avatar group-facepile-more">+${members.length - facepileMembers.length}</span>` : ""}</div>`
+            : ""
+        }
         <ul class="group-member-list">${membersHtml || "<li>No members listed.</li>"}</ul>
-      </section>
+      </section>`
+          : ""
+      }
 
-      ${sltcHtml}
+      ${
+        groupProfileTab === "manage" && canManage
+          ? `
+      <section class="member-panel" aria-labelledby="group-manage-members-title">
+        <div class="member-kicker">WORKINGS</div>
+        <h2 id="group-manage-members-title">Manage members</h2>
+        <ul class="group-member-list">${manageMembersHtml || "<li>No members listed.</li>"}</ul>
+      </section>
+      ${
+        canEditDescription
+          ? `
+      <section class="member-panel" aria-labelledby="group-description-title">
+        <div class="member-kicker">GROUP PROFILE</div>
+        <h2 id="group-description-title">Description</h2>
+        <form id="group-description-form" class="account-form">
+          <label><span>What is this group about?</span><textarea name="description" rows="4" maxlength="2000">${escapeHtml(group.description || "")}</textarea></label>
+          <button type="submit" class="button button-outline">Save description</button>
+        </form>
+      </section>`
+          : ""
+      }`
+          : ""
+      }
+
+      ${
+        groupProfileTab === "overview" && feed.length
+          ? `
+      <section class="member-panel" aria-labelledby="group-latest-title">
+        <div class="member-kicker">LATEST ACTIVITY</div>
+        <h2 id="group-latest-title">Recently in ${escapeHtml(group.name)}</h2>
+        <ul class="group-feed-list">${feed.slice(0, 3).map(feedItemHtml).join("")}</ul>
+        <p><button type="button" class="button button-outline" data-group-tab="activity">See all activity</button></p>
+      </section>`
+          : ""
+      }
+
+      ${
+        groupProfileTab === "overview" && stats
+          ? `
+      <section class="member-panel" aria-labelledby="group-activity-title">
+        <div class="member-kicker">GROUP LIFE</div>
+        <h2 id="group-activity-title">Forum activity</h2>
+        <div class="group-card-foot">
+          <span class="group-chip">${Number(stats.topic_count || 0)} topics</span>
+          <span class="group-chip">${Number(stats.post_count || 0)} posts</span>
+          ${newestMember ? `<span class="group-chip is-status">Newest: ${escapeHtml(newestMember.display_name || "Member")}</span>` : ""}
+        </div>
+        ${stats.latest_topic_title ? `<p class="member-copy">Latest discussion: <strong>${escapeHtml(stats.latest_topic_title)}</strong> · ${escapeHtml(formatDateTime(stats.latest_post_at))}</p>` : `<p class="member-copy">No forum discussions yet.</p>`}
+      </section>`
+          : ""
+      }
+
+      ${
+        groupProfileTab === "manage" && group.my_role === "owner"
+          ? `
+      <section class="member-panel group-danger-zone" aria-labelledby="group-danger-title">
+        <div class="member-kicker">DANGER ZONE</div>
+        <h2 id="group-danger-title">Delete this group</h2>
+        <p class="member-copy">As the sole remaining member, leaving deletes <strong>${escapeHtml(group.name)}</strong> permanently — its forum, shouts and entries go with it. If other members have joined, pass ownership to someone else first (Manage members above), then you can leave as a regular member.</p>
+        <label><span>Type the group name to confirm</span><input id="group-delete-confirm-input" type="text" placeholder="${escapeHtml(group.name)}" autocomplete="off" /></label>
+        <label class="sharing-choice"><input id="group-delete-confirm-check" type="checkbox" /><span>I understand this permanently deletes the group and cannot be undone</span></label>
+        <button type="button" id="group-delete-button" class="button button-outline group-delete-button" data-group-leave="${escapeHtml(group.group_id)}" disabled>Delete group permanently</button>
+      </section>`
+          : ""
+      }
+
+      ${groupProfileTab === "manage" ? sltcHtml : ""}
     </section>
   `;
 }
@@ -281,6 +518,23 @@ async function renderGroupsList(supabase, profile) {
     (request) => request.kind === "invite" && request.status === "pending",
   );
 
+  const roleText = (role) =>
+    role === "owner" ? "Owner" : role === "admin" ? "Group admin" : "Member";
+  const statusChip = (group) => {
+    if (group.my_role) {
+      return `<span class="group-chip is-status">You: ${escapeHtml(roleText(group.my_role))}</span>`;
+    }
+    if (group.my_request_status === "application:pending") {
+      return `<span class="group-chip is-status">Application pending</span>`;
+    }
+    if (group.my_request_status === "invite:pending") {
+      return `<span class="group-chip is-status">Invitation pending</span>`;
+    }
+    return group.my_request_status
+      ? `<span class="group-chip is-status">${escapeHtml(group.my_request_status)}</span>`
+      : "";
+  };
+
   return `
     <section class="member-page groups-page">
       <header class="member-heading">
@@ -291,9 +545,11 @@ async function renderGroupsList(supabase, profile) {
         </div>
       </header>
 
-      ${
-        pendingIncoming.length
-          ? `
+      <div class="groups-layout">
+        <div class="groups-sidebar">
+          ${
+            pendingIncoming.length
+              ? `
             <section class="member-panel" aria-labelledby="group-invites-title">
               <div class="member-kicker">INVITATIONS</div>
               <h2 id="group-invites-title">Waiting for your reply</h2>
@@ -313,56 +569,71 @@ async function renderGroupsList(supabase, profile) {
                   .join("")}
               </ul>
             </section>`
-          : ""
-      }
+              : ""
+          }
 
-      ${
-        canCreate
-          ? `
+          ${
+            canCreate
+              ? `
             <section class="member-panel" aria-labelledby="create-group-title">
-              <div class="member-kicker">START SOMETHING</div>
-              <h2 id="create-group-title">Create a group</h2>
-              <form id="group-create-form" class="account-form">
-                <label><span>Group name</span><input name="name" type="text" minlength="3" maxlength="80" required /></label>
-                <label><span>Description</span><textarea name="description" rows="3" maxlength="500"></textarea></label>
-                <button type="submit" class="button button-primary">Create group</button>
-              </form>
+              <details class="groups-create-details">
+                <summary>
+                  <span class="member-kicker">START SOMETHING</span>
+                  <span id="create-group-title" class="groups-create-summary-title">Create a group</span>
+                </summary>
+                <form id="group-create-form" class="account-form">
+                  <label><span>Group name</span><input name="name" type="text" minlength="3" maxlength="80" required /></label>
+                  <label><span>Description</span><textarea name="description" rows="3" maxlength="500"></textarea></label>
+                  <button type="submit" class="button button-primary">Create group</button>
+                </form>
+              </details>
             </section>`
-          : `
+              : `
             <section class="member-panel">
-              <p class="member-copy">You unlock group creation at <strong>level 10</strong>. Until then, you can still apply to join any group below.</p>
+              <p class="member-copy">You unlock group creation at <strong>level 10</strong>. Until then, you can still apply to join any group.</p>
             </section>`
-      }
+          }
+        </div>
 
-      <section class="member-panel" aria-labelledby="all-groups-title">
-        <div class="member-kicker">LISTED GROUPS</div>
-        <h2 id="all-groups-title">All groups</h2>
-        <p id="groups-status" class="member-note" role="status" aria-live="polite"></p>
-        ${
-          groups.length
-            ? `<ul class="group-card-list">${groups
-                .map(
-                  (group) => `
-                    <li class="group-card">
-                      <h3>${escapeHtml(group.name)}</h3>
+        <section class="member-panel groups-main-panel" aria-labelledby="all-groups-title">
+          <div class="groups-search-row">
+            <div>
+              <div class="member-kicker">LISTED GROUPS</div>
+              <h2 id="all-groups-title">All groups</h2>
+            </div>
+            <label class="groups-search"><span>Search groups</span><input id="group-search" type="search" placeholder="Name or keyword" /></label>
+          </div>
+          <p id="groups-status" class="member-note" role="status" aria-live="polite"></p>
+          ${
+            groups.length
+              ? `<ul class="group-card-list">${groups
+                  .map(
+                    (group) => `
+                    <li class="group-card" data-group-search="${escapeHtml(`${group.name} ${group.description || ""}`.toLowerCase())}">
+                      <h3><button type="button" class="group-card-title" data-group-profile-open="${escapeHtml(group.group_id)}">${escapeHtml(group.name)}</button></h3>
                       <p class="member-copy">${escapeHtml(group.description || "")}</p>
-                      <p class="member-note">${Number(group.member_count || 0)} members · by ${escapeHtml(group.creator_name || "a member")}${group.my_role ? ` · You: ${escapeHtml(group.my_role)}` : group.my_request_status ? ` · ${escapeHtml(group.my_request_status === "application:pending" ? "Application pending" : group.my_request_status === "invite:pending" ? "Invitation pending" : group.my_request_status)}` : ""}</p>
-                      <button type="button" class="button button-outline" data-group-open="${escapeHtml(group.group_id)}">Open group</button>
+                      <div class="group-card-foot">
+                        <span class="group-chip">${Number(group.member_count || 0)} members</span>
+                        ${statusChip(group)}
+                        <span class="member-note">by ${escapeHtml(group.creator_name || "a member")}</span>
+                        ${!group.my_role && !group.my_request_status ? `<button type="button" class="button button-primary" data-group-apply="${escapeHtml(group.group_id)}">Apply to join</button>` : ""}
+                        <button type="button" class="button button-outline" data-group-profile-open="${escapeHtml(group.group_id)}">View profile</button>
+                      </div>
                     </li>`,
-                )
-                .join("")}</ul>`
-            : `<p class="member-copy">No groups yet. The first level 10 player can create one above.</p>`
-        }
-      </section>
+                  )
+                  .join("")}</ul>
+                <p id="group-search-empty" class="member-copy" hidden>No groups match your search.</p>`
+              : `<p class="member-copy">No groups yet. The first level 10 player can create one.</p>`
+          }
+        </section>
+      </div>
     </section>
   `;
 }
 
 export async function renderGroupsPage(supabase, profile) {
   try {
-    return activeGroupId
-      ? await renderGroupDetail(supabase, profile)
-      : await renderGroupsList(supabase, profile);
+    return await renderGroupsList(supabase, profile);
   } catch (error) {
     return groupsErrorPanel(error);
   }
@@ -396,15 +667,21 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
   };
 
   page.addEventListener("click", async (event) => {
-    const openButton = event.target.closest("[data-group-open]");
-    if (openButton) {
-      activeGroupId = openButton.dataset.groupOpen;
+    const tabButton = event.target.closest("[data-group-tab]");
+    if (tabButton) {
+      groupProfileTab = tabButton.dataset.groupTab || "overview";
       await onChange();
       return;
     }
-    if (event.target.closest("[data-group-back]")) {
-      activeGroupId = null;
-      await onChange();
+    const shoutRemoveButton = event.target.closest("[data-shout-remove]");
+    if (shoutRemoveButton) {
+      await run(
+        () =>
+          rpcData(supabase, "community_remove_group_shout", {
+            target_shout_id: Number(shoutRemoveButton.dataset.shoutRemove),
+          }),
+        "Shout removed.",
+      );
       return;
     }
     const applyButton = event.target.closest("[data-group-apply]");
@@ -490,6 +767,34 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
     );
   });
 
+  const syncGroupDeleteButton = () => {
+    const input = page.querySelector("#group-delete-confirm-input");
+    const check = page.querySelector("#group-delete-confirm-check");
+    const button = page.querySelector("#group-delete-button");
+    const heading = page.querySelector(".group-profile-page h1");
+    if (!input || !check || !button || !heading) return;
+    button.disabled = !(
+      input.value.trim() === heading.textContent.trim() && check.checked
+    );
+  };
+
+  page.addEventListener("input", (event) => {
+    if (event.target.id === "group-delete-confirm-input" || event.target.id === "group-delete-confirm-check") {
+      syncGroupDeleteButton();
+      return;
+    }
+    if (event.target.id !== "group-search") return;
+    const query = event.target.value.trim().toLowerCase();
+    let visible = 0;
+    page.querySelectorAll("[data-group-search]").forEach((card) => {
+      const matches = !query || card.dataset.groupSearch.includes(query);
+      card.hidden = !matches;
+      if (matches) visible++;
+    });
+    const emptyNote = page.querySelector("#group-search-empty");
+    if (emptyNote) emptyNote.hidden = visible > 0;
+  });
+
   page.addEventListener("submit", async (event) => {
     const form = event.target;
     if (form.id === "group-create-form") {
@@ -519,6 +824,30 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
             target_user_id: String(data.get("target_user") || ""),
           }),
         "Invitation sent.",
+      );
+      return;
+    }
+    if (form.id === "group-shout-form") {
+      event.preventDefault();
+      await run(
+        () =>
+          rpcData(supabase, "community_add_group_shout", {
+            target_group_id: activeGroupId,
+            shout_body: String(new FormData(form).get("body") || ""),
+          }),
+        "Shout posted.",
+      );
+      return;
+    }
+    if (form.id === "group-description-form") {
+      event.preventDefault();
+      await run(
+        () =>
+          rpcData(supabase, "community_update_group_description", {
+            target_group_id: activeGroupId,
+            new_description: String(new FormData(form).get("description") || ""),
+          }),
+        "Description saved.",
       );
       return;
     }

@@ -14,6 +14,16 @@ export function escapeHtml(value) {
   });
 }
 
+export function initials(name) {
+  return String(name || "Member")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0] || "")
+    .join("")
+    .toUpperCase();
+}
+
 export function playerProfileLink(name, playerKey) {
   const safeName = escapeHtml(name);
   if (!playerKey || name === "Anonymous player") return safeName;
