@@ -3857,6 +3857,22 @@ a.friends-card-name:focus-visible {
   white-space: nowrap;
 }
 
+.friends-chat-sender-link {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-align: left;
+}
+
+.friends-chat-sender-link:hover,
+.friends-chat-sender-link:focus-visible {
+  color: #39a9ff;
+  text-decoration: underline;
+}
+
 .friends-chat-sender {
   color: #9fc6ff;
   display: block;

@@ -331,7 +331,7 @@ async function renderGroupChat(supabase, { preserveScroll = false } = {}) {
                 const mine = message.sender_user_id === currentUserId;
                 return `
                   <div class="friends-chat-message${mine ? " is-mine" : ""}">
-                    ${mine ? "" : `<span class="friends-chat-sender">${escapeHtml(message.sender_name || "Member")}${levelBadgeHtml(message.sender_level)}</span>`}
+                    ${mine ? "" : `<span class="friends-chat-sender">${message.sender_player_key ? `<button type="button" class="friends-chat-sender-link" data-player-profile-key="${escapeHtml(message.sender_player_key)}">${escapeHtml(message.sender_name || "Member")}</button>` : escapeHtml(message.sender_name || "Member")}${levelBadgeHtml(message.sender_level)}</span>`}
                     <p>${escapeHtml(message.body)}</p>
                     <time>${escapeHtml(formatTime(message.created_at))}</time>
                   </div>`;
