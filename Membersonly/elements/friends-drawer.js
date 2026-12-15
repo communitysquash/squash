@@ -13,6 +13,7 @@ let chatUserId = null;
 let chatPlayerKey = null;
 let chatProfileKey = null;
 let chatName = "";
+let chatSendInFlight = false;
 let canChat = null;
 let drawerTab = "friends";
 let groupChatId = null;
@@ -662,9 +663,14 @@ export function initFriendsDrawer(supabase, userId) {
     const form = event.target.closest("#friends-chat-form");
     if (!form || (!chatUserId && !chatPlayerKey && !groupChatId)) return;
     event.preventDefault();
+    if (chatSendInFlight) return;
     const textarea = form.querySelector("textarea[name='body']");
     const body = String(textarea?.value || "").trim();
     if (!body) return;
+    chatSendInFlight = true;
+    const submitButton = form.querySelector('[type="submit"]');
+    if (submitButton) submitButton.disabled = true;
+    if (textarea) textarea.disabled = true;
     try {
       const { error } = groupChatId
         ? await supabase.rpc("community_send_group_chat_message", {
@@ -694,6 +700,10 @@ export function initFriendsDrawer(supabase, userId) {
       console.error("Chat send failed:", error.message);
       textarea?.setCustomValidity?.("");
       alert(`Could not send: ${error.message}`);
+    } finally {
+      chatSendInFlight = false;
+      if (submitButton) submitButton.disabled = false;
+      if (textarea && textarea.isConnected) textarea.disabled = false;
     }
   });
 }
