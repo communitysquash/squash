@@ -134,7 +134,13 @@ hard-reload (Ctrl+F5) if something looks stale.
   after a deploy during testing one hard refresh may still lag once;
   the drawer resets to the main Friends view on open/expand. Paul is
   actively testing with invited testers from Dec 2026 — expect
-  in-product feedback via the tester account chat/forum.
+  in-product feedback via the tester account chat/forum. A tidy sweep
+  was started Dec 2026: chunk 1 (link-button CSS consolidation, stale
+  error text) is done and deployed; remaining chunks are drawer helper
+  dedupe (`resetDrawerToMainView` reuse in tab/back handlers, shared
+  scroll/draft restore for the two chat renderers) and regenerating
+  `docs/function-index.md` beyond the baseline (its header asks for
+  this after migrations from 065 onwards).
 
 ### Access model
 
