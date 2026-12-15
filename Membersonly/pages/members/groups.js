@@ -73,6 +73,13 @@ function formatDateTime(value) {
     : date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 }
 
+function dateTimeLocalValue(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (part) => String(part).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 async function rpcData(supabase, fn, args = {}) {
   const { data, error } = await supabase.rpc(fn, args);
   if (error) throw error;
@@ -185,6 +192,10 @@ export async function renderGroupProfilePage(supabase, profile) {
         .catch(() => false),
     ]);
 
+  events.sort(
+    (a, b) => new Date(a.starts_at) - new Date(b.starts_at),
+  );
+
   const allGroupsForAdmin =
     profile?.role === "admin"
       ? await rpcData(supabase, "community_list_groups").catch(() => [])
@@ -241,10 +252,21 @@ export async function renderGroupProfilePage(supabase, profile) {
         : newest,
     null,
   );
-  const pastSltcHistory = (sltcHistory || []).filter(
-    (entry) =>
-      entry.event_id == null || new Date(entry.entry_deadline) < new Date(),
-  );
+  const pastSltcHistory = (sltcHistory || [])
+    .filter(
+      (entry) =>
+        entry.event_id == null || new Date(entry.entry_deadline) < new Date(),
+    )
+    .sort((a, b) => {
+      const aTime = a.starts_at ? new Date(a.starts_at).getTime() : null;
+      const bTime = b.starts_at ? new Date(b.starts_at).getTime() : null;
+      if (aTime == null && bTime == null) {
+        return String(a.title || "").localeCompare(String(b.title || ""));
+      }
+      if (aTime == null) return 1;
+      if (bTime == null) return -1;
+      return aTime - bTime;
+    });
   const sltcResults = (sltcHistory || []).filter(
     (entry) =>
       entry.placement != null || entry.points != null || entry.event_id == null,
@@ -473,6 +495,21 @@ export async function renderGroupProfilePage(supabase, profile) {
           .join("")}</ul>`
       : "";
 
+  const enteredSltcHistory = (sltcHistory || [])
+    .filter((entry) => entry.entered && entry.event_id)
+    .sort((a, b) => {
+      const aEvent = (events || []).find(
+        (candidate) => candidate.event_id === a.event_id,
+      );
+      const bEvent = (events || []).find(
+        (candidate) => candidate.event_id === b.event_id,
+      );
+      return (
+        new Date(aEvent?.starts_at || a.starts_at || 0) -
+        new Date(bEvent?.starts_at || b.starts_at || 0)
+      );
+    });
+
   const sltcScoresHtml = !isMember && profile?.role !== "admin"
     ? ""
     : `
@@ -516,6 +553,13 @@ export async function renderGroupProfilePage(supabase, profile) {
             <span class="member-note">${event.scores_closed ? "Score entry is locked." : event.scores_close_at ? `Scores close ${escapeHtml(formatDateTime(event.scores_close_at))}.` : "Score entry closes at the end of the event day."}</span>
             <button class="button button-outline" type="submit" name="action" value="${event.scores_closed ? "unlock" : "lock"}">${event.scores_closed ? "Unlock score entry" : "Lock score entry"}</button>
           </form>
+          <form data-sltc-update-event-form data-event-id="${escapeHtml(event.event_id)}" class="account-form sltc-create-event-form">
+            <label><span>Event title</span><input name="title" type="text" maxlength="120" required value="${escapeHtml(event.title || "")}" /></label>
+            <label><span>Starts at</span><input name="starts_at" type="datetime-local" required value="${dateTimeLocalValue(event.starts_at)}" /></label>
+            <label><span>Season</span><input name="season" type="text" maxlength="80" value="${escapeHtml(event.season || "")}" placeholder="e.g. Season 3" /></label>
+            <label><span>Notes</span><input name="notes" type="text" maxlength="500" value="${escapeHtml(event.notes || "")}" /></label>
+            <button class="button button-outline" type="submit">Save event</button>
+          </form>
           ${entriesMap.size ? "" : `<p class="member-copy">No teams entered for this event yet.</p>`}
           ${[...entriesMap.entries()]
             .map(([entryId, entryInfo]) => {
@@ -544,9 +588,8 @@ export async function renderGroupProfilePage(supabase, profile) {
         </div>`;
                 })
                 .join("")
-            : (sltcHistory || []).filter((entry) => entry.entered && entry.event_id).length
-              ? (sltcHistory || [])
-                  .filter((entry) => entry.entered && entry.event_id)
+            : enteredSltcHistory.length
+              ? enteredSltcHistory
                   .map((entry) => {
                   const event = (events || []).find(
                     (candidate) => candidate.event_id === entry.event_id,
@@ -580,7 +623,14 @@ export async function renderGroupProfilePage(supabase, profile) {
               ? scoreFormHtml(event, entry.entry_id, ownPlayers, opponentGroups)
               : `<p class="member-note">Score entry ${event.scores_closed ? "is locked by a site admin" : `opens at the event start (${escapeHtml(formatDateTime(event.starts_at))}) and closes ${event.scores_close_at ? escapeHtml(formatDateTime(event.scores_close_at)) : "at the end of the event day"}`}.</p>`
           }
-          ${matchListHtml(myScores)}
+          ${matchListHtml(
+            myScores.map((score) => ({
+              ...score,
+              can_remove: Boolean(
+                score.can_remove && canEnterScoresFor(event),
+              ),
+            })),
+          )}
         </div>`;
                 })
                 .join("")
@@ -1437,6 +1487,23 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
             new_description: String(new FormData(form).get("description") || ""),
           }),
         "Description saved.",
+      );
+      return;
+    }
+    if (form.dataset.sltcUpdateEventForm !== undefined) {
+      event.preventDefault();
+      const data = new FormData(form);
+      const startsAt = String(data.get("starts_at") || "");
+      await run(
+        () =>
+          rpcData(supabase, "community_update_sltc_event", {
+            target_event_id: form.dataset.eventId,
+            event_title: String(data.get("title") || ""),
+            event_starts_at: startsAt ? new Date(startsAt).toISOString() : null,
+            event_season: String(data.get("season") || "").trim() || null,
+            event_notes: String(data.get("notes") || ""),
+          }),
+        "Event saved.",
       );
       return;
     }

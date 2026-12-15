@@ -474,13 +474,20 @@ function connectWelcomeControls(supabase) {
   });
 }
 
+function sltcDateTimeLocalValue(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (part) => String(part).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 async function loadSltcEntriesPanel(supabase) {
   let events = [];
   try {
     const { data, error } = await supabase.rpc("community_list_sltc_events");
     if (error) throw error;
     events = (data || []).sort(
-      (a, b) => new Date(b.starts_at) - new Date(a.starts_at),
+      (a, b) => new Date(a.starts_at) - new Date(b.starts_at),
     );
   } catch (error) {
     console.error("SLTC events load failed:", error.message);
@@ -544,6 +551,13 @@ async function loadSltcEntriesPanel(supabase) {
         <form data-sltc-lock-form data-event-id="${escapeHtml(event.event_id)}" class="sltc-lock-form">
           <span class="member-note">${event.scores_closed ? "Score entry is locked." : event.scores_close_at ? `Scores close ${escapeHtml(new Date(event.scores_close_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))}.` : "Score entry closes at the end of the event day."}</span>
           <button class="button button-outline" type="submit" name="action" value="${event.scores_closed ? "unlock" : "lock"}">${event.scores_closed ? "Unlock score entry" : "Lock score entry"}</button>
+        </form>
+        <form data-admin-sltc-event-update-form data-event-id="${escapeHtml(event.event_id)}" class="account-form sltc-create-event-form">
+          <label><span>Event title</span><input name="title" type="text" maxlength="120" required value="${escapeHtml(event.title || "")}" /></label>
+          <label><span>Starts at</span><input name="starts_at" type="datetime-local" required value="${sltcDateTimeLocalValue(event.starts_at)}" /></label>
+          <label><span>Season</span><input name="season" type="text" maxlength="80" value="${escapeHtml(event.season || "")}" placeholder="e.g. Season 3" /></label>
+          <label><span>Notes</span><input name="notes" type="text" maxlength="500" value="${escapeHtml(event.notes || "")}" /></label>
+          <button class="button button-outline" type="submit">Save event</button>
         </form>
         ${
           entries.length
@@ -624,6 +638,30 @@ function connectSltcResultsControls(supabase, onChange = () => {}) {
       status.textContent = message;
       status.classList.toggle("member-error", isError);
     };
+
+    const updateEventForm = event.target.closest(
+      "[data-admin-sltc-event-update-form]",
+    );
+    if (updateEventForm) {
+      event.preventDefault();
+      const data = new FormData(updateEventForm);
+      const startsAt = String(data.get("starts_at") || "");
+      const { error } = await supabase.rpc("community_update_sltc_event", {
+        target_event_id: updateEventForm.dataset.eventId,
+        event_title: String(data.get("title") || ""),
+        event_starts_at: startsAt ? new Date(startsAt).toISOString() : null,
+        event_season: String(data.get("season") || "").trim() || null,
+        event_notes: String(data.get("notes") || ""),
+      });
+      if (error) {
+        console.error("SLTC event update failed:", error.message);
+        setStatus(`Could not save event: ${error.message} (check migration 121 has been applied)`, true);
+        return;
+      }
+      setStatus("Event saved.");
+      await onChange();
+      return;
+    }
 
     const createEventForm = event.target.closest("#sltc-create-event-form");
     if (createEventForm) {
