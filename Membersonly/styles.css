@@ -3358,6 +3358,28 @@ a.friends-card-name:focus-visible {
   margin: 0;
 }
 
+.friends-drawer .group-squad-option input[type="checkbox"] {
+  height: 16px;
+  width: 16px;
+}
+
+.level-badge {
+  align-items: center;
+  background: #d5ff3f;
+  border-radius: 999px;
+  color: #0b1420;
+  display: inline-flex;
+  flex: none;
+  font-size: 11px;
+  font-weight: 800;
+  height: 22px;
+  justify-content: center;
+  margin-left: 6px;
+  min-width: 22px;
+  padding: 0 5px;
+  vertical-align: middle;
+}
+
 .groups-page .group-sltc-event {
   border-top: 1px solid rgba(145, 162, 186, 0.14);
   padding-top: 12px;

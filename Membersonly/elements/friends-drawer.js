@@ -13,6 +13,8 @@ let chatUserId = null;
 let chatPlayerKey = null;
 let chatProfileKey = null;
 let chatName = "";
+let chatLevel = null;
+let chatLevelLoaded = false;
 let chatDrafts = {};
 let chatSendInFlight = false;
 let canChat = null;
@@ -22,6 +24,12 @@ let groupChatName = "";
 let groupChatMembers = [];
 let canCreateGroupChat = null;
 let lastUnreadTotal = 0;
+
+function levelBadgeHtml(level) {
+  const value = Number(level);
+  if (!value) return "";
+  return `<span class="level-badge" title="Level ${value}" aria-label="Level ${value}">${value}</span>`;
+}
 
 function chatDraftKey() {
   if (groupChatId) return `group:${groupChatId}`;
@@ -136,18 +144,19 @@ async function renderFriendList(supabase) {
 
   const rowHtml = (friend) => {
     const nameHtml = friend.friend_user_id || friend.friend_key
-      ? `<button type="button" class="friends-drawer-name" data-chat-name-link data-chat-user="${escapeHtml(friend.friend_user_id || "")}" data-chat-player="${escapeHtml(friend.friend_user_id ? "" : friend.friend_key || "")}" data-chat-player-key="${escapeHtml(friend.player_key || friend.friend_key || "")}" data-chat-name="${escapeHtml(friend.friend_name)}">${escapeHtml(friend.friend_name)}</button>`
+      ? `<button type="button" class="friends-drawer-name" data-chat-name-link data-chat-user="${escapeHtml(friend.friend_user_id || "")}" data-chat-player="${escapeHtml(friend.friend_user_id ? "" : friend.friend_key || "")}" data-chat-player-key="${escapeHtml(friend.player_key || friend.friend_key || "")}" data-chat-name="${escapeHtml(friend.friend_name)}" data-chat-level="${escapeHtml(friend.level ?? "")}">${escapeHtml(friend.friend_name)}</button>`
       : `<span class="friends-drawer-name">${escapeHtml(friend.friend_name)}</span>`;
     return `
     <li class="friends-drawer-row${friend.online ? " is-online" : ""}">
       <span class="friends-presence-dot" aria-hidden="true"></span>
       ${nameHtml}
+      ${levelBadgeHtml(friend.level)}
       ${Number(friend.unread_count) > 0 ? `<span class="friends-unread-badge">${escapeHtml(Number(friend.unread_count) > 99 ? "99+" : friend.unread_count)}</span>` : ""}
       ${
         friend.friend_user_id
-          ? `<button type="button" class="button button-outline friends-chat-button" data-chat-user="${escapeHtml(friend.friend_user_id)}" data-chat-player-key="${escapeHtml(friend.player_key || "")}" data-chat-name="${escapeHtml(friend.friend_name)}">Chat</button>`
+          ? `<button type="button" class="button button-outline friends-chat-button" data-chat-user="${escapeHtml(friend.friend_user_id)}" data-chat-player-key="${escapeHtml(friend.player_key || "")}" data-chat-name="${escapeHtml(friend.friend_name)}" data-chat-level="${escapeHtml(friend.level ?? "")}">Chat</button>`
           : friend.friend_key
-            ? `<button type="button" class="button button-outline friends-chat-button" data-chat-player="${escapeHtml(friend.friend_key)}" data-chat-name="${escapeHtml(friend.friend_name)}">Chat</button>`
+            ? `<button type="button" class="button button-outline friends-chat-button" data-chat-player="${escapeHtml(friend.friend_key)}" data-chat-name="${escapeHtml(friend.friend_name)}" data-chat-level="${escapeHtml(friend.level ?? "")}">Chat</button>`
             : ""
       }
     </li>`;
@@ -320,7 +329,7 @@ async function renderGroupChat(supabase, { preserveScroll = false } = {}) {
                 const mine = message.sender_user_id === currentUserId;
                 return `
                   <div class="friends-chat-message${mine ? " is-mine" : ""}">
-                    ${mine ? "" : `<span class="friends-chat-sender">${escapeHtml(message.sender_name || "Member")}</span>`}
+                    ${mine ? "" : `<span class="friends-chat-sender">${escapeHtml(message.sender_name || "Member")}${levelBadgeHtml(message.sender_level)}</span>`}
                     <p>${escapeHtml(message.body)}</p>
                     <time>${escapeHtml(formatTime(message.created_at))}</time>
                   </div>`;
@@ -420,6 +429,23 @@ async function renderChat(supabase, { preserveScroll = false } = {}) {
     }
   }
 
+  if (!chatLevelLoaded && (chatUserId || chatPlayerKey)) {
+    try {
+      const rows =
+        (await rpcData(supabase, "community_friends_with_presence")) || [];
+      const match = rows.find(
+        (row) =>
+          (chatUserId && row.friend_user_id === chatUserId) ||
+          (chatPlayerKey &&
+            (row.friend_key === chatPlayerKey || row.player_key === chatPlayerKey)),
+      );
+      chatLevel = match?.level ? Number(match.level) : null;
+    } catch {
+      chatLevel = null;
+    }
+    chatLevelLoaded = true;
+  }
+
   focusState = captureChatFocus() || focusState;
 
   bodyElement.innerHTML = `
@@ -429,7 +455,7 @@ async function renderChat(supabase, { preserveScroll = false } = {}) {
         chatProfileKey
           ? `<button type="button" class="friends-chat-name-link" data-player-profile-key="${escapeHtml(chatProfileKey)}">${escapeHtml(chatName)}</button>`
           : `<strong>${escapeHtml(chatName)}</strong>`
-      }
+      }${levelBadgeHtml(chatLevel)}
     </div>
     <div class="friends-chat-messages">
       ${
@@ -485,11 +511,13 @@ async function renderChat(supabase, { preserveScroll = false } = {}) {
   }
 }
 
-async function openChat(supabase, { userId = null, playerKey = null, profileKey = null, name = "" } = {}) {
+async function openChat(supabase, { userId = null, playerKey = null, profileKey = null, name = "", level = null } = {}) {
   chatUserId = userId;
   chatPlayerKey = playerKey;
   chatProfileKey = profileKey || playerKey;
   chatName = name || "Member";
+  chatLevel = level ? Number(level) : null;
+  chatLevelLoaded = chatLevel !== null;
   await renderChat(supabase);
 }
 
@@ -700,6 +728,7 @@ export function initFriendsDrawer(supabase, userId) {
         playerKey: nameLink.dataset.chatPlayer || null,
         profileKey: nameLink.dataset.chatPlayerKey || nameLink.dataset.chatPlayer || null,
         name: nameLink.dataset.chatName,
+        level: nameLink.dataset.chatLevel || null,
       });
       return;
     }
@@ -710,6 +739,7 @@ export function initFriendsDrawer(supabase, userId) {
         playerKey: chatButton.dataset.chatPlayer || null,
         profileKey: chatButton.dataset.chatPlayerKey || chatButton.dataset.chatPlayer || null,
         name: chatButton.dataset.chatName,
+        level: chatButton.dataset.chatLevel || null,
       });
     }
   });
