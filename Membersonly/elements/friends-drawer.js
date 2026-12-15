@@ -424,7 +424,7 @@ async function toggleDrawer(supabase) {
   drawerElement.hidden = !opening;
   if (opening) {
     drawerElement.classList.remove("is-minimised");
-    const minimiseButton = drawerElement.querySelector("[data-friends-minimise]");
+    const minimiseButton = drawerElement.querySelector(".friends-drawer-minimise");
     if (minimiseButton) {
       minimiseButton.textContent = "−";
       minimiseButton.setAttribute("aria-expanded", "true");
@@ -490,7 +490,7 @@ export function initFriendsDrawer(supabase, userId) {
     <aside id="friends-drawer" class="friends-drawer" hidden aria-label="Friends list">
       <header class="friends-drawer-header">
         <span class="friends-drawer-title">
-          <strong>Friends list</strong>
+          <button type="button" class="friends-drawer-title-button" data-friends-minimise aria-expanded="true" aria-label="Minimise friends list">Friends list</button>
           <span id="friends-drawer-unread" class="friends-unread-badge" hidden></span>
         </span>
         <span class="friends-drawer-actions">
@@ -512,16 +512,30 @@ export function initFriendsDrawer(supabase, userId) {
     }
   });
 
+  drawerElement.addEventListener("keydown", (event) => {
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      event.target.matches(".friends-chat-form textarea")
+    ) {
+      event.preventDefault();
+      event.target.closest("form")?.requestSubmit();
+    }
+  });
+
   drawerElement.addEventListener("click", async (event) => {
     const minimiseButton = event.target.closest("[data-friends-minimise]");
     if (minimiseButton) {
       const minimised = drawerElement.classList.toggle("is-minimised");
-      minimiseButton.textContent = minimised ? "+" : "−";
-      minimiseButton.setAttribute("aria-expanded", String(!minimised));
-      minimiseButton.setAttribute(
-        "aria-label",
-        minimised ? "Expand friends list" : "Minimise friends list",
-      );
+      const iconButton = drawerElement.querySelector(".friends-drawer-minimise");
+      if (iconButton) {
+        iconButton.textContent = minimised ? "+" : "−";
+        iconButton.setAttribute("aria-expanded", String(!minimised));
+        iconButton.setAttribute(
+          "aria-label",
+          minimised ? "Expand friends list" : "Minimise friends list",
+        );
+      }
       return;
     }
     if (event.target.closest("[data-friends-close]")) {
