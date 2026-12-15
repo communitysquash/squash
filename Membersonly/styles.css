@@ -3687,6 +3687,33 @@ a.profile-friends-item:focus-visible {
   gap: 10px;
 }
 
+.group-logo-library {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.group-logo-thumb {
+  background: none;
+  border: 2px solid rgba(145, 162, 186, 0.35);
+  border-radius: 10px;
+  cursor: pointer;
+  padding: 2px;
+}
+
+.group-logo-thumb.is-current {
+  border-color: #39a9ff;
+}
+
+.group-logo-thumb img {
+  border-radius: 8px;
+  display: block;
+  height: 56px;
+  object-fit: cover;
+  width: 56px;
+}
+
 .groups-page .group-sltc-history-title {
   margin-top: 18px;
 }

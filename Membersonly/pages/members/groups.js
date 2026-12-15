@@ -119,6 +119,34 @@ export async function renderGroupProfilePage(supabase, profile) {
     : null;
   void applyGroupBrand(supabase);
 
+  const canEditLogo =
+    group.my_role === "owner" ||
+    group.my_role === "admin" ||
+    profile?.role === "admin";
+  let storedLogoThumbs = [];
+  if (canEditLogo) {
+    try {
+      const { data: storedFiles } = await supabase.storage
+        .from("community-avatars")
+        .list(`groups/${group.group_id}`, {
+          limit: 50,
+          sortBy: { column: "created_at", order: "desc" },
+        });
+      const storedPaths = (storedFiles || [])
+        .filter((file) => file.id && file.name)
+        .slice(0, 12)
+        .map((file) => `groups/${group.group_id}/${file.name}`);
+      storedLogoThumbs = await Promise.all(
+        storedPaths.map(async (path) => ({
+          path,
+          url: await getAvatarUrl(supabase, path),
+        })),
+      );
+    } catch {
+      storedLogoThumbs = [];
+    }
+  }
+
   const isGroupAdmin = ["owner", "admin"].includes(group.my_role) || profile?.role === "admin";
   const isMember = Boolean(group.my_role) || profile?.role === "admin";
 
@@ -509,6 +537,10 @@ export async function renderGroupProfilePage(supabase, profile) {
         }
       </section>`;
 
+  const myMember = members.find((member) => member.user_id === profile?.user_id);
+  const canEnterAnyScore = (events || []).some((event) =>
+    canEnterScoresFor(event),
+  );
   const canManage = Boolean(group.my_role) || profile?.role === "admin";
   const canEditDescription =
     group.my_role === "owner" ||
@@ -617,7 +649,28 @@ export async function renderGroupProfilePage(supabase, profile) {
       }
 
       ${
-        !groupEntered || groupProfileTab === "overview"
+        groupEntered && groupProfileTab === "overview"
+          ? `
+      <section class="member-panel" aria-labelledby="group-inside-title">
+        <div class="member-kicker">INSIDE THE GROUP</div>
+        <h2 id="group-inside-title">You're in${profile?.display_name ? `, ${escapeHtml(profile.display_name.split(/\s+/)[0])}` : ""}.</h2>
+        <div class="group-card-foot">
+          ${group.my_role ? `<span class="group-chip is-status">You: ${escapeHtml(roleLabel(group.my_role))}</span>` : ""}
+          ${myMember?.joined_at ? `<span class="group-chip">Joined ${escapeHtml(formatDate(myMember.joined_at))}</span>` : ""}
+          ${isGroupAdmin && pendingRequests.length ? `<span class="group-chip is-status">${pendingRequests.length} request${pendingRequests.length === 1 ? "" : "s"} waiting</span>` : ""}
+        </div>
+        <div class="group-hero-actions">
+          <button type="button" class="button button-outline" data-group-forum-group="${escapeHtml(group.group_id)}" data-group-forum-topic="">Open group forum</button>
+          ${canEnterAnyScore ? `<button type="button" class="button button-primary" data-group-tab="sltc">Record scores</button>` : ""}
+          ${isGroupAdmin ? `<button type="button" class="button button-outline" data-group-tab="manage">Manage group</button>` : ""}
+        </div>
+        <p class="member-note">The public profile is the front door — everything in here is for members.</p>
+      </section>`
+          : ""
+      }
+
+      ${
+        !groupEntered
           ? `
       <section class="member-panel" aria-labelledby="group-shouts-title">
         <div class="member-kicker">SHOUT BOX</div>
@@ -733,7 +786,7 @@ export async function renderGroupProfilePage(supabase, profile) {
       }
 
       ${
-        (!groupEntered || groupProfileTab === "overview") && feed.length
+        !groupEntered && feed.length
           ? `
       <section class="member-panel" aria-labelledby="group-latest-title">
         <div class="member-kicker">LATEST ACTIVITY</div>
@@ -745,7 +798,7 @@ export async function renderGroupProfilePage(supabase, profile) {
       }
 
       ${
-        (!groupEntered || groupProfileTab === "overview") && stats
+        !groupEntered && stats
           ? `
       <section class="member-panel" aria-labelledby="group-activity-title">
         <div class="member-kicker">GROUP LIFE</div>
@@ -789,9 +842,18 @@ export async function renderGroupProfilePage(supabase, profile) {
         <p class="member-copy">Shown on the group profile and in the header while members are inside the group. With no logo set, the Squash Community logo shows instead.</p>
         ${logoUrl ? `<p><img class="group-hero-logo" src="${escapeHtml(logoUrl)}" alt="Current group logo" /></p>` : ""}
         <form id="group-logo-form" class="account-form">
-          <label><span>Upload a logo (image, up to 5 MB)</span><input name="logo" type="file" accept="image/*" required /></label>
+          <label><span>Upload a logo (image, up to 5 MB — resized to fit 512px)</span><input name="logo" type="file" accept="image/*" required /></label>
           <button type="submit" class="button button-outline">Upload logo</button>
         </form>
+        ${
+          storedLogoThumbs.length
+            ? `<p class="member-note">Or pick one already in storage:</p><div class="group-logo-library">${storedLogoThumbs
+                .map(
+                  (logo) => `<button type="button" class="group-logo-thumb${logo.path === group.logo_path ? " is-current" : ""}" data-group-logo-use="${escapeHtml(logo.path)}" title="${escapeHtml(logo.path.split("/").pop())}">${logo.url ? `<img src="${escapeHtml(logo.url)}" alt="" />` : ""}</button>`,
+                )
+                .join("")}</div>`
+            : ""
+        }
         ${group.logo_path ? `<p><button type="button" class="button button-outline" data-group-logo-remove>Remove logo</button></p>` : ""}
       </section>`
           : ""
@@ -815,7 +877,7 @@ export async function renderGroupProfilePage(supabase, profile) {
       }
 
       ${
-        (!groupEntered || groupProfileTab === "overview") && sltcResults.length
+        !groupEntered && sltcResults.length
           ? `
       <section class="member-panel" aria-labelledby="group-sltc-record-title">
         <div class="member-kicker">SLTC RECORD</div>
@@ -1083,6 +1145,18 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
       await onChange();
       return;
     }
+    const logoUseButton = event.target.closest("[data-group-logo-use]");
+    if (logoUseButton) {
+      await run(
+        () =>
+          rpcData(supabase, "community_set_group_logo", {
+            target_group_id: activeGroupId,
+            new_logo_path: logoUseButton.dataset.groupLogoUse,
+          }),
+        "Logo updated.",
+      );
+      return;
+    }
     const logoRemoveButton = event.target.closest("[data-group-logo-remove]");
     if (logoRemoveButton) {
       await run(
@@ -1221,15 +1295,35 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
         setStatus("Logo must be 5 MB or smaller.", true);
         return;
       }
-      const extension =
+      let uploadBlob = file;
+      let uploadType = file.type || "image/png";
+      let extension =
         (file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "") ||
         "png";
+      try {
+        const bitmap = await createImageBitmap(file);
+        const scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
+        if (scale < 1) {
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(bitmap.width * scale);
+          canvas.height = Math.round(bitmap.height * scale);
+          canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+          uploadBlob = await new Promise((resolve) =>
+            canvas.toBlob(resolve, "image/png"),
+          );
+          uploadType = "image/png";
+          extension = "png";
+        }
+        bitmap.close?.();
+      } catch {
+        // Fall back to uploading the original file.
+      }
       const objectPath = `groups/${activeGroupId}/logo-${crypto.randomUUID()}.${extension}`;
       await run(async () => {
         const { error: uploadError } = await supabase.storage
           .from("community-avatars")
-          .upload(objectPath, file, {
-            contentType: file.type || "image/png",
+          .upload(objectPath, uploadBlob, {
+            contentType: uploadType,
             upsert: false,
           });
         if (uploadError) throw uploadError;
