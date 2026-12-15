@@ -93,6 +93,33 @@ function restoreChatFocus(state) {
   }
 }
 
+function restoreChatChrome(
+  focusState,
+  preserveScroll,
+  wasNearBottom,
+  prevScrollTop,
+  prevScrollHeight,
+) {
+  const draftKey = chatDraftKey();
+  const draftTextarea = bodyElement.querySelector(".friends-chat-form textarea");
+  if (draftTextarea && draftKey && chatDrafts[draftKey]) {
+    draftTextarea.value = chatDrafts[draftKey];
+  }
+  restoreChatFocus(focusState);
+
+  const scroller = bodyElement.querySelector(".friends-chat-messages");
+  if (scroller) {
+    if (!preserveScroll || wasNearBottom) {
+      scroller.scrollTop = scroller.scrollHeight;
+    } else if (prevScrollHeight) {
+      scroller.scrollTop = Math.max(
+        0,
+        scroller.scrollHeight - (prevScrollHeight - prevScrollTop),
+      );
+    }
+  }
+}
+
 function startPolling(supabase) {
   stopPolling();
   pollTimer = setInterval(async () => {
@@ -366,24 +393,13 @@ async function renderGroupChat(supabase, { preserveScroll = false } = {}) {
         : ""
     }`;
 
-  const draftKey = chatDraftKey();
-  const draftTextarea = bodyElement.querySelector(".friends-chat-form textarea");
-  if (draftTextarea && draftKey && chatDrafts[draftKey]) {
-    draftTextarea.value = chatDrafts[draftKey];
-  }
-  restoreChatFocus(focusState);
-
-  const scroller = bodyElement.querySelector(".friends-chat-messages");
-  if (scroller) {
-    if (!preserveScroll || wasNearBottom) {
-      scroller.scrollTop = scroller.scrollHeight;
-    } else if (prevScrollHeight) {
-      scroller.scrollTop = Math.max(
-        0,
-        scroller.scrollHeight - (prevScrollHeight - prevScrollTop),
-      );
-    }
-  }
+  restoreChatChrome(
+    focusState,
+    preserveScroll,
+    wasNearBottom,
+    prevScrollTop,
+    prevScrollHeight,
+  );
 
   if (!drawerElement.classList.contains("is-minimised")) {
     await rpcData(supabase, "community_mark_group_chat_read", {
@@ -487,24 +503,13 @@ async function renderChat(supabase, { preserveScroll = false } = {}) {
     }
   `;
 
-  const draftKey = chatDraftKey();
-  const draftTextarea = bodyElement.querySelector(".friends-chat-form textarea");
-  if (draftTextarea && draftKey && chatDrafts[draftKey]) {
-    draftTextarea.value = chatDrafts[draftKey];
-  }
-  restoreChatFocus(focusState);
-
-  const scroller = bodyElement.querySelector(".friends-chat-messages");
-  if (scroller) {
-    if (!preserveScroll || wasNearBottom) {
-      scroller.scrollTop = scroller.scrollHeight;
-    } else if (prevScrollHeight) {
-      scroller.scrollTop = Math.max(
-        0,
-        scroller.scrollHeight - (prevScrollHeight - prevScrollTop),
-      );
-    }
-  }
+  restoreChatChrome(
+    focusState,
+    preserveScroll,
+    wasNearBottom,
+    prevScrollTop,
+    prevScrollHeight,
+  );
 
   if (!chatPlayerKey && !drawerElement.classList.contains("is-minimised")) {
     await rpcData(supabase, "community_mark_conversation_read", {
@@ -720,15 +725,11 @@ export function initFriendsDrawer(supabase, userId) {
     }
     const drawerTabButton = event.target.closest("[data-drawer-tab]");
     if (drawerTabButton) {
-      drawerTab = drawerTabButton.dataset.drawerTab || "friends";
-      chatUserId = null;
-      chatPlayerKey = null;
-      chatProfileKey = null;
-      groupChatId = null;
-      if (drawerTab === "groupChats") {
+      resetDrawerToMainView();
+      if (drawerTabButton.dataset.drawerTab === "groupChats") {
+        drawerTab = "groupChats";
         await renderGroupChats(supabase);
       } else {
-        drawerTab = "friends";
         await renderFriendList(supabase);
       }
       return;
@@ -739,7 +740,7 @@ export function initFriendsDrawer(supabase, userId) {
       return;
     }
     if (event.target.closest("[data-group-chat-back]")) {
-      groupChatId = null;
+      resetDrawerToMainView();
       drawerTab = "groupChats";
       await renderGroupChats(supabase);
       return;
@@ -753,10 +754,7 @@ export function initFriendsDrawer(supabase, userId) {
       return;
     }
     if (event.target.closest("[data-chat-back]")) {
-      chatUserId = null;
-      chatPlayerKey = null;
-      chatProfileKey = null;
-      chatName = "";
+      resetDrawerToMainView();
       await renderFriendList(supabase);
       return;
     }
