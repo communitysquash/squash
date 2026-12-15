@@ -3725,7 +3725,14 @@ a.friends-card-name:focus-visible {
 }
 
 .friends-chat-button {
+  background: linear-gradient(105deg, #1b79c9, #39a9ff);
+  border-color: rgba(57, 169, 255, 0.5);
+  color: #fff;
   flex: none;
+}
+
+.friends-chat-button:hover {
+  background: linear-gradient(105deg, #218bd5, #54b6ff);
 }
 
 .friends-chat-name-link {

@@ -156,9 +156,9 @@ async function renderFriendList(supabase) {
       ${levelBadgeHtml(friend.level)}
       ${
         friend.friend_user_id
-          ? `<button type="button" class="button button-outline friends-chat-button" data-chat-user="${escapeHtml(friend.friend_user_id)}" data-chat-player-key="${escapeHtml(friend.player_key || "")}" data-chat-name="${escapeHtml(friend.friend_name)}" data-chat-level="${escapeHtml(friend.level ?? "")}">Chat</button>`
+          ? `<button type="button" class="button friends-chat-button" data-chat-user="${escapeHtml(friend.friend_user_id)}" data-chat-player-key="${escapeHtml(friend.player_key || "")}" data-chat-name="${escapeHtml(friend.friend_name)}" data-chat-level="${escapeHtml(friend.level ?? "")}">Chat</button>`
           : friend.friend_key
-            ? `<button type="button" class="button button-outline friends-chat-button" data-chat-player="${escapeHtml(friend.friend_key)}" data-chat-name="${escapeHtml(friend.friend_name)}" data-chat-level="${escapeHtml(friend.level ?? "")}">Chat</button>`
+            ? `<button type="button" class="button friends-chat-button" data-chat-player="${escapeHtml(friend.friend_key)}" data-chat-name="${escapeHtml(friend.friend_name)}" data-chat-level="${escapeHtml(friend.level ?? "")}">Chat</button>`
             : ""
       }
     </li>`;
