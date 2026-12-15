@@ -3536,6 +3536,29 @@ a.friends-card-name:focus-visible {
   display: none;
 }
 
+.friends-drawer.is-minimised {
+  height: auto;
+}
+
+.friends-drawer.is-minimised .friends-drawer-body {
+  display: none;
+}
+
+.friends-drawer-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.friends-drawer-minimise {
+  background: none;
+  border: 0;
+  color: #c9d6e5;
+  cursor: pointer;
+  font-size: 22px;
+  line-height: 1;
+  padding: 2px 6px;
+}
+
 .friends-drawer-header {
   align-items: center;
   border-bottom: 1px solid rgba(145, 162, 186, 0.2);

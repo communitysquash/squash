@@ -176,12 +176,12 @@ async function renderChat(supabase, { preserveScroll = false } = {}) {
     scroller.scrollTop = scroller.scrollHeight;
   }
 
-  if (!chatPlayerKey) {
+  if (!chatPlayerKey && !drawerElement.classList.contains("is-minimised")) {
     await rpcData(supabase, "community_mark_conversation_read", {
       target_user_id: chatUserId,
     }).catch(() => {});
+    window.dispatchEvent(new CustomEvent("messages-read"));
   }
-  window.dispatchEvent(new CustomEvent("messages-read"));
 }
 
 async function openChat(supabase, { userId = null, playerKey = null, profileKey = null, name = "" } = {}) {
@@ -203,6 +203,13 @@ async function toggleDrawer(supabase) {
   const opening = drawerElement.hidden;
   drawerElement.hidden = !opening;
   if (opening) {
+    drawerElement.classList.remove("is-minimised");
+    const minimiseButton = drawerElement.querySelector("[data-friends-minimise]");
+    if (minimiseButton) {
+      minimiseButton.textContent = "−";
+      minimiseButton.setAttribute("aria-expanded", "true");
+      minimiseButton.setAttribute("aria-label", "Minimise friends list");
+    }
     if (chatUserId || chatPlayerKey) {
       await renderChat(supabase);
     } else {
@@ -217,14 +224,24 @@ async function toggleDrawer(supabase) {
 
 export async function refreshFriendsOnlineCount(supabase) {
   const badge = document.querySelector("#friends-online-count");
+  const drawerBadge = document.querySelector("#friends-drawer-unread");
   if (!badge) return;
   try {
     const friends = await rpcData(supabase, "community_friends_with_presence");
     const onlineCount = (friends || []).filter((friend) => friend.online).length;
     badge.hidden = onlineCount === 0;
     badge.textContent = onlineCount ? `${onlineCount} online` : "";
+    if (drawerBadge) {
+      const unreadTotal = (friends || []).reduce(
+        (total, friend) => total + Number(friend.unread_count || 0),
+        0,
+      );
+      drawerBadge.hidden = unreadTotal === 0;
+      drawerBadge.textContent = unreadTotal > 99 ? "99+" : String(unreadTotal);
+    }
   } catch {
     badge.hidden = true;
+    if (drawerBadge) drawerBadge.hidden = true;
   }
 }
 
@@ -237,8 +254,14 @@ export function initFriendsDrawer(supabase, userId) {
     `
     <aside id="friends-drawer" class="friends-drawer" hidden aria-label="Friends list">
       <header class="friends-drawer-header">
-        <strong>Friends list</strong>
-        <button type="button" class="friends-drawer-close" data-friends-close aria-label="Close friends list">×</button>
+        <span class="friends-drawer-title">
+          <strong>Friends list</strong>
+          <span id="friends-drawer-unread" class="friends-unread-badge" hidden></span>
+        </span>
+        <span class="friends-drawer-actions">
+          <button type="button" class="friends-drawer-minimise" data-friends-minimise aria-expanded="true" aria-label="Minimise friends list">−</button>
+          <button type="button" class="friends-drawer-close" data-friends-close aria-label="Close friends list">×</button>
+        </span>
       </header>
       <div id="friends-drawer-body" class="friends-drawer-body">
         <p class="member-note">Loading your friends…</p>
@@ -255,6 +278,17 @@ export function initFriendsDrawer(supabase, userId) {
   });
 
   drawerElement.addEventListener("click", async (event) => {
+    const minimiseButton = event.target.closest("[data-friends-minimise]");
+    if (minimiseButton) {
+      const minimised = drawerElement.classList.toggle("is-minimised");
+      minimiseButton.textContent = minimised ? "+" : "−";
+      minimiseButton.setAttribute("aria-expanded", String(!minimised));
+      minimiseButton.setAttribute(
+        "aria-label",
+        minimised ? "Expand friends list" : "Minimise friends list",
+      );
+      return;
+    }
     if (event.target.closest("[data-friends-close]")) {
       closeDrawer();
       return;
