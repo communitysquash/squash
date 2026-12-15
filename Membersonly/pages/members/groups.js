@@ -5,6 +5,10 @@ let activeGroupId = null;
 let activeGroupProfileId = null;
 let groupProfileTab = "overview";
 
+export function getActiveGroupProfileId() {
+  return activeGroupProfileId;
+}
+
 export function setActiveGroupProfile(groupId) {
   activeGroupProfileId = groupId || null;
   if (groupId) {
@@ -451,7 +455,7 @@ export async function renderGroupProfilePage(supabase, profile) {
                   .join("")
               : `<button type="button" class="button button-primary" data-group-apply="${escapeHtml(group.group_id)}">Apply to join</button>`
             : group.my_role === "owner"
-              ? `<button type="button" class="button button-outline" data-group-tab="manage">Leave or delete group…</button>`
+              ? `<button type="button" class="button button-outline" data-group-tab="manage">Manage group…</button>`
               : `<button type="button" class="button button-outline" data-group-leave="${escapeHtml(group.group_id)}">Leave group</button>`
         }
         <p id="groups-status" class="member-note" role="status" aria-live="polite"></p>

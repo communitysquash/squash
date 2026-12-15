@@ -824,6 +824,10 @@ export function setActivePlayerProfile(playerKey) {
   showAllProfileActivity = false;
 }
 
+export function getActivePlayerProfileKey() {
+  return activePlayerProfileKey;
+}
+
 export function setPlayerProfileShoutsExpanded(expanded) {
   showAllProfileShouts = expanded;
 }

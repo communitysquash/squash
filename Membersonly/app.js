@@ -13,6 +13,7 @@ import {
 import { sections } from "./config.js";
 import {
   connectGroupsControls,
+  getActiveGroupProfileId,
   setActiveGroupProfile,
   connectMessagesControls,
   connectCommunityControls,
@@ -28,6 +29,7 @@ import {
   connectStatsPageControls,
 } from "../Admin/admin.js";
 import {
+  getActivePlayerProfileKey,
   setActivePlayerProfile,
   setPlayerProfileActivityExpanded,
   setPlayerProfileShoutsExpanded,
@@ -69,6 +71,41 @@ let pendingStatsHighlightPlayerKey = null;
 let pendingStatsHighlightSeason = null;
 let pendingStatsHighlightAllTime = false;
 let renderVersion = 0;
+
+let lastPushedNavigationKey = null;
+
+function navigationState() {
+  return {
+    sectionId: activeSectionId,
+    pageId: activePageId,
+    statsOverride: activeStatsPageOverride,
+    playerKey: getActivePlayerProfileKey(),
+    groupProfileId: getActiveGroupProfileId(),
+  };
+}
+
+function pushNavigationState() {
+  const state = navigationState();
+  const key = JSON.stringify(state);
+  if (key === lastPushedNavigationKey) return;
+  lastPushedNavigationKey = key;
+  window.history.pushState(state, "", window.location.href);
+}
+
+window.addEventListener("popstate", async (event) => {
+  const state = event.state;
+  if (state?.sectionId && state?.pageId) {
+    activeSectionId = state.sectionId;
+    activePageId = state.pageId;
+    activeStatsPageOverride = state.statsOverride || null;
+    setActivePlayerProfile(state.playerKey || null);
+    setActiveGroupProfile(state.groupProfileId || null);
+    lastPushedNavigationKey = JSON.stringify(navigationState());
+  }
+  renderHeader();
+  await renderContent();
+  window.scrollTo(0, 0);
+});
 
 function canAccessAdminPage(profile) {
   return (
@@ -847,6 +884,7 @@ document.addEventListener("click", async (event) => {
     activeSectionId = "members";
     activePageId = "group-profile";
     activeStatsPageOverride = null;
+    pushNavigationState();
     renderHeader();
     await renderContent();
     window.scrollTo(0, 0);
@@ -859,6 +897,7 @@ document.addEventListener("click", async (event) => {
     activeSectionId = "stats";
     activePageId = "leaderboard";
     activeStatsPageOverride = null;
+    pushNavigationState();
     renderHeader();
     await renderContent();
     return;
@@ -869,6 +908,7 @@ document.addEventListener("click", async (event) => {
     activeSectionId = "stats";
     activePageId = "leaderboard";
     activeStatsPageOverride = null;
+    pushNavigationState();
     renderHeader();
     await renderContent();
     return;
@@ -896,12 +936,14 @@ document.addEventListener("click", async (event) => {
     activePageId = getVisiblePages(section)[0].id;
     activeStatsPageOverride = null;
     elements.pageTabs?.classList.remove("is-expanded");
+    pushNavigationState();
     renderHeader();
     await renderContent();
   } else if (communityPointsLink) {
     event.preventDefault();
     activeSectionId = "stats";
     activeStatsPageOverride = "points";
+    pushNavigationState();
     await renderContent();
   } else if (pageButton) {
     let pageSection = getActiveSection();
@@ -939,6 +981,7 @@ document.addEventListener("click", async (event) => {
       pageButton.dataset.highlightSeason || null;
     pendingStatsHighlightAllTime =
       pageButton.dataset.highlightAllTime === "true";
+    pushNavigationState();
     if (sectionChanged) renderHeader();
     await renderContent();
     const scrollTarget = pageButton.dataset.scrollTarget
@@ -1051,6 +1094,8 @@ async function startMemberSite() {
     console.error("Coach sessions could not be loaded:", error);
   }
 
+  window.history.replaceState(navigationState(), "", window.location.href);
+  lastPushedNavigationKey = JSON.stringify(navigationState());
   renderHeader();
   initFriendsDrawer(supabase, currentUser.id);
   startPresenceHeartbeat();
