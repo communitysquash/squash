@@ -8,6 +8,7 @@ import { renderMemberAccount } from "./elements/account/account.js";
 import {
   connectFriendsDrawerButton,
   initFriendsDrawer,
+  refreshFriendsOnlineCount,
 } from "./elements/friends-drawer.js";
 import { sections } from "./config.js";
 import {
@@ -779,6 +780,20 @@ async function sendPresenceHeartbeat() {
 }
 
 let presenceTimer = null;
+let badgeTimer = null;
+
+function startBadgeRefresh() {
+  if (badgeTimer) return;
+  const refresh = () => {
+    refreshMessageBadge();
+    refreshFriendsOnlineCount(supabase);
+  };
+  badgeTimer = setInterval(refresh, 15000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") refresh();
+  });
+  window.addEventListener("focus", refresh);
+}
 
 function startPresenceHeartbeat() {
   if (presenceTimer) return;
@@ -833,6 +848,7 @@ async function startMemberSite() {
   renderHeader();
   initFriendsDrawer(supabase, currentUser.id);
   startPresenceHeartbeat();
+  startBadgeRefresh();
   await renderContent();
 
   supabase.auth.onAuthStateChange((event, session) => {
