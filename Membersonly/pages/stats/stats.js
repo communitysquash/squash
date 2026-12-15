@@ -944,6 +944,30 @@ async function renderSltcScorecardsPage(supabase, profile) {
 
       const card = option.card;
       const teams = Array.isArray(card.teams) ? card.teams : [];
+      const hasMatches = teams.some(
+        (team) => (team.games || []).length > 0,
+      );
+      const seenFixtures = new Set();
+      const fixtures = [];
+      for (const team of teams) {
+        for (const game of team.games || []) {
+          const namesKey = [game.player, game.opponent].sort().join(" v ");
+          const gamesKey = (game.games || [])
+            .map((single) =>
+              [
+                Math.min(single.player, single.opponent),
+                Math.max(single.player, single.opponent),
+              ].join("-"),
+            )
+            .sort()
+            .join(",");
+          const key = `${namesKey} :: ${gamesKey}`;
+          if (!seenFixtures.has(key)) {
+            seenFixtures.add(key);
+            fixtures.push(game);
+          }
+        }
+      }
       return `
       <section class="member-panel" data-scorecard-panel="${escapeHtml(option.key)}"${option.key === selectedKey ? "" : " hidden"}>
         <h2>${escapeHtml(card.title)} — ${escapeHtml(scorecardDateLabel(card.starts_at))}</h2>
@@ -952,6 +976,46 @@ async function renderSltcScorecardsPage(supabase, profile) {
           .map((team) => {
             const players = Array.isArray(team.players) ? team.players : [];
             const games = Array.isArray(team.games) ? team.games : [];
+            if (games.length) {
+              return `
+        <div class="sltc-scorecard-team">
+          ${scorecardTeamHeadHtml(team)}
+          ${
+            players.length
+              ? `<div class="sltc-player-boxes">${players
+                  .map(
+                    (player) => `
+            <div class="sltc-player-box">
+              ${
+                isAdmin
+                  ? `<form data-scorecard-player-stat-form data-entry-id="${escapeHtml(team.entry_id)}" class="sltc-scorecard-edit-form">${playerFieldsHtml(player, true)}<button type="submit" class="button button-primary">Save</button></form>`
+                  : `<div class="sltc-scorecard-edit-form">${playerFieldsHtml(player, true)}</div>`
+              }
+              <small>Played ${escapeHtml(player.played ?? 0)} · Won ${escapeHtml(player.won ?? 0)} · Games won ${escapeHtml(player.points ?? 0)} · Points ${escapeHtml(player.points ?? 0)}</small>
+            </div>`,
+                  )
+                  .join("")}</div>`
+              : `<p class="member-note">No players recorded for this team yet.</p>`
+          }
+          ${
+            isAdmin
+              ? `
+          <form data-scorecard-add-form data-event-id="${escapeHtml(card.event_id)}" data-entry-id="${escapeHtml(team.entry_id)}" class="sltc-scorecard-edit-form">
+            <label><span>Player name</span><input name="player_name" type="text" maxlength="120" required placeholder="Who played" /></label>
+            <label><span>Opponent name</span><input name="opponent_name" type="text" maxlength="120" required placeholder="Who they played" /></label>
+            <label><span>Game scores</span><input name="game_scores" type="text" required placeholder="11-9, 8-11, 11-7" /></label>
+            <button type="submit" class="button button-outline">Add match</button>
+          </form>
+          <form data-scorecard-player-stat-form data-entry-id="${escapeHtml(team.entry_id)}" class="sltc-scorecard-edit-form">
+            <label><span>Player name</span><input name="player_name" type="text" maxlength="120" required placeholder="New player name" /></label>
+            <label><span>Points</span><input name="points" type="number" step="any" min="-1000" max="1000" required /></label>
+            <label><span>Played</span><input name="played" type="number" min="0" max="10000" placeholder="Matches played" /></label>
+            <button type="submit" class="button button-outline">Add player</button>
+          </form>`
+              : ""
+          }
+        </div>`;
+            }
             return `
         <div class="sltc-scorecard-team">
           ${scorecardTeamHeadHtml(team)}
@@ -1009,6 +1073,17 @@ async function renderSltcScorecardsPage(supabase, profile) {
         </div>`;
           })
           .join("")}
+        ${
+          hasMatches
+            ? `<p class="member-note"><strong>Matches:</strong></p><ul class="sltc-scorecard-games">${fixtures
+                .map((game) =>
+                  isAdmin
+                    ? gameHtml(game)
+                    : `<li><span><strong>${escapeHtml(game.player)}</strong> v ${escapeHtml(game.opponent)} — ${game.games?.length ? escapeHtml(formatSltcGameScores(game.games)) : `${escapeHtml(formatPoints(game.points))} pts`}</span></li>`,
+                )
+                .join("")}</ul>`
+            : ""
+        }
         ${
           isAdmin
             ? `

@@ -3672,6 +3672,27 @@ a.profile-friends-item:focus-visible {
   gap: 3px;
 }
 
+.sltc-player-boxes {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  margin: 8px 0;
+}
+
+.sltc-player-box {
+  border: 1px solid rgba(145, 162, 186, 0.18);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.sltc-player-box small {
+  color: #91a2ba;
+  display: block;
+  font-size: 11px;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
 .sltc-entry-stage-row {
   margin: 12px 0;
 }
