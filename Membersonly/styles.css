@@ -3719,6 +3719,11 @@ a.friends-card-name:focus-visible {
   margin-left: 6px;
 }
 
+.forum-tab .friends-unread-badge {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
 .friends-chat-button {
   flex: none;
 }
