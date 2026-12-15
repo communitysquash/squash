@@ -819,6 +819,11 @@ async function renderSltcScorecardsPage(supabase, profile) {
                         <option value="won"${value === true ? " selected" : ""}>Player won</option>
                         <option value="lost"${value === false ? " selected" : ""}>Player lost</option>`;
 
+  const playerFieldsHtml = (player, pointsRequired) => `
+                        <label><span>Player</span><input name="player_name" type="text" maxlength="120" required value="${escapeHtml(player.name || "")}"${isAdmin ? "" : " disabled"} /></label>
+                        <label><span>Points</span><input name="points" type="number" step="any" min="-1000" max="1000" value="${player.points != null ? escapeHtml(player.points) : ""}" placeholder="Points"${pointsRequired ? " required" : ""}${isAdmin ? "" : " disabled"} /></label>
+                        <label><span>Played</span><input name="played" type="number" min="0" max="10000" value="${player.played != null ? escapeHtml(player.played) : ""}" placeholder="Played"${isAdmin ? "" : " disabled"} /></label>`;
+
   const gameHtml = (game) => {
     if (!isAdmin) {
       return `
@@ -884,25 +889,50 @@ async function renderSltcScorecardsPage(supabase, profile) {
         <h2>${escapeHtml(option.season)} scorecard</h2>
         <p class="member-copy">Older season teams ranked below, with the players held in the database. No match-by-match games were recorded for this season${isAdmin ? " — fill in missing player points or played counts below and they save straight to the database" : ""}.</p>
         ${rows
-          .map(
-            (row) => `
+          .map((row) => {
+            const seasonPlayers =
+              Array.isArray(row.squad_points) && row.squad_points.length
+                ? row.squad_points.map((player) => ({
+                    name: player.name,
+                    points: player.points ?? null,
+                    played: player.played ?? null,
+                  }))
+                : (row.squad_names || []).map((name) => ({
+                    name,
+                    points: null,
+                    played: null,
+                  }));
+            return `
         <div class="sltc-scorecard-team">
           ${scorecardTeamHeadHtml(row)}
-          <p class="member-copy"><strong>Players:</strong> ${escapeHtml(seasonSquadText(row)) || "No players recorded."}</p>
+          ${
+            seasonPlayers.length
+              ? `<p class="member-note"><strong>Players:</strong></p><ul class="sltc-scorecard-games">${seasonPlayers
+                  .map(
+                    (player) => `
+                    <li>${
+                      isAdmin
+                        ? `<form data-scorecard-season-player-form data-season="${escapeHtml(option.season)}" data-team-name="${escapeHtml(row.team_name)}" class="sltc-scorecard-edit-form">${playerFieldsHtml(player, false)}<button type="submit" class="button button-primary">Save</button></form>`
+                        : `<div class="sltc-scorecard-edit-form">${playerFieldsHtml(player, false)}</div>`
+                    }</li>`,
+                  )
+                  .join("")}</ul>`
+              : `<p class="member-note">No players recorded.</p>`
+          }
           <p class="member-note">${formatPoints(row.points)} pts this season · no matches recorded.</p>
           ${
             isAdmin
               ? `
           <form data-scorecard-season-player-form data-season="${escapeHtml(option.season)}" data-team-name="${escapeHtml(row.team_name)}" class="sltc-scorecard-edit-form">
-            <label><span>Player name</span><input name="player_name" type="text" maxlength="120" required placeholder="Existing or new player" /></label>
-            <label><span>Points</span><input name="points" type="number" step="any" min="-1000" max="1000" placeholder="Blank keeps current" /></label>
-            <label><span>Played</span><input name="played" type="number" min="0" max="10000" placeholder="Blank keeps current" /></label>
-            <button type="submit" class="button button-outline">Save player</button>
+            <label><span>Player name</span><input name="player_name" type="text" maxlength="120" required placeholder="New player name" /></label>
+            <label><span>Points</span><input name="points" type="number" step="any" min="-1000" max="1000" required placeholder="Points" /></label>
+            <label><span>Played</span><input name="played" type="number" min="0" max="10000" placeholder="Matches played" /></label>
+            <button type="submit" class="button button-outline">Add player</button>
           </form>`
               : ""
           }
-        </div>`,
-          )
+        </div>`;
+          })
           .join("")}
       </section>`;
       }
@@ -922,7 +952,16 @@ async function renderSltcScorecardsPage(supabase, profile) {
           ${scorecardTeamHeadHtml(team)}
           ${
             players.length
-              ? `<p class="member-copy"><strong>Players:</strong> ${players.map(scorecardPlayerLine).filter(Boolean).join(" · ")}</p>`
+              ? `<p class="member-note"><strong>Players:</strong></p><ul class="sltc-scorecard-games">${players
+                  .map(
+                    (player) => `
+                    <li>${
+                      isAdmin
+                        ? `<form data-scorecard-player-stat-form data-entry-id="${escapeHtml(team.entry_id)}" class="sltc-scorecard-edit-form">${playerFieldsHtml(player, true)}<button type="submit" class="button button-primary">Save</button></form>`
+                        : `<div class="sltc-scorecard-edit-form">${playerFieldsHtml(player, true)}</div>`
+                    }</li>`,
+                  )
+                  .join("")}</ul>`
               : `<p class="member-note">No players recorded for this team yet.</p>`
           }
           ${
@@ -943,12 +982,12 @@ async function renderSltcScorecardsPage(supabase, profile) {
             <button type="submit" class="button button-outline">Add game</button>
           </form>
           <form data-scorecard-player-stat-form data-entry-id="${escapeHtml(team.entry_id)}" class="sltc-scorecard-edit-form">
-            <label><span>Player name</span><input name="player_name" type="text" maxlength="120" required placeholder="Totals for a player" /></label>
+            <label><span>Player name</span><input name="player_name" type="text" maxlength="120" required placeholder="New player name" /></label>
             <label><span>Points</span><input name="points" type="number" step="any" min="-1000" max="1000" required /></label>
             <label><span>Played</span><input name="played" type="number" min="0" max="10000" placeholder="Matches played" /></label>
-            <button type="submit" class="button button-outline">Save player totals</button>
+            <button type="submit" class="button button-outline">Add player</button>
           </form>
-          <p class="member-note">Save a player's totals for this night when match-by-match games aren't recorded.</p>`
+          <p class="member-note">Add a player with their totals for this night, or save over a name above to correct it.</p>`
               : ""
           }
         </div>`;
