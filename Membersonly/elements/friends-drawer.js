@@ -14,6 +14,11 @@ let chatPlayerKey = null;
 let chatProfileKey = null;
 let chatName = "";
 let canChat = null;
+let drawerTab = "friends";
+let groupChatId = null;
+let groupChatName = "";
+let groupChatMembers = [];
+let canCreateGroupChat = null;
 
 function formatTime(value) {
   const date = new Date(value);
@@ -47,13 +52,27 @@ function startPolling(supabase) {
     ) {
       return;
     }
-    if (chatUserId || chatPlayerKey) {
+    if (groupChatId) {
+      await renderGroupChat(supabase, { preserveScroll: true });
+    } else if (chatUserId || chatPlayerKey) {
       await renderChat(supabase, { preserveScroll: true });
+    } else if (drawerTab === "groupChats") {
+      await renderGroupChats(supabase);
+    } else if (drawerTab === "groupChatCreate") {
+      await renderGroupChatCreate(supabase);
     } else {
       await renderFriendList(supabase);
     }
     refreshFriendsOnlineCount(supabase);
   }, 20000);
+}
+
+function drawerTabsHtml() {
+  return `
+    <nav class="forum-tabs" aria-label="Drawer sections">
+      <button type="button" class="forum-tab${drawerTab === "friends" ? " is-active" : ""}" data-drawer-tab="friends">Friends</button>
+      <button type="button" class="forum-tab${drawerTab === "groupChats" || drawerTab === "groupChatCreate" ? " is-active" : ""}" data-drawer-tab="groupChats">Group chats</button>
+    </nav>`;
 }
 
 async function renderFriendList(supabase) {
@@ -68,6 +87,7 @@ async function renderFriendList(supabase) {
 
   if (!friends.length) {
     bodyElement.innerHTML = `
+      ${drawerTabsHtml()}
       <p class="member-copy">No friends yet. Add friends from their player profiles, and they will appear here.</p>`;
     return;
   }
@@ -94,10 +114,210 @@ async function renderFriendList(supabase) {
   const offline = friends.filter((friend) => !friend.online);
 
   bodyElement.innerHTML = `
+    ${drawerTabsHtml()}
     ${online.length ? `<h3 class="friends-drawer-heading">Online</h3><ul class="friends-drawer-list">${online.map(rowHtml).join("")}</ul>` : ""}
     ${offline.length ? `<h3 class="friends-drawer-heading">Offline</h3><ul class="friends-drawer-list">${offline.map(rowHtml).join("")}</ul>` : ""}
     ${!online.length ? `<p class="member-note">No friends are online right now — they're listed below as they come and go.</p>` : ""}
   `;
+}
+
+function groupChatLabel(chat) {
+  if (chat.name) return chat.name;
+  const names = (chat.member_names || []).filter(Boolean);
+  return names.length ? names.join(", ") : "Group chat";
+}
+
+async function loadCanCreateGroupChat(supabase) {
+  if (canCreateGroupChat === null) {
+    try {
+      canCreateGroupChat =
+        (await rpcData(supabase, "community_can_use", {
+          ability: "create_group_chat",
+        })) === true;
+    } catch {
+      canCreateGroupChat = false;
+    }
+  }
+  return canCreateGroupChat;
+}
+
+async function renderGroupChats(supabase) {
+  let chats = [];
+  try {
+    chats = (await rpcData(supabase, "community_list_my_group_chats")) || [];
+  } catch (error) {
+    console.error("Group chats load failed:", error.message);
+    bodyElement.innerHTML = `
+      ${drawerTabsHtml()}
+      <p class="member-error">Group chats could not be loaded. Please check that migration 086 has been applied.</p>`;
+    return;
+  }
+  const allowed = await loadCanCreateGroupChat(supabase);
+
+  bodyElement.innerHTML = `
+    ${drawerTabsHtml()}
+    ${
+      allowed
+        ? `<button type="button" class="button button-primary" data-group-chat-new>New group chat</button>`
+        : `<p class="member-note">Creating group chats unlocks at level 8. You can still read and reply in chats you are added to.</p>`
+    }
+    ${
+      chats.length
+        ? `<ul class="friends-drawer-list">${chats
+            .map(
+              (chat) => `
+                <li class="friends-drawer-row group-chat-row">
+                  <span class="friends-presence-dot" aria-hidden="true"></span>
+                  <button type="button" class="friends-drawer-name group-chat-open" data-group-chat-open="${escapeHtml(chat.chat_id)}" data-group-chat-title="${escapeHtml(groupChatLabel(chat))}">
+                    <span class="group-chat-title-text">${escapeHtml(groupChatLabel(chat))}</span>
+                    ${chat.last_message_preview ? `<span class="group-chat-preview">${escapeHtml(chat.last_message_preview)}</span>` : ""}
+                  </button>
+                  ${Number(chat.unread_count) > 0 ? `<span class="friends-unread-badge">${escapeHtml(Number(chat.unread_count) > 99 ? "99+" : chat.unread_count)}</span>` : ""}
+                </li>`,
+            )
+            .join("")}</ul>`
+        : `<p class="member-copy">No group chats yet. Start one with a few friends above.</p>`
+    }`;
+}
+
+async function renderGroupChatCreate(supabase) {
+  let friends = [];
+  try {
+    friends =
+      (await rpcData(supabase, "community_friends_with_presence")) || [];
+  } catch (error) {
+    console.error("Group chat friends load failed:", error.message);
+  }
+  const invitable = friends.filter((friend) => friend.friend_user_id);
+
+  bodyElement.innerHTML = `
+    <div class="friends-chat-head">
+      <button type="button" class="button button-outline" data-group-chat-back>← Group chats</button>
+      <strong>New group chat</strong>
+    </div>
+    <p class="member-note">Pick the friends to include. Anyone in the chat can add more people later.</p>
+    <form id="group-chat-create-form" class="account-form">
+      <label><span>Chat name (optional)</span><input name="name" type="text" maxlength="80" placeholder="e.g. Friday squash crew" /></label>
+      <p class="member-copy">Include:</p>
+      ${
+        invitable.length
+          ? invitable
+              .map(
+                (friend) => `
+                  <label class="group-squad-option">
+                    <input type="checkbox" name="members" value="${escapeHtml(friend.friend_user_id)}" />
+                    ${escapeHtml(friend.friend_name)}
+                  </label>`,
+              )
+              .join("")
+          : `<p class="member-note">None of your friends have accounts yet, so there is nobody to add. Friends with accounts will appear here.</p>`
+      }
+      <p id="group-chat-create-status" class="member-note" role="status" aria-live="polite"></p>
+      <button type="submit" class="button button-primary">Create group chat</button>
+    </form>`;
+}
+
+async function renderGroupChat(supabase, { preserveScroll = false } = {}) {
+  const scrollElement = bodyElement.querySelector(".friends-chat-messages");
+  const wasNearBottom = scrollElement
+    ? scrollElement.scrollHeight - scrollElement.scrollTop - scrollElement.clientHeight < 80
+    : true;
+
+  let messages = [];
+  let chat = null;
+  try {
+    const [messageRows, chatRows] = await Promise.all([
+      rpcData(supabase, "community_group_chat_messages", {
+        target_chat_id: groupChatId,
+        limit_count: 100,
+      }),
+      rpcData(supabase, "community_list_my_group_chats"),
+    ]);
+    messages = messageRows || [];
+    chat = (chatRows || []).find((row) => row.chat_id === groupChatId) || null;
+  } catch (error) {
+    console.error("Group chat load failed:", error.message);
+    bodyElement.innerHTML = `<p class="member-error">This group chat could not be loaded.</p>`;
+    return;
+  }
+
+  groupChatMembers = chat?.member_user_ids || [];
+
+  let friends = [];
+  try {
+    friends =
+      (await rpcData(supabase, "community_friends_with_presence")) || [];
+  } catch {
+    friends = [];
+  }
+  const addableFriends = friends.filter(
+    (friend) =>
+      friend.friend_user_id && !groupChatMembers.includes(friend.friend_user_id),
+  );
+
+  const title = chat?.name || groupChatName || groupChatLabel(chat || {});
+  const memberNames = chat?.member_names || [];
+
+  bodyElement.innerHTML = `
+    <div class="friends-chat-head">
+      <button type="button" class="button button-outline" data-group-chat-back>← Group chats</button>
+      <strong>${escapeHtml(title)}</strong>
+    </div>
+    ${memberNames.length ? `<p class="member-note">${escapeHtml(memberNames.join(", "))}</p>` : ""}
+    <div class="friends-chat-messages">
+      ${
+        messages.length
+          ? messages
+              .map((message) => {
+                const mine = message.sender_user_id === currentUserId;
+                return `
+                  <div class="friends-chat-message${mine ? " is-mine" : ""}">
+                    ${mine ? "" : `<span class="friends-chat-sender">${escapeHtml(message.sender_name || "Member")}</span>`}
+                    <p>${escapeHtml(message.body)}</p>
+                    <time>${escapeHtml(formatTime(message.created_at))}</time>
+                  </div>`;
+              })
+              .join("")
+          : `<p class="member-note">No messages yet. Say hello below.</p>`
+      }
+    </div>
+    <form id="friends-chat-form" class="friends-chat-form">
+      <textarea name="body" rows="2" maxlength="5000" required placeholder="Message the group…" aria-label="Message the group"></textarea>
+      <button type="submit" class="button button-primary">Send</button>
+    </form>
+    ${
+      addableFriends.length
+        ? `
+          <form id="group-chat-add-form" class="account-form">
+            <label>
+              <span>Add a friend</span>
+              <select name="target_user" required>
+                <option value="">Choose a friend…</option>
+                ${addableFriends
+                  .map(
+                    (friend) =>
+                      `<option value="${escapeHtml(friend.friend_user_id)}">${escapeHtml(friend.friend_name)}</option>`,
+                  )
+                  .join("")}
+              </select>
+            </label>
+            <button type="submit" class="button button-outline">Add to chat</button>
+            <p class="message-form-status member-note" role="status" aria-live="polite"></p>
+          </form>`
+        : ""
+    }`;
+
+  const scroller = bodyElement.querySelector(".friends-chat-messages");
+  if (scroller && (!preserveScroll || wasNearBottom)) {
+    scroller.scrollTop = scroller.scrollHeight;
+  }
+
+  if (!drawerElement.classList.contains("is-minimised")) {
+    await rpcData(supabase, "community_mark_group_chat_read", {
+      target_chat_id: groupChatId,
+    }).catch(() => {});
+    window.dispatchEvent(new CustomEvent("messages-read"));
+  }
 }
 
 async function renderChat(supabase, { preserveScroll = false } = {}) {
@@ -210,8 +430,14 @@ async function toggleDrawer(supabase) {
       minimiseButton.setAttribute("aria-expanded", "true");
       minimiseButton.setAttribute("aria-label", "Minimise friends list");
     }
-    if (chatUserId || chatPlayerKey) {
+    if (groupChatId) {
+      await renderGroupChat(supabase);
+    } else if (chatUserId || chatPlayerKey) {
       await renderChat(supabase);
+    } else if (drawerTab === "groupChatCreate") {
+      await renderGroupChatCreate(supabase);
+    } else if (drawerTab === "groupChats") {
+      await renderGroupChats(supabase);
     } else {
       await renderFriendList(supabase);
     }
@@ -232,10 +458,19 @@ export async function refreshFriendsOnlineCount(supabase) {
     badge.hidden = onlineCount === 0;
     badge.textContent = onlineCount ? `${onlineCount} online` : "";
     if (drawerBadge) {
-      const unreadTotal = (friends || []).reduce(
+      let unreadTotal = (friends || []).reduce(
         (total, friend) => total + Number(friend.unread_count || 0),
         0,
       );
+      try {
+        const chats = await rpcData(supabase, "community_list_my_group_chats");
+        unreadTotal += (chats || []).reduce(
+          (total, chat) => total + Number(chat.unread_count || 0),
+          0,
+        );
+      } catch {
+        // Group chats may not be migrated yet; friends total still shows.
+      }
       drawerBadge.hidden = unreadTotal === 0;
       drawerBadge.textContent = unreadTotal > 99 ? "99+" : String(unreadTotal);
     }
@@ -297,6 +532,40 @@ export function initFriendsDrawer(supabase, userId) {
       closeDrawer();
       return;
     }
+    const drawerTabButton = event.target.closest("[data-drawer-tab]");
+    if (drawerTabButton) {
+      drawerTab = drawerTabButton.dataset.drawerTab || "friends";
+      chatUserId = null;
+      chatPlayerKey = null;
+      chatProfileKey = null;
+      groupChatId = null;
+      if (drawerTab === "groupChats") {
+        await renderGroupChats(supabase);
+      } else {
+        drawerTab = "friends";
+        await renderFriendList(supabase);
+      }
+      return;
+    }
+    if (event.target.closest("[data-group-chat-new]")) {
+      drawerTab = "groupChatCreate";
+      await renderGroupChatCreate(supabase);
+      return;
+    }
+    if (event.target.closest("[data-group-chat-back]")) {
+      groupChatId = null;
+      drawerTab = "groupChats";
+      await renderGroupChats(supabase);
+      return;
+    }
+    const groupChatOpen = event.target.closest("[data-group-chat-open]");
+    if (groupChatOpen) {
+      groupChatId = groupChatOpen.dataset.groupChatOpen;
+      groupChatName = groupChatOpen.dataset.groupChatTitle || "";
+      drawerTab = "groupChats";
+      await renderGroupChat(supabase);
+      return;
+    }
     if (event.target.closest("[data-chat-back]")) {
       chatUserId = null;
       chatPlayerKey = null;
@@ -317,27 +586,84 @@ export function initFriendsDrawer(supabase, userId) {
   });
 
   drawerElement.addEventListener("submit", async (event) => {
+    const createForm = event.target.closest("#group-chat-create-form");
+    if (createForm) {
+      event.preventDefault();
+      const formData = new FormData(createForm);
+      const status = createForm.querySelector("#group-chat-create-status");
+      const selected = [...createForm.querySelectorAll("input[name='members']:checked")].map(
+        (input) => input.value,
+      );
+      if (!selected.length) {
+        if (status) status.textContent = "Pick at least one friend to include.";
+        return;
+      }
+      try {
+        const chatId = await rpcData(supabase, "community_create_group_chat", {
+          member_user_ids: selected,
+          chat_name: String(formData.get("name") || "").trim() || null,
+        });
+        groupChatId = chatId;
+        groupChatName = String(formData.get("name") || "").trim();
+        drawerTab = "groupChats";
+        await renderGroupChat(supabase);
+      } catch (error) {
+        console.error("Group chat creation failed:", error.message);
+        if (status) status.textContent = `Could not create: ${error.message}`;
+      }
+      return;
+    }
+
+    const addForm = event.target.closest("#group-chat-add-form");
+    if (addForm) {
+      event.preventDefault();
+      const status = addForm.querySelector(".message-form-status");
+      const targetUserId = String(new FormData(addForm).get("target_user") || "");
+      if (!targetUserId || !groupChatId) return;
+      const { error } = await supabase.rpc("community_add_group_chat_member", {
+        target_chat_id: groupChatId,
+        target_user_id: targetUserId,
+      });
+      if (error) {
+        console.error("Group chat add member failed:", error.message);
+        if (status) status.textContent = `Could not add: ${error.message}`;
+        return;
+      }
+      if (status) status.textContent = "Member added.";
+      await renderGroupChat(supabase);
+      return;
+    }
+
     const form = event.target.closest("#friends-chat-form");
-    if (!form || (!chatUserId && !chatPlayerKey)) return;
+    if (!form || (!chatUserId && !chatPlayerKey && !groupChatId)) return;
     event.preventDefault();
     const textarea = form.querySelector("textarea[name='body']");
     const body = String(textarea?.value || "").trim();
     if (!body) return;
     try {
-      const { error } = chatPlayerKey
-        ? await supabase.rpc("community_send_private_message_to_player", {
-            target_player_key: chatPlayerKey,
-            message_subject: "Message",
+      const { error } = groupChatId
+        ? await supabase.rpc("community_send_group_chat_message", {
+            target_chat_id: groupChatId,
             message_body: body,
           })
-        : await supabase.rpc("community_send_private_message", {
-            recipient_user_id: chatUserId,
-            message_subject: "Message",
-            message_body: body,
-          });
+        : chatPlayerKey
+          ? await supabase.rpc("community_send_private_message_to_player", {
+              target_player_key: chatPlayerKey,
+              message_subject: "Message",
+              message_body: body,
+            })
+          : await supabase.rpc("community_send_private_message", {
+              recipient_user_id: chatUserId,
+              message_subject: "Message",
+              message_body: body,
+            });
       if (error) throw error;
       textarea.value = "";
-      await renderChat(supabase);
+      if (groupChatId) {
+        await renderGroupChat(supabase);
+      } else {
+        await renderChat(supabase);
+      }
       textarea.focus();
     } catch (error) {
       console.error("Chat send failed:", error.message);

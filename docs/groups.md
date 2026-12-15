@@ -38,6 +38,12 @@ entries close at the event start ("on the night").
   welcome text itself lives in `community_welcome_message` (migration 081)
   and is editable from Admin → Welcome message (blank switched off);
   members can delete their own messages from the Messages page.
+- **Group chats** (migration 086): WhatsApp-style multi-person threads in
+  the Friends drawer (Friends / Group chats tabs). Creating one needs the
+  `create_group_chat` power (level 8); anyone in the chat can add friends
+  or post. Group-chat messages are stored in `community_messages` with
+  kind `group_chat` and do not appear in the Messages inbox; the envelope
+  unread count includes them.
   Members can also send private messages from the same page (Inbox/Sent
   folders); sending requires the `private_messages` power (level 6,
   migration 073), while receiving and system messages work at any level.
