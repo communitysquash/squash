@@ -813,7 +813,7 @@ async function renderSltcScorecardsPage(supabase, profile) {
     const scoreText = game.games?.length
       ? `${escapeHtml(formatSltcGameScores(game.games))} · ${escapeHtml(formatPoints(game.points))} pt${Number(game.points) === 1 ? "" : "s"}`
       : `${escapeHtml(formatPoints(game.points))} pts`;
-    const summary = `<span><strong>${escapeHtml(game.player)}</strong> v ${escapeHtml(game.opponent)}${game.opponent_team ? ` (${escapeHtml(game.opponent_team)})` : ""} — <span data-scorecard-score-text>${scoreText}</span>${game.player_won === true ? " · Won" : game.player_won === false ? " · Lost" : ""}</span>`;
+    const summary = `<span><strong>${escapeHtml(game.player)}</strong>${game.player_team ? ` (${escapeHtml(game.player_team)})` : ""} v ${escapeHtml(game.opponent)}${game.opponent_team ? ` (${escapeHtml(game.opponent_team)})` : ""} — <span data-scorecard-score-text>${scoreText}</span>${game.player_won === true ? " · Won" : game.player_won === false ? " · Lost" : ""}</span>`;
     if (!editable) {
       return `
                     <li>${summary}</li>`;
@@ -980,11 +980,6 @@ async function renderSltcScorecardsPage(supabase, profile) {
                   )
                   .join("")}</div>`
               : `<p class="member-note">No players recorded for this team yet.</p>`
-          }
-          ${
-            games.length
-              ? `<p class="member-note"><strong>Matches played:</strong></p><ul class="sltc-scorecard-games">${games.map((game) => gameHtml(game, false)).join("")}</ul>`
-              : ""
           }
         </div>`;
             }
