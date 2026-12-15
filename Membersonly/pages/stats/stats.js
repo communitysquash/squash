@@ -1600,6 +1600,18 @@ export function connectSltcEnterResultsControls(supabase) {
       ) || null
     );
   };
+  const canonicalTeamName = (text) => {
+    const skeleton = (value) =>
+      (value || "").toLowerCase().replace(/[^a-z]/g, "").replace(/[aeiou]/g, "");
+    const wanted = skeleton(text);
+    if (!wanted) return text;
+    for (const teams of Object.values(entryData.teamsByEvent || {})) {
+      for (const team of teams || []) {
+        if (skeleton(team.team_name) === wanted) return team.team_name;
+      }
+    }
+    return text;
+  };
   const fillTeamSelect = (select, preferredEntryId = "", excludeEntryId = "") => {
     const teams = teamsForStage();
     select.innerHTML =
@@ -1877,7 +1889,7 @@ export function connectSltcEnterResultsControls(supabase) {
       "community_admin_create_sltc_entry",
       {
         target_event_id: stageSelect.value,
-        entry_team_name: group ? null : text,
+        entry_team_name: group ? null : canonicalTeamName(text),
         entry_group_id: group?.group_id || null,
       },
     );
@@ -1982,7 +1994,7 @@ export function connectSltcEnterResultsControls(supabase) {
           "community_admin_create_sltc_entry",
           {
             target_event_id: stageSelect.value,
-            entry_team_name: group ? null : text,
+            entry_team_name: group ? null : canonicalTeamName(text),
             entry_group_id: group?.group_id || null,
           },
         );
