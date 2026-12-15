@@ -27,6 +27,7 @@ let canCreateGroupChat = null;
 let lastUnreadTotal = 0;
 let lastDirectUnread = 0;
 let lastGroupUnread = 0;
+let lastFriendsOnline = 0;
 
 function levelBadgeHtml(level) {
   const value = Number(level);
@@ -599,17 +600,29 @@ function applyUnreadBadges() {
   }
   if (buttonBadge) {
     buttonBadge.hidden = drawerOpen || lastUnreadTotal === 0;
-    buttonBadge.textContent = `(${label})`;
+    buttonBadge.textContent = label;
     buttonBadge.title = lastUnreadTotal ? breakdown : "";
   }
+  const onlineSpan = document.querySelector("#friends-online-count");
+  if (onlineSpan) {
+    onlineSpan.hidden = lastFriendsOnline === 0;
+    onlineSpan.textContent = `(${lastFriendsOnline})`;
+  }
   if (drawerButton) {
-    drawerButton.title = lastUnreadTotal
-      ? `Friends — ${breakdown}`
+    const summaryParts = [];
+    if (lastUnreadTotal) summaryParts.push(breakdown);
+    if (lastFriendsOnline) {
+      summaryParts.push(
+        `${lastFriendsOnline} friend${lastFriendsOnline === 1 ? "" : "s"} online`,
+      );
+    }
+    drawerButton.title = summaryParts.length
+      ? `Friends — ${summaryParts.join(", ")}`
       : "Friends";
     drawerButton.setAttribute(
       "aria-label",
-      lastUnreadTotal
-        ? `Open friends list, ${breakdown}`
+      summaryParts.length
+        ? `Open friends list, ${summaryParts.join(", ")}`
         : "Open friends list",
     );
   }
@@ -619,6 +632,7 @@ export async function refreshFriendsBadges(supabase) {
   if (!document.querySelector("#friends-unread-badge")) return;
   try {
     const friends = await rpcData(supabase, "community_friends_with_presence");
+    lastFriendsOnline = (friends || []).filter((friend) => friend.online).length;
     let directUnread = (friends || []).reduce(
       (total, friend) => total + Number(friend.unread_count || 0),
       0,
@@ -641,6 +655,7 @@ export async function refreshFriendsBadges(supabase) {
     lastDirectUnread = 0;
     lastGroupUnread = 0;
     lastUnreadTotal = 0;
+    lastFriendsOnline = 0;
     applyUnreadBadges();
   }
 }
