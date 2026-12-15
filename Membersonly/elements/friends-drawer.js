@@ -182,6 +182,7 @@ async function renderFriendList(supabase) {
       <span class="friends-presence-dot" aria-hidden="true"></span>
       ${nameHtml}
       ${levelBadgeHtml(friend.level)}
+      ${Number(friend.unread_count) > 0 ? `<span class="friends-unread-badge">${escapeHtml(Number(friend.unread_count) > 99 ? "99+" : friend.unread_count)}</span>` : ""}
       ${
         friend.friend_user_id
           ? `<button type="button" class="button friends-chat-button" data-chat-user="${escapeHtml(friend.friend_user_id)}" data-chat-player-key="${escapeHtml(friend.player_key || "")}" data-chat-name="${escapeHtml(friend.friend_name)}" data-chat-level="${escapeHtml(friend.level ?? "")}">Chat</button>`
@@ -192,8 +193,12 @@ async function renderFriendList(supabase) {
     </li>`;
   };
 
-  const online = friends.filter((friend) => friend.online);
-  const offline = friends.filter((friend) => !friend.online);
+  const byUnreadFirst = (a, b) =>
+    Number(Number(b.unread_count) > 0) - Number(Number(a.unread_count) > 0);
+  const online = friends.filter((friend) => friend.online).sort(byUnreadFirst);
+  const offline = friends
+    .filter((friend) => !friend.online)
+    .sort(byUnreadFirst);
 
   bodyElement.innerHTML = `
     ${drawerTabsHtml()}
