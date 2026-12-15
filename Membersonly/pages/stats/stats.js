@@ -834,7 +834,7 @@ async function renderSltcScorecardsPage(supabase, profile) {
   const eventSeasons = new Set(
     scorecards.map((card) => card.season).filter(Boolean),
   );
-  const computeSeasons = [...eventSeasons];
+
   const olderSeasons = [
     ...new Set(
       standings
@@ -956,6 +956,7 @@ async function renderSltcScorecardsPage(supabase, profile) {
       <section class="member-panel" data-scorecard-panel="${escapeHtml(option.key)}"${option.key === selectedKey ? "" : " hidden"}>
         <h2>${escapeHtml(card.title)} — ${escapeHtml(scorecardDateLabel(card.starts_at))}</h2>
         <p class="member-copy">${card.season ? `${escapeHtml(card.season)} · ` : ""}${teams.length ? `${teams.length} team${teams.length === 1 ? "" : "s"} entered below, ranked by points.` : "No teams entered for this event yet."}</p>
+        ${isAdmin && card.starts_at >= "2026-09-01" ? `<p><button type="button" class="button button-outline" data-compute-event="${escapeHtml(card.event_id)}">Compute this stage</button></p>` : ""}
         ${teams
           .map((team) => {
             const players = Array.isArray(team.players) ? team.players : [];
@@ -1055,17 +1056,13 @@ async function renderSltcScorecardsPage(supabase, profile) {
           <p class="member-copy">Pick an event or an older season below: teams are ranked top to bottom with their players and the matches they played. Everything here is built from the database.</p>
           ${
             isAdmin
-              ? `<p class="member-copy">Site admin editing is on: edit any game's player, opponent and points, add missing games or teams, or fill missing player points/played on older seasons — every save goes straight to the database. When a season's scorecards are filled, use Compute below to rebuild that season's stats from them.</p>`
+              ? `<p class="member-copy">Site admin editing is on: edit any game's player, opponent and points, add missing games or teams, or fill missing player points/played on older seasons — every save goes straight to the database. From September onwards, use Compute this stage on a card to write that stage's points rows; archived stages stay exactly as imported.</p>`
               : ""
           }
         </div>
       </div>
       <p id="sltc-scorecard-status" class="member-note" role="status" aria-live="polite"></p>
-      ${
-        isAdmin && computeSeasons.length
-          ? `<p>${computeSeasons.map((season) => `<button type="button" class="button button-outline" data-compute-season="${escapeHtml(season)}">Compute ${escapeHtml(season)} stats</button>`).join(" ")}</p><p class="member-note">Compute rebuilds the season's team totals, placements and player points/played/weeks from every filled scorecard date in it, replacing the old snapshot for those teams. Older seasons with no scorecards stay as they are.</p>`
-          : ""
-      }
+
       ${
         options.length
           ? `<div class="points-graph-competitions sltc-scorecard-select" role="group" aria-label="SLTC event or season">${options
@@ -1091,7 +1088,7 @@ export function connectSltcScorecardControls(supabase, onChange = () => {}) {
   const saveFailed = (action, error) => {
     console.error(`SLTC scorecard ${action} failed:`, error.message);
     setStatus(
-      `Could not ${action}: ${error.message} (if this mentions a missing function, check migration 132 has been applied)`,
+      `Could not ${action}: ${error.message} (if this mentions a missing function, check migration 144 has been applied)`,
       true,
     );
   };
@@ -1110,17 +1107,19 @@ export function connectSltcScorecardControls(supabase, onChange = () => {}) {
       });
       return;
     }
-    const computeButton = event.target.closest("[data-compute-season]");
+    const computeButton = event.target.closest("[data-compute-event]");
     if (computeButton) {
       const { data, error } = await supabase.rpc(
-        "community_compute_sltc_season",
-        { target_season: computeButton.dataset.computeSeason },
+        "community_compute_sltc_event",
+        { target_event_id: computeButton.dataset.computeEvent },
       );
       if (error) {
-        saveFailed("compute season", error);
+        saveFailed("compute stage", error);
         return;
       }
-      setStatus(`Season computed — ${Number(data || 0)} teams updated.`);
+      setStatus(
+        `Stage computed — ${Number(data || 0)} player rows written for points. Archived stages are untouched.`,
+      );
       await onChange();
       return;
     }
