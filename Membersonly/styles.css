@@ -3151,6 +3151,10 @@ a.friends-card-name:focus-visible {
     grid-row: auto;
   }
 
+  .message-centre-button {
+    justify-self: start;
+  }
+
   .player-profile-actions {
     grid-column: 1 / -1;
     justify-self: start;
@@ -3382,7 +3386,6 @@ a.friends-card-name:focus-visible {
 
 .message-centre-button {
   align-self: flex-start;
-  justify-self: start;
   background: rgba(8, 15, 24, 0.48);
   border: 1px solid rgba(145, 162, 186, 0.28);
   border-radius: 8px;
@@ -3395,7 +3398,7 @@ a.friends-card-name:focus-visible {
 }
 
 .message-centre-button.has-unread {
-  animation: message-flash 1.6s ease-in-out infinite;
+  animation: message-flash 3.2s ease-in-out infinite;
   border-color: rgba(229, 72, 77, 0.7);
   color: #ff6b6f;
 }
