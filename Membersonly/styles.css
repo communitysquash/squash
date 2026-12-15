@@ -3033,7 +3033,11 @@ a.friends-card-name:focus-visible {
   font-size: 11px;
 }
 
-.forum-author-link {
+.forum-author-link,
+.titles-heading-button,
+.friends-chat-name-link,
+.friends-chat-sender-link,
+.friends-drawer-title-button {
   background: none;
   border: 0;
   color: inherit;
@@ -3044,9 +3048,26 @@ a.friends-card-name:focus-visible {
 }
 
 .forum-author-link:hover,
-.forum-author-link:focus-visible {
+.forum-author-link:focus-visible,
+.titles-heading-button:hover,
+.titles-heading-button:focus-visible,
+.friends-chat-name-link:hover,
+.friends-chat-name-link:focus-visible,
+.friends-chat-sender-link:hover,
+.friends-chat-sender-link:focus-visible,
+.friends-drawer-title-button:hover,
+.friends-drawer-title-button:focus-visible {
   color: #39a9ff;
   text-decoration: underline;
+}
+
+.friends-chat-name-link,
+.friends-drawer-title-button {
+  font-weight: 700;
+}
+
+.forum-author-name.forum-author-link {
+  font-size: 11px;
 }
 
 .forum-author-title,
@@ -3377,22 +3398,6 @@ a.friends-card-name:focus-visible {
 .friends-drawer .group-squad-option input[type="checkbox"] {
   height: 16px;
   width: 16px;
-}
-
-.titles-heading-button {
-  background: none;
-  border: 0;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  padding: 0;
-  text-align: left;
-}
-
-.titles-heading-button:hover,
-.titles-heading-button:focus-visible {
-  color: #39a9ff;
-  text-decoration: underline;
 }
 
 .level-badge {
@@ -3751,23 +3756,6 @@ a.friends-card-name:focus-visible {
   background: linear-gradient(105deg, #218bd5, #54b6ff);
 }
 
-.friends-chat-name-link {
-  background: none;
-  border: 0;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  font-weight: 700;
-  padding: 0;
-  text-align: left;
-}
-
-.friends-chat-name-link:hover,
-.friends-chat-name-link:focus-visible {
-  color: #39a9ff;
-  text-decoration: underline;
-}
-
 .friends-chat-head {
   align-items: center;
   display: flex;
@@ -3840,17 +3828,6 @@ a.friends-card-name:focus-visible {
   gap: 6px;
 }
 
-.friends-drawer-title-button {
-  background: none;
-  border: 0;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  font-weight: 700;
-  padding: 0;
-  text-align: left;
-}
-
 .group-chat-open {
   display: grid;
   gap: 2px;
@@ -3871,22 +3848,6 @@ a.friends-card-name:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.friends-chat-sender-link {
-  background: none;
-  border: 0;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  padding: 0;
-  text-align: left;
-}
-
-.friends-chat-sender-link:hover,
-.friends-chat-sender-link:focus-visible {
-  color: #39a9ff;
-  text-decoration: underline;
 }
 
 .friends-chat-sender {

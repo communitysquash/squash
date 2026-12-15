@@ -134,7 +134,7 @@ async function renderFriendList(supabase) {
     friends = (await rpcData(supabase, "community_friends_with_presence")) || [];
   } catch (error) {
     console.error("Friends drawer load failed:", error.message);
-    bodyElement.innerHTML = `<p class="member-error">Friends could not be loaded. Please check that migration 077 has been applied.</p>`;
+    bodyElement.innerHTML = `<p class="member-error">Friends could not be loaded. Please check that migration 096 has been applied.</p>`;
     return;
   }
 

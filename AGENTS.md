@@ -124,7 +124,9 @@ hard-reload (Ctrl+F5) if something looks stale.
   092 + stray sweep 093), level badges (094), Your Titles page catalogue
   (095), admins virtually in everyone's friends list without using a
   friend slot (096), envelope counts message centre only (097), admin
-  system message on each new registration (098). Chat facts worth
+  system message on each new registration (098), friend-added notice
+  (099), group sender profile links (100), forum author profile links
+  (101) — 095–101 verified applied. Chat facts worth
   knowing: the drawer polls every 5s while open (drafts/cursor/scroll
   preserved); badges refresh in the background every 15s (`app.js`
   `startBadgeRefresh`) so indicators appear without a page reload once
