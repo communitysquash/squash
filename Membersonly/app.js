@@ -147,7 +147,7 @@ function platformMemberRow(member, isOnline) {
           ? `<button type="button" class="platform-online-name" data-player-profile-key="${escapeHtml(member.player_key)}">${escapeHtml(member.display_name || "Member")}</button>`
           : `<strong>${escapeHtml(member.display_name || "Member")}</strong>`
       }
-      ${member.is_admin ? `<span class="platform-admin-flag">Admin</span>` : ""}
+      ${member.is_admin ? `<span class="platform-admin-flag">Admin</span>` : member.is_moderator ? `<span class="platform-admin-flag">Mod</span>` : ""}
     </li>`;
 }
 
