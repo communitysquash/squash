@@ -792,16 +792,16 @@ async function renderSltcScorecardsPage(supabase, profile) {
   const isAdmin = profile?.role === "admin";
   let standings = [];
   let scorecards = [];
-  try {
-    const { data, error } = await supabase.rpc(
-      "community_sltc_team_standings",
-    );
-    if (!error) standings = data || [];
-  } catch {}
-  try {
-    const { data, error } = await supabase.rpc("community_sltc_scorecards");
-    if (!error) scorecards = data || [];
-  } catch {}
+  const [standingsResult, scorecardsResult] = await Promise.all([
+    supabase
+      .rpc("community_sltc_team_standings")
+      .then((result) => result, () => ({ data: null, error: true })),
+    supabase
+      .rpc("community_sltc_scorecards")
+      .then((result) => result, () => ({ data: null, error: true })),
+  ]);
+  if (!standingsResult.error) standings = standingsResult.data || [];
+  if (!scorecardsResult.error) scorecards = scorecardsResult.data || [];
 
   const playerFieldsHtml = (player, pointsRequired, editable = isAdmin) => `
                         <label><span>Player</span><input name="player_name" type="text" maxlength="120" required value="${escapeHtml(player.name || "")}"${editable ? "" : " disabled"} /></label>
@@ -1332,14 +1332,16 @@ function saveSltcEntrySelections(patch) {
 async function renderSltcEnterResultsPage(supabase, profile) {
   let events = [];
   let scorecards = [];
-  try {
-    const { data, error } = await supabase.rpc("community_list_sltc_events");
-    if (!error) events = data || [];
-  } catch {}
-  try {
-    const { data, error } = await supabase.rpc("community_sltc_scorecards");
-    if (!error) scorecards = data || [];
-  } catch {}
+  const [eventsResult, scorecardsResult] = await Promise.all([
+    supabase
+      .rpc("community_list_sltc_events")
+      .then((result) => result, () => ({ data: null, error: true })),
+    supabase
+      .rpc("community_sltc_scorecards")
+      .then((result) => result, () => ({ data: null, error: true })),
+  ]);
+  if (!eventsResult.error) events = eventsResult.data || [];
+  if (!scorecardsResult.error) scorecards = scorecardsResult.data || [];
 
   const teamsByEvent = {};
   for (const card of scorecards) {

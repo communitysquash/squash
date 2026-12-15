@@ -531,32 +531,35 @@ async function loadSltcEntriesPanel(supabase) {
   const eventSections = await Promise.all(
     events.map(async (event) => {
       let entries = [];
-      try {
-        const { data, error } = await supabase.rpc(
-          "community_list_sltc_entries",
-          { target_event_id: event.event_id },
-        );
-        if (error) throw error;
-        entries = data || [];
-      } catch (error) {
-        console.error("SLTC entries load failed:", error.message);
-      }
       let scores = [];
-      try {
-        const { data, error } = await supabase.rpc(
-          "community_list_sltc_match_scores",
-          { target_event_id: event.event_id },
-        );
-        if (!error) scores = data || [];
-      } catch {}
       let eventPlayers = [];
-      try {
-        const { data, error } = await supabase.rpc(
-          "community_sltc_event_players",
-          { target_event_id: event.event_id },
+      const [entriesResult, scoresResult, playersResult] = await Promise.all([
+        supabase
+          .rpc("community_list_sltc_entries", {
+            target_event_id: event.event_id,
+          })
+          .then((result) => result, (error) => ({ data: null, error })),
+        supabase
+          .rpc("community_list_sltc_match_scores", {
+            target_event_id: event.event_id,
+          })
+          .then((result) => result, () => ({ data: null, error: true })),
+        supabase
+          .rpc("community_sltc_event_players", {
+            target_event_id: event.event_id,
+          })
+          .then((result) => result, () => ({ data: null, error: true })),
+      ]);
+      if (entriesResult.error) {
+        console.error(
+          "SLTC entries load failed:",
+          entriesResult.error.message || entriesResult.error,
         );
-        if (!error) eventPlayers = data || [];
-      } catch {}
+      } else {
+        entries = entriesResult.data || [];
+      }
+      if (!scoresResult.error) scores = scoresResult.data || [];
+      if (!playersResult.error) eventPlayers = playersResult.data || [];
       const totalsByEntry = new Map();
       for (const score of scores) {
         const current = totalsByEntry.get(score.entry_id) || { pts: 0, games: 0 };

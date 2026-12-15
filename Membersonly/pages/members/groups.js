@@ -367,9 +367,11 @@ export async function renderGroupProfilePage(supabase, profile) {
   await Promise.all(
     scoreEventIds.map(async (eventId) => {
       const [players, scores] = await Promise.all([
-        rpcData(supabase, "community_sltc_event_players", {
-          target_event_id: eventId,
-        }).catch(() => []),
+        profile?.role === "admin"
+          ? rpcData(supabase, "community_sltc_event_players", {
+              target_event_id: eventId,
+            }).catch(() => [])
+          : Promise.resolve([]),
         rpcData(supabase, "community_list_sltc_match_scores", {
           target_event_id: eventId,
         }).catch(() => []),
