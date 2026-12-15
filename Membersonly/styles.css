@@ -3289,6 +3289,7 @@ a.friends-card-name:focus-visible {
 .groups-page .group-topic-list {
   display: grid;
   gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -3380,7 +3381,8 @@ a.friends-card-name:focus-visible {
 }
 
 .message-centre-button {
-  align-self: start;
+  align-self: flex-start;
+  justify-self: start;
   background: rgba(8, 15, 24, 0.48);
   border: 1px solid rgba(145, 162, 186, 0.28);
   border-radius: 8px;
@@ -3424,8 +3426,8 @@ a.friends-card-name:focus-visible {
   min-width: 18px;
   padding: 1px 5px;
   position: absolute;
-  right: -6px;
-  top: -6px;
+  right: 2px;
+  top: 2px;
   text-align: center;
 }
 
@@ -3434,6 +3436,20 @@ a.friends-card-name:focus-visible {
   gap: 16px;
   grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr);
   align-items: start;
+}
+
+.messages-layout > *,
+.message-list > *,
+.friends-chat-messages > * {
+  min-width: 0;
+}
+
+.message-item p {
+  overflow-wrap: anywhere;
+}
+
+.groups-page .group-sltc-event h3 {
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 800px) {
@@ -3445,6 +3461,7 @@ a.friends-card-name:focus-visible {
 .message-list {
   display: grid;
   gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .message-item {
@@ -3540,8 +3557,14 @@ a.friends-card-name:focus-visible {
   flex-direction: column;
   gap: 10px;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 14px 16px;
+}
+
+.friends-drawer-body > *,
+.friends-drawer-list > * {
+  min-width: 0;
 }
 
 .friends-drawer-heading {
@@ -3555,6 +3578,7 @@ a.friends-card-name:focus-visible {
 .friends-drawer-list {
   display: grid;
   gap: 4px;
+  grid-template-columns: minmax(0, 1fr);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -3588,8 +3612,12 @@ a.friends-card-name:focus-visible {
   flex: 1;
   font: inherit;
   font-weight: 700;
+  min-width: 0;
+  overflow: hidden;
   padding: 0;
   text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .friends-unread-badge {
@@ -3618,7 +3646,9 @@ a.friends-card-name:focus-visible {
   flex: 1;
   flex-direction: column;
   gap: 8px;
+  max-width: 100%;
   min-height: 120px;
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 4px 2px;
 }
@@ -3628,6 +3658,7 @@ a.friends-card-name:focus-visible {
   background: rgba(57, 169, 255, 0.14);
   border-radius: 12px 12px 12px 3px;
   max-width: 85%;
+  min-width: 0;
   padding: 8px 11px;
 }
 
