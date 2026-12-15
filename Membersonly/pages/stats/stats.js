@@ -829,14 +829,19 @@ async function renderSltcScorecardsPage(supabase, profile) {
                         <label><span>Played</span><input name="played" type="number" min="0" max="10000" value="${player.played != null ? escapeHtml(player.played) : ""}" placeholder="Played"${isAdmin ? "" : " disabled"} /></label>`;
 
   const gameHtml = (game) => {
+    const scoreText = game.games?.length
+      ? `${escapeHtml(formatSltcGameScores(game.games))} · ${escapeHtml(formatPoints(game.points))} pt${Number(game.points) === 1 ? "" : "s"}`
+      : `${escapeHtml(formatPoints(game.points))} pts`;
+    const summary = `<span><strong>${escapeHtml(game.player)}</strong> v ${escapeHtml(game.opponent)}${game.opponent_team ? ` (${escapeHtml(game.opponent_team)})` : ""} — ${scoreText}${game.player_won === true ? " · Won" : game.player_won === false ? " · Lost" : ""}</span>`;
     if (!isAdmin) {
       return `
-                    <li><span><strong>${escapeHtml(game.player)}</strong>
-                    <small>vs ${escapeHtml(game.opponent)}${game.opponent_team ? ` (${escapeHtml(game.opponent_team)})` : ""} · ${game.games?.length ? `${escapeHtml(formatSltcGameScores(game.games))} · ` : ""}${Number(game.points) > 0 ? "+" : ""}${escapeHtml(formatPoints(game.points))} pt${Number(game.points) === 1 ? "" : "s"}${game.player_won === true ? " · Won" : game.player_won === false ? " · Lost" : ""}</small></span></li>`;
+                    <li>${summary}</li>`;
     }
     return `
                     <li>
-                      <form data-scorecard-edit-form data-match-score-id="${escapeHtml(game.match_score_id)}" class="sltc-scorecard-edit-form">
+                      ${summary}
+                      <button type="button" class="button button-outline" data-scorecard-edit-toggle="${escapeHtml(game.match_score_id)}">Edit</button>
+                      <form data-scorecard-edit-form data-match-score-id="${escapeHtml(game.match_score_id)}" data-scorecard-edit-panel="${escapeHtml(game.match_score_id)}" class="sltc-scorecard-edit-form" hidden>
                         <label><span>Player</span><input name="player_name" type="text" maxlength="120" required value="${escapeHtml(game.player || "")}" /></label>
                         <label><span>Opponent</span><input name="opponent_name" type="text" maxlength="120" required value="${escapeHtml(game.opponent || "")}" /></label>
                         <label><span>Game scores</span><input name="game_scores" type="text" value="${escapeHtml(formatSltcGameScores(game.games))}" placeholder="11-9, 8-11 — blank keeps points entry" /></label>
@@ -845,7 +850,6 @@ async function renderSltcScorecardsPage(supabase, profile) {
                         <button type="submit" class="button button-primary">Save</button>
                         <button type="button" class="button button-outline" data-scorecard-remove="${escapeHtml(game.match_score_id)}">Remove</button>
                       </form>
-                      ${game.opponent_team ? `<p class="member-note">Opponent team: ${escapeHtml(game.opponent_team)}</p>` : ""}
                     </li>`;
   };
 
@@ -978,7 +982,7 @@ async function renderSltcScorecardsPage(supabase, profile) {
           .map((team) => {
             const players = Array.isArray(team.players) ? team.players : [];
             const games = Array.isArray(team.games) ? team.games : [];
-            if (games.length) {
+            if (hasMatches) {
               return `
         <div class="sltc-scorecard-team">
           ${scorecardTeamHeadHtml(team)}
@@ -1068,7 +1072,7 @@ async function renderSltcScorecardsPage(supabase, profile) {
             ? `<p class="member-note"><strong>Matches:</strong></p><ul class="sltc-scorecard-games">${fixtures
                 .map(
                   (game) =>
-                    `<li><span><strong>${escapeHtml(game.player)}</strong> v ${escapeHtml(game.opponent)} — ${game.games?.length ? escapeHtml(formatSltcGameScores(game.games)) : `${escapeHtml(formatPoints(game.points))} pts`}</span></li>`,
+                    `<li><span><strong>${escapeHtml(game.player)}</strong> v ${escapeHtml(game.opponent)} — ${game.games?.length ? `${escapeHtml(formatSltcGameScores(game.games))} · ${escapeHtml(formatPoints(game.points))} pts` : `${escapeHtml(formatPoints(game.points))} pts`}</span></li>`,
                 )
                 .join("")}</ul>`
             : ""
@@ -1163,6 +1167,17 @@ export function connectSltcScorecardControls(supabase, onChange = () => {}) {
       }
       setStatus(`Season computed — ${Number(data || 0)} teams updated.`);
       await onChange();
+      return;
+    }
+    const editToggle = event.target.closest("[data-scorecard-edit-toggle]");
+    if (editToggle) {
+      const panel = page.querySelector(
+        `[data-scorecard-edit-panel="${CSS.escape(editToggle.dataset.scorecardEditToggle)}"]`,
+      );
+      if (panel) {
+        panel.hidden = !panel.hidden;
+        editToggle.textContent = panel.hidden ? "Edit" : "Close";
+      }
       return;
     }
     const removeButton = event.target.closest("[data-scorecard-remove]");
