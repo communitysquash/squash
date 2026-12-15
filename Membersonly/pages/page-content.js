@@ -5,11 +5,6 @@ import {
   connectCommunityControls,
   renderCommunityPage,
 } from "./members/community.js";
-import { renderMyCompetitions } from "./members/competitions.js";
-import {
-  connectMemberFriendsControls,
-  renderMemberFriends,
-} from "./members/friends.js";
 import {
   connectGroupsControls,
   renderGroupsPage,
@@ -31,14 +26,6 @@ export async function renderMemberPage(section, page, supabase, user, profile) {
 
   if (section.id === "members" && page.id === "my-titles") {
     return renderMyTitles(supabase, user, profile);
-  }
-
-  if (section.id === "members" && page.id === "my-competitions") {
-    return renderMyCompetitions(supabase, profile);
-  }
-
-  if (section.id === "members" && page.id === "friends") {
-    return renderMemberFriends(supabase, profile);
   }
 
   if (section.id === "members" && page.id === "groups") {
@@ -69,7 +56,6 @@ export async function renderMemberPage(section, page, supabase, user, profile) {
 }
 
 export { connectCommunityControls };
-export { connectMemberFriendsControls };
 export { connectGroupsControls };
 export { connectMessagesControls };
 export { connectMemberPointsControls };

@@ -167,10 +167,26 @@ async function renderFriendList(supabase) {
     return;
   }
 
+  let incoming = [];
+  try {
+    const incomingRows = await rpcData(
+      supabase,
+      "community_list_incoming_friends",
+    );
+    incoming = Array.isArray(incomingRows)
+      ? incomingRows
+      : incomingRows
+        ? [incomingRows]
+        : [];
+  } catch {
+    incoming = [];
+  }
+
   if (!friends.length) {
     bodyElement.innerHTML = `
       ${drawerTabsHtml()}
-      <p class="member-copy">No friends yet. Add friends from their player profiles, and they will appear here.</p>`;
+      <p class="member-copy">No friends yet. Add friends from their player profiles, and they will appear here.</p>
+      `;
     return;
   }
 
@@ -191,6 +207,7 @@ async function renderFriendList(supabase) {
             ? `<button type="button" class="button friends-chat-button" data-chat-player="${escapeHtml(friend.friend_key)}" data-chat-name="${escapeHtml(friend.friend_name)}" data-chat-level="${escapeHtml(friend.level ?? "")}">Chat</button>`
             : ""
       }
+      ${friend.friend_user_id || friend.friend_key ? `<button type="button" class="friends-remove-inline" data-friend-remove-user="${escapeHtml(friend.friend_user_id || "")}" data-friend-remove-key="${escapeHtml(friend.friend_user_id ? "" : friend.friend_key || "")}" aria-label="Remove ${escapeHtml(friend.friend_name)} from friends">×</button>` : ""}
     </li>`;
   };
 
@@ -206,6 +223,12 @@ async function renderFriendList(supabase) {
     ${online.length ? `<h3 class="friends-drawer-heading">Online</h3><ul class="friends-drawer-list">${online.map(rowHtml).join("")}</ul>` : ""}
     ${offline.length ? `<h3 class="friends-drawer-heading">Offline</h3><ul class="friends-drawer-list">${offline.map(rowHtml).join("")}</ul>` : ""}
     ${!online.length ? `<p class="member-note">No friends are online right now — they're listed below as they come and go.</p>` : ""}
+    ${incoming.length ? `<h3 class="friends-drawer-heading">People who have friended you</h3><ul class="friends-drawer-list">${incoming.map((person) => `
+      <li class="friends-drawer-row">
+        <span class="friends-presence-dot" aria-hidden="true"></span>
+        ${person.profile_available && person.player_key ? `<button type="button" class="friends-drawer-name" data-player-profile-key="${escapeHtml(person.player_key)}">${escapeHtml(person.friend_name)}</button>` : `<span class="friends-drawer-name">${escapeHtml(person.friend_name)}</span>`}
+        ${levelBadgeHtml(person.member_level)}
+      </li>`).join("")}</ul>` : ""}
   `;
 }
 
@@ -769,6 +792,22 @@ export function initFriendsDrawer(supabase, userId) {
     }
     if (event.target.closest("[data-chat-back]")) {
       resetDrawerToMainView();
+      await renderFriendList(supabase);
+      return;
+    }
+    const removeFriendButton = event.target.closest("[data-friend-remove-user]");
+    if (removeFriendButton) {
+      const { error } = removeFriendButton.dataset.friendRemoveKey
+        ? await supabase.rpc("community_remove_friend_by_player_key", {
+            target_player_key: removeFriendButton.dataset.friendRemoveKey,
+          })
+        : await supabase.rpc("community_remove_friend", {
+            target_user_id: removeFriendButton.dataset.friendRemoveUser,
+          });
+      if (error) {
+        alert(`Could not remove: ${error.message}`);
+        return;
+      }
       await renderFriendList(supabase);
       return;
     }

@@ -12,7 +12,6 @@ import {
 } from "./elements/friends-drawer.js";
 import { sections } from "./config.js";
 import {
-  connectMemberFriendsControls,
   connectGroupsControls,
   connectMessagesControls,
   connectCommunityControls,
@@ -359,11 +358,6 @@ async function renderContent() {
   elements.pageContent.innerHTML = content;
   if (section.id === "members" && page.id === "my-account" && currentProfile) {
     connectMemberAccountControls(supabase, currentUser);
-  }
-  if (section.id === "members" && page.id === "friends") {
-    connectMemberFriendsControls(supabase, async () => {
-      await renderContent();
-    });
   }
   if (section.id === "members" && page.id === "groups") {
     connectGroupsControls(supabase, async () => {
