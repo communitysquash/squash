@@ -1583,6 +1583,26 @@ a.profile-friends-item:focus-visible {
 }
 
 .profile-activity-list,
+.points-anchor-nav {
+  background: rgba(10, 18, 28, 0.94);
+  border: 1px solid rgba(145, 162, 186, 0.18);
+  border-radius: 999px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 6px;
+  position: sticky;
+  top: 8px;
+  width: fit-content;
+  max-width: 100%;
+  z-index: 30;
+}
+
+.points-anchor-nav a {
+  text-decoration: none;
+}
+
 .points-graph-controls {
   align-items: end;
   display: flex;
@@ -3972,6 +3992,22 @@ a.friends-card-name:focus-visible {
 .forum-tab .friends-unread-badge {
   margin-left: 6px;
   vertical-align: middle;
+}
+
+.friends-remove-inline {
+  background: none;
+  border: 0;
+  color: #91a2ba;
+  cursor: pointer;
+  flex: none;
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 4px;
+}
+
+.friends-remove-inline:hover,
+.friends-remove-inline:focus-visible {
+  color: #ff7070;
 }
 
 .friends-chat-button {

@@ -1,5 +1,8 @@
 import { escapeHtml } from "../../../shared/html.js";
-import { competitionPointsLabel } from "../competition-points.js";
+import {
+  competitionName,
+  competitionPointsLabel,
+} from "../competition-points.js";
 
 
 
@@ -28,8 +31,8 @@ function renderCompetitionCard(rows) {
     <article class="member-panel my-competition-card">
       <header class="my-competition-heading">
         <div>
-          <div class="member-kicker">${escapeHtml(ownResult.season)}</div>
-          <h2>${escapeHtml(ownResult.competition)}</h2>
+          <div class="member-kicker">${escapeHtml(ownResult.season === "alltime" ? "All-time" : ownResult.season)}</div>
+          <h2>${escapeHtml(competitionName(ownResult.competition))}</h2>
         </div>
         <div class="my-competition-place">
           <span>YOUR SEASON RANK</span>
@@ -76,17 +79,26 @@ function renderCompetitionCard(rows) {
   `;
 }
 
-export async function renderMyCompetitions(supabase, profile) {
-  if (!profile.player_key) {
-    return `
-      <section class="member-page" aria-labelledby="my-competitions-title">
+export async function renderMyCompetitions(
+  supabase,
+  profile,
+  { embedded = false } = {},
+) {
+  const pageHeading = embedded
+    ? ""
+    : `
         <header class="member-heading">
           <div>
             <p class="member-eyebrow">YOUR COMPETITION HISTORY</p>
             <h1 id="my-competitions-title">My Competitions</h1>
             <p class="member-copy">Your standings and the players ranked around you.</p>
           </div>
-        </header>
+        </header>`;
+
+  if (!profile.player_key) {
+    return `
+      <section class="member-page" aria-labelledby="my-competitions-title">
+        ${pageHeading}
         <div class="stats-empty">
           <span class="stats-empty-mark" aria-hidden="true">01</span>
           <h2>Your player profile is not linked yet</h2>
@@ -101,13 +113,7 @@ export async function renderMyCompetitions(supabase, profile) {
     console.error("My competitions load failed:", error.message);
     return `
       <section class="member-page" aria-labelledby="my-competitions-title">
-        <header class="member-heading">
-          <div>
-            <p class="member-eyebrow">YOUR COMPETITION HISTORY</p>
-            <h1 id="my-competitions-title">My Competitions</h1>
-            <p class="member-copy">Your standings and the players ranked around you.</p>
-          </div>
-        </header>
+        ${pageHeading}
         <section class="member-panel">
           <p class="member-error">Your competition standings could not be loaded. Please check that the latest member competitions database update has been applied, then try again.</p>
         </section>
@@ -132,16 +138,19 @@ export async function renderMyCompetitions(supabase, profile) {
         left[0].competition.localeCompare(right[0].competition),
     );
 
-  return `
-    <section class="member-page" aria-labelledby="my-competitions-title">
-      <header class="member-heading">
-        <div>
-          <p class="member-eyebrow">YOUR COMPETITION HISTORY</p>
-          <h1 id="my-competitions-title">My Competitions</h1>
-          <p class="member-copy">Your place, score, and the ranked players immediately around you in each competition season.</p>
-        </div>
-        ${cards.length ? `<span class="stats-count">${cards.length} competition${cards.length === 1 ? "" : "s"}</span>` : ""}
-      </header>
+  const heading = embedded
+    ? ""
+    : `
+        <header class="member-heading">
+          <div>
+            <p class="member-eyebrow">YOUR COMPETITION HISTORY</p>
+            <h1 id="my-competitions-title">My Competitions</h1>
+            <p class="member-copy">Your place, score, and the ranked players immediately around you in each competition season.</p>
+          </div>
+          ${cards.length ? `<span class="stats-count">${cards.length} competition${cards.length === 1 ? "" : "s"}</span>` : ""}
+        </header>`;
+
+  const body = `
       ${
         cards.length
           ? `<div class="my-competitions-list">${cards.map(renderCompetitionCard).join("")}</div>`
@@ -151,7 +160,14 @@ export async function renderMyCompetitions(supabase, profile) {
                <p>Your competition standings will appear here after results have been imported for your linked player profile.</p>
              </div>`
       }
-      <p class="member-note">Players who have chosen to hide their name are shown as “Anonymous player.” Your own row is labelled “You.”</p>
+      <p class="member-note">Players who have chosen to hide their name are shown as “Anonymous player.” Your own row is labelled “You.”</p>`;
+
+  return embedded
+    ? body
+    : `
+    <section class="member-page" aria-labelledby="my-competitions-title">
+      ${heading}
+      ${body}
     </section>
   `;
 }

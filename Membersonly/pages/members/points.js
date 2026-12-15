@@ -4,6 +4,7 @@ import {
   competitionPointsLabel,
 } from "../competition-points.js";
 import { mergeDuplicateTitleActivity } from "../stats/player-profile/utils.js";
+import { renderMyCompetitions } from "./competitions.js";
 
 
 
@@ -313,7 +314,7 @@ export async function renderMemberPoints(supabase, profile) {
         <header class="member-heading">
           <div>
             <p class="member-eyebrow">YOUR PROGRESSION</p>
-            <h1 id="points-title">Points</h1>
+            <h1 id="points-title">My Squash</h1>
             <p class="member-copy">Your Community Points, competition breakdown, next level, and unlocked powers.</p>
           </div>
         </header>
@@ -332,7 +333,7 @@ export async function renderMemberPoints(supabase, profile) {
           <header class="member-heading">
             <div>
               <p class="member-eyebrow">YOUR PROGRESSION</p>
-              <h1 id="points-title">Points</h1>
+              <h1 id="points-title">My Squash</h1>
               <p class="member-copy">Administrator accounts automatically have every active level power.</p>
             </div>
           </header>
@@ -355,7 +356,7 @@ export async function renderMemberPoints(supabase, profile) {
         <header class="member-heading">
           <div>
             <p class="member-eyebrow">YOUR PROGRESSION</p>
-            <h1 id="points-title">Points</h1>
+            <h1 id="points-title">My Squash</h1>
             <p class="member-copy">Your Community Points, competition breakdown, next level, and unlocked powers.</p>
           </div>
         </header>
@@ -402,6 +403,10 @@ export async function renderMemberPoints(supabase, profile) {
       ),
   ].join("");
 
+  const competitionsHtml = await renderMyCompetitions(supabase, profile, {
+    embedded: true,
+  });
+
   const level = Number(summary.member_level) || 1;
   const currentLevelFloor =
     level <= 1 ? 0 : (level - 1) * 100 + (10 * (level - 2) * (level - 1)) / 2;
@@ -419,8 +424,15 @@ export async function renderMemberPoints(supabase, profile) {
       <header class="member-heading">
         <div>
           <p class="member-eyebrow">YOUR PROGRESSION</p>
-          <h1 id="points-title">Points</h1>
+          <h1 id="points-title">My Squash</h1>
           <p class="member-copy">A breakdown of your Community Points, level progress, and powers already unlocked.</p>
+          <nav class="points-anchor-nav" aria-label="My Squash sections">
+            <a class="points-graph-pill" href="#points-graph-title">Graph</a>
+            <a class="points-graph-pill" href="#points-breakdown-title">Breakdown</a>
+            <a class="points-graph-pill" href="#points-history-title">History</a>
+            <a class="points-graph-pill" href="#points-powers-title">Powers</a>
+            <a class="points-graph-pill" href="#my-competitions-anchor-title">Competitions</a>
+          </nav>
         </div>
       </header>
 
@@ -479,6 +491,12 @@ export async function renderMemberPoints(supabase, profile) {
         <h2 id="points-powers-title">Powers you have unlocked</h2>
         <p class="member-copy">${summary.is_admin ? "Administrators automatically have every active power, regardless of level." : "This list shows only live powers available at your current level."}</p>
         ${renderUnlockedPowers(unlockedPowers)}
+      </section>
+
+      <section class="member-panel" aria-labelledby="my-competitions-anchor-title">
+        <div class="member-kicker">YOUR SEASONS</div>
+        <h2 id="my-competitions-anchor-title">My competitions</h2>
+        ${competitionsHtml}
       </section>
     </section>
   `;
