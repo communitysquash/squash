@@ -25,14 +25,14 @@ set
   description = excluded.description,
   is_live = excluded.is_live;
 
-create table public.community_group_chats (
+create table if not exists public.community_group_chats (
   chat_id uuid primary key default gen_random_uuid(),
   name text check (name is null or char_length(btrim(name)) between 1 and 80),
   created_by uuid not null references auth.users (id) on delete cascade,
   created_at timestamptz not null default now()
 );
 
-create table public.community_group_chat_members (
+create table if not exists public.community_group_chat_members (
   chat_id uuid not null references public.community_group_chats (chat_id) on delete cascade,
   user_id uuid not null references auth.users (id) on delete cascade,
   joined_at timestamptz not null default now(),
@@ -55,7 +55,7 @@ alter table public.community_messages
   );
 
 alter table public.community_messages
-  alter column kind drop constraint if exists community_messages_kind_check;
+  drop constraint if exists community_messages_kind_check;
 
 alter table public.community_messages
   add constraint community_messages_kind_check
