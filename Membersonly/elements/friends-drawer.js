@@ -523,6 +523,19 @@ async function openChat(supabase, { userId = null, playerKey = null, profileKey 
   await renderChat(supabase);
 }
 
+function resetDrawerToMainView() {
+  chatUserId = null;
+  chatPlayerKey = null;
+  chatProfileKey = null;
+  chatName = "";
+  chatLevel = null;
+  chatLevelLoaded = false;
+  groupChatId = null;
+  groupChatName = "";
+  groupChatMembers = [];
+  drawerTab = "friends";
+}
+
 function closeDrawer() {
   if (!drawerElement) return;
   drawerElement.hidden = true;
@@ -543,17 +556,8 @@ async function toggleDrawer(supabase) {
       minimiseButton.setAttribute("aria-expanded", "true");
       minimiseButton.setAttribute("aria-label", "Minimise friends list");
     }
-    if (groupChatId) {
-      await renderGroupChat(supabase);
-    } else if (chatUserId || chatPlayerKey) {
-      await renderChat(supabase);
-    } else if (drawerTab === "groupChatCreate") {
-      await renderGroupChatCreate(supabase);
-    } else if (drawerTab === "groupChats") {
-      await renderGroupChats(supabase);
-    } else {
-      await renderFriendList(supabase);
-    }
+    resetDrawerToMainView();
+    await renderFriendList(supabase);
     startPolling(supabase);
   } else {
     stopPolling();
@@ -697,6 +701,10 @@ export function initFriendsDrawer(supabase, userId) {
           "aria-label",
           minimised ? "Expand friends list" : "Minimise friends list",
         );
+      }
+      if (!minimised) {
+        resetDrawerToMainView();
+        await renderFriendList(supabase);
       }
       return;
     }
