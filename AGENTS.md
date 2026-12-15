@@ -132,20 +132,47 @@ hard-reload (Ctrl+F5) if something looks stale.
   (099), group sender profile links (100), forum author profile links
   (101), message pinning (102), platform stats bar (103–105),
   points history from messages (106), per-title breakdown (107),
-  points growth graph (108) — 095–108 verified applied. Chat facts worth
-  knowing: the drawer polls every 5s while open (drafts/cursor/scroll
+  points growth graph (108), group profile showcase (109–110),
+  two-key group deletion (111), SLTC match-by-match scores +
+  captain role + seeded Seasons 1–3 (112), forum latest-topic deep
+  links (113), group logos + storage policies/grants + bucket cap
+  (114–117), admin historic SLTC events/ad-hoc teams (118),
+  standings grouping fix (119), unified results interface reads
+  (120), events soonest-first + event editing + Season 3 dates
+  25 Sep 2026 / 21 May 2027 (121), standings interpret entered
+  scores over seeded rows (122), per-event scorecards RPC (123),
+  scorecard editing RPCs (124), Season 3 date 24 Jul 2026 (125),
+  per-entry player totals table + Week 1 (24 Jul 2026) seeded
+  from the spreadsheet + Won/Lost tracking on future games (126),
+  scorecard played-count fix (127), group history reads player
+  totals (128) + placement cast fix (129), Compute Season (130),
+  SLTC points switch-over (131, created — run it, then press
+  Compute Season 3 on the scorecards page; Jul-only S3 CP total
+  should stay 1664). Migrations applied through 130 verified
+  Dec 2026; next new migration is 132. Chat facts worth knowing:
+  the drawer polls every 5s while open (drafts/cursor/scroll
   preserved); badges refresh in the background every 15s (`app.js`
-  `startBadgeRefresh`) so indicators appear without a page reload once
-  the tab has current code; GitHub Pages caches code ~10 minutes, so
-  after a deploy during testing one hard refresh may still lag once;
-  the drawer resets to the main Friends view on open/expand. Paul is
-  actively testing with invited testers from Dec 2026 — expect
-  in-product feedback via the tester account chat/forum. The Dec 2026
-  tidy sweep is complete: link-button CSS consolidated, drawer helper
-  dedupe (`resetDrawerToMainView` reuse, shared `restoreChatChrome`),
-  and `docs/function-index.md` regenerated (171 entries, baseline
-  sections + migrations 065–102). Message pinning (102) added at
-  Paul's request the same day.
+  `startBadgeRefresh`) so indicators appear without a page reload
+  once the tab has current code; GitHub Pages caches code ~10
+  minutes, so after a deploy during testing one hard refresh may
+  still lag once; the drawer resets to the main Friends view on
+  open/expand. Paul is actively testing with invited testers from
+  Dec 2026 — expect in-product feedback via the tester account
+  chat/forum. SLTC recording now lives on its own scorecards page
+  (Stats, hidden tab, linked from Groups and the SLTC stats page;
+  selector = Season 1, Season 2, then each Season 3 date): admins
+  fill/edit games and per-player totals there (fields locked for
+  everyone else), and Compute Season rebuilds team_results +
+  `sltc` competition_stats (Community Points) from all dates in
+  the season. The spreadsheet import no longer reads SLTC
+  (`buildCompetitionImport` skips it; the import RPC preserves
+  `sltc` rows) — old imported rows for Seasons 1–2 remain as
+  history and keep awarding as before. Dec 2026 bug hunt: all 61
+  live JS files syntax-clean, every called RPC defined, every
+  page link resolves, main-page crawl error-free; stats pages now
+  load only their own competition's rows. `docs/function-index.md`
+  regenerated (201 entries, baseline sections + migrations
+  065–131).
 
 ### Access model
 
