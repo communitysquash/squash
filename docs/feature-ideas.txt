@@ -514,3 +514,36 @@ SUGGESTED SEQUENCE FROM HERE
 Each item: design note in docs/ first where it touches schema, one
 migration per stage, Paul runs migrations, verify on preview, commit,
 wait for green deploy — the rhythm that has worked so far.
+
+================================================================
+DEC 2026 ADDENDUM — ideas following the SLTC scorecard system
+================================================================
+Built since the list above: dedicated Enter Results capture page,
+scorecard adjustment/display page, canonical match rows with
+mirrors, per-stage compute into Community Points (Sep 2026+),
+archived pre-Sep format. Ideas that fit the same style (small,
+database-derived, no new surfaces unless linked from existing ones):
+
+F1. Stage readiness checklist on the scorecard (no migration):
+    entries received vs groups, players with no matches yet,
+    matches entered per team — pure derivation from existing RPCs.
+F2. "Copy last stage's squads" entry builder for group admins
+    (reuse community_enter_sltc per group): one click re-enters
+    last stage's five per group instead of re-picking every time.
+F3. Duplicate-fixture warning on Enter Results (no migration):
+    same pair + same game scores already on this stage's card ->
+    warn before submitting; catches double-entry on the night.
+F4. Captain defaults on Enter Results (no migration): if the
+    signed-in user captains a group entered in the open stage,
+    pre-select that team as Player 1's team.
+F5. Per-stage compute status badge ("Computed ✓" / "Edits since
+    compute") on scorecard pills: stage rows with stage_event_id
+    already mark computed stages; staleness needs a computed_at
+    stamp in details (small migration when next touching compute).
+F6. Shareable stage summary: copy-to-clipboard text of a stage
+    card (teams, boxes, raw matches) for WhatsApp/forum posts.
+F7. Print stylesheet for the scorecard page (one team's card per
+    page) for venue paper backup — CSS only.
+F8. When a stage is computed, post a system message to each
+    entered group's forum tab ("September scores computed") —
+    small migration reusing the message triggers pattern (098).

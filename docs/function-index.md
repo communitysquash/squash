@@ -55,8 +55,8 @@ definition seen for each name wins.
 | `community_add_sltc_match_score` | `126_sltc_entry_player_stats_and_week1.sql` |
 | `community_admin_create_sltc_entry` | `118_admin_historic_sltc.sql` |
 | `community_admin_delete_guestbook_entry` | `023_public_guestbook.sql` |
-| `community_admin_set_sltc_entry_player_stat` | `126_sltc_entry_player_stats_and_week1.sql` |
-| `community_admin_upsert_sltc_season_player` | `124_sltc_scorecard_editing.sql` |
+| `community_admin_set_sltc_entry_player_stat` | `139_player_matches_won.sql` |
+| `community_admin_upsert_sltc_season_player` | `139_player_matches_won.sql` |
 | `community_avatar_is_unsubmitted` | `009_account_guardians_avatars.sql` |
 | `community_avatar_upload_allowed` | `013_admin_progression_powers.sql` |
 | `community_award_automatic_titles` | `046_spreadsheet_tie_break_rankings.sql` |
@@ -66,7 +66,8 @@ definition seen for each name wins.
 | `community_can_use` | `079_parent_accounts_and_guardian_controls.sql` |
 | `community_cancel_group_deletion` | `111_group_deletion_confirmation.sql` |
 | `community_canonicalize_player_result` | `065_player_registry.sql` |
-| `community_compute_sltc_season` | `131_sltc_points_from_scorecards.sql` |
+| `community_compute_sltc_event` | `144_compute_sltc_stage.sql` |
+| `community_compute_sltc_season` | `139_player_matches_won.sql` |
 | `community_confirm_group_deletion` | `111_group_deletion_confirmation.sql` |
 | `community_conversation_with` | `092_independent_chat.sql` |
 | `community_conversation_with_player` | `092_independent_chat.sql` |
@@ -120,7 +121,7 @@ definition seen for each name wins.
 | `community_list_registered_members` | `105_stats_bar_mod_flag.sql` |
 | `community_list_sltc_entries` | `118_admin_historic_sltc.sql` |
 | `community_list_sltc_events` | `121_sltc_event_order_edit_and_dates.sql` |
-| `community_list_sltc_match_scores` | `126_sltc_entry_player_stats_and_week1.sql` |
+| `community_list_sltc_match_scores` | `132_sltc_match_game_scores.sql` |
 | `community_list_topics` | `101_forum_author_links.sql` |
 | `community_mark_conversation_read` | `092_independent_chat.sql` |
 | `community_mark_group_chat_read` | `086_group_chats.sql` |
@@ -155,6 +156,7 @@ definition seen for each name wins.
 | `community_progress_sync_activity` | `055_team_results_with_points_only.sql` |
 | `community_queue_shout_email_notification` | `012_shout_notifications_and_moderation.sql` |
 | `community_recent_stats_activity` | `044_automatic_community_titles.sql` |
+| `community_record_sltc_match` | `142_fix_mirror_alias.sql` |
 | `community_remove_friend` | `011_player_profiles_social.sql` |
 | `community_remove_friend_by_player_key` | `016_social_profiles_and_progress_history.sql` |
 | `community_remove_group_member` | `068_groups_and_sltc.sql` |
@@ -186,8 +188,8 @@ definition seen for each name wins.
 | `community_set_topic_locked` | `008_community_moderation.sql` |
 | `community_set_topic_sticky` | `008_community_moderation.sql` |
 | `community_sltc_event_players` | `120_unified_sltc_results.sql` |
-| `community_sltc_scorecards` | `127_fix_scorecard_player_played.sql` |
-| `community_sltc_team_standings` | `130_compute_sltc_season.sql` |
+| `community_sltc_scorecards` | `143_scorecard_player_team.sql` |
+| `community_sltc_team_standings` | `139_player_matches_won.sql` |
 | `community_stats_overview_activity` | `063_overview_player_clubs.sql` |
 | `community_submit_avatar` | `009_account_guardians_avatars.sql` |
 | `community_title_award_message` | `085_title_unlock_message.sql` |
@@ -195,7 +197,7 @@ definition seen for each name wins.
 | `community_transfer_group_ownership` | `069_transfer_group_ownership.sql` |
 | `community_update_group_description` | `110_group_profile_social.sql` |
 | `community_update_sltc_event` | `121_sltc_event_order_edit_and_dates.sql` |
-| `community_update_sltc_match_score` | `126_sltc_entry_player_stats_and_week1.sql` |
+| `community_update_sltc_match_score` | `142_fix_mirror_alias.sql` |
 | `community_user_helper_roles` | `079_parent_accounts_and_guardian_controls.sql` |
 | `competition_ranking_score` | `030_score_based_competition_rankings.sql` |
 | `competition_ranking_spreadsheet_place` | `046_spreadsheet_tie_break_rankings.sql` |

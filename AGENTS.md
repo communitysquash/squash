@@ -91,6 +91,15 @@ hard-reload (Ctrl+F5) if something looks stale.
   authenticated`, then grant to `authenticated`).
 - **Never edit a migration that has already been applied.** Create a
   new numbered migration instead.
+- **Do not squash applied migrations into a new baseline as a
+  tidy-up.** The 001–064 baseline exists for fresh databases only;
+  applied numbered files are the audit trail Paul runs from, and
+  renumbering/replacing them desyncs repo from production. A
+  future squash (e.g. 065–144) is a separate deliberate
+  fresh-install project requiring a full fresh-database test
+  first — not housekeeping. Editing/deleting a migration *before*
+  Paul has applied it is fine (precedent: 134 deleted unapplied,
+  skipped numbers like 087 are harmless).
 - **Design RPCs to reduce follow-up migrations:** include likely
   variants in the first return (e.g. both today's and all-time peaks)
   so UI-only tweaks stay in code without a database change. Paul runs
@@ -146,10 +155,17 @@ hard-reload (Ctrl+F5) if something looks stale.
   from the spreadsheet + Won/Lost tracking on future games (126),
   scorecard played-count fix (127), group history reads player
   totals (128) + placement cast fix (129), Compute Season (130),
-  SLTC points switch-over (131, created — run it, then press
-  Compute Season 3 on the scorecards page; Jul-only S3 CP total
-  should stay 1664). Migrations applied through 130 verified
-  Dec 2026; next new migration is 132. Chat facts worth knowing:
+  SLTC points switch-over (131), no score validity rules (133;
+  134 was deleted before ever being applied — a skipped number
+  like 087), opponent mirroring (135), scorecard player wins
+  (136), mirror backfill (137), Independants spelling merge
+  (138), won stored everywhere (139), canonical-row source of
+  truth (140), mirror alias fix (141 superseded by identical
+  142 after a stale paste), player_team on match lines (143),
+  per-stage compute from Sep 2026 with pre-Sep stages archived
+  untouched (144). Migrations applied through 144 verified
+  Dec 2026 (134 deleted, never applied); next new migration
+  is 145. Chat facts worth knowing:
   the drawer polls every 5s while open (drafts/cursor/scroll
   preserved); badges refresh in the background every 15s (`app.js`
   `startBadgeRefresh`) so indicators appear without a page reload
@@ -158,21 +174,32 @@ hard-reload (Ctrl+F5) if something looks stale.
   still lag once; the drawer resets to the main Friends view on
   open/expand. Paul is actively testing with invited testers from
   Dec 2026 — expect in-product feedback via the tester account
-  chat/forum. SLTC recording now lives on its own scorecards page
-  (Stats, hidden tab, linked from Groups and the SLTC stats page;
-  selector = Season 1, Season 2, then each Season 3 date): admins
-  fill/edit games and per-player totals there (fields locked for
-  everyone else), and Compute Season rebuilds team_results +
-  `sltc` competition_stats (Community Points) from all dates in
-  the season. The spreadsheet import no longer reads SLTC
-  (`buildCompetitionImport` skips it; the import RPC preserves
-  `sltc` rows) — old imported rows for Seasons 1–2 remain as
-  history and keep awarding as before. Dec 2026 bug hunt: all 61
-  live JS files syntax-clean, every called RPC defined, every
-  page link resolves, main-page crawl error-free; stats pages now
-  load only their own competition's rows. `docs/function-index.md`
-  regenerated (201 entries, baseline sections + migrations
-  065–131).
+  chat/forum. SLTC recording lives on two Stats pages (hidden
+  tabs, linked from Groups and the SLTC stats page): **Enter
+  Results** is the capture tool (captains in the event window,
+  admins any time; stage/team/player dropdowns over text boxes,
+  six auto-advancing score boxes, selections persist), and
+  **Scorecards** is the adjustment/display view (selector =
+  Season 1, Season 2, then each date). From September 2026 the
+  card design is new-style — team header, vertical player boxes
+  (Played/Won/Games won/Points), then read-only raw match lines
+  with an admin Edit button that inline-edits the scores; the
+  first-entered match row is the source of truth and its mirror
+  is DB-synced (140). Everything before September stays in the
+  old archived format. **Compute this stage** (144, admin, per
+  event from Sep 2026) writes only that stage's `sltc`
+  competition_stats rows (marked stage_event_id) and recalculates
+  CP; the whole-season compute (130/131) was dropped by 144 and
+  must not be used to touch archived stages. The spreadsheet
+  import no longer reads SLTC (`buildCompetitionImport` skips
+  it; the import RPC preserves `sltc` rows) — old imported rows
+  for Seasons 1–2 and July 2026 remain as history and keep
+  awarding as before. Dec 2026 bug hunts: all 61 live JS files
+  syntax-clean, every called RPC defined, every page link
+  resolves, main-page crawl error-free; stats pages load only
+  their own competition's rows. `docs/function-index.md`
+  regenerated (203 entries, baseline sections + migrations
+  065–144).
 
 ### Access model
 
