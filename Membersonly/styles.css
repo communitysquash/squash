@@ -3709,22 +3709,48 @@ a.friends-card-name:focus-visible {
   width: 100%;
 }
 
+.member-identity-actions {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+}
+
+.member-identity-actions .message-centre-button {
+  flex: none;
+  padding: 5px 9px;
+}
+
+.member-identity-actions .button {
+  flex: none;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
 .friends-drawer-button {
-  align-self: start;
   background: rgba(8, 15, 24, 0.48);
   border: 1px solid rgba(145, 162, 186, 0.28);
   border-radius: 8px;
   color: #dbe7f5;
   cursor: pointer;
+  flex: 1 1 auto;
   font-size: 12px;
   font-weight: 700;
-  padding: 7px 12px;
+  min-width: 0;
+  padding: 7px 8px;
+  white-space: nowrap;
 }
 
-.friends-online-count {
-  color: #d5ff3f;
-  font-size: 11px;
+#friends-drawer-button .friends-unread-badge {
+  background: none;
+  color: #ff7070;
+  font-size: 12px;
   margin-left: 4px;
+  min-width: 0;
+  padding: 0;
+}
+
+#friends-drawer-button .friends-unread-badge[hidden] {
+  display: none;
 }
 
 .friends-drawer {

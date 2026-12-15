@@ -599,7 +599,7 @@ function applyUnreadBadges() {
   }
   if (buttonBadge) {
     buttonBadge.hidden = drawerOpen || lastUnreadTotal === 0;
-    buttonBadge.textContent = label;
+    buttonBadge.textContent = `(${label})`;
     buttonBadge.title = lastUnreadTotal ? breakdown : "";
   }
   if (drawerButton) {
@@ -616,15 +616,9 @@ function applyUnreadBadges() {
 }
 
 export async function refreshFriendsBadges(supabase) {
-  const badge = document.querySelector("#friends-online-count");
-  if (!badge && !document.querySelector("#friends-unread-badge")) return;
+  if (!document.querySelector("#friends-unread-badge")) return;
   try {
     const friends = await rpcData(supabase, "community_friends_with_presence");
-    const onlineCount = (friends || []).filter((friend) => friend.online).length;
-    if (badge) {
-      badge.hidden = onlineCount === 0;
-      badge.textContent = onlineCount ? `${onlineCount} online` : "";
-    }
     let directUnread = (friends || []).reduce(
       (total, friend) => total + Number(friend.unread_count || 0),
       0,
@@ -647,7 +641,6 @@ export async function refreshFriendsBadges(supabase) {
     lastDirectUnread = 0;
     lastGroupUnread = 0;
     lastUnreadTotal = 0;
-    if (badge) badge.hidden = true;
     applyUnreadBadges();
   }
 }
