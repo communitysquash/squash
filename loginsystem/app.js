@@ -76,6 +76,19 @@ document.querySelector("#signup-form").addEventListener("submit", async (event) 
     showMessage(error.message, "error");
   } else if (data.session) {
     window.location.replace(memberSitePath);
+  } else if (
+    data.user &&
+    Array.isArray(data.user.identities) &&
+    data.user.identities.length === 0
+  ) {
+    // Supabase sends no email when the address already has an account
+    // (it returns a placeholder user with no identities, to avoid
+    // confirming which emails are registered).
+    showMessage(
+      "This email may already have an account. Try signing in instead — if you've forgotten your password, use the password reset link on the sign-in form.",
+      "warning",
+    );
+    form.reset();
   } else {
     showMessage(
       "Check your email for a verification link. You can sign in after verifying your address.",
