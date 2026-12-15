@@ -106,3 +106,12 @@ entries close at the event start ("on the night").
    until the deadline.
 5. **Deadline**: on the night — entries close when the event starts.
 6. **Remaining fixtures this season**: 29 January and 19 March 2027.
+7. **Recording (updated Dec 2026, migrations 112–131)**: the spreadsheet
+   no longer records SLTC. Results are entered per event date on the
+   dedicated SLTC Scorecards page (match-by-match games with optional
+   Won/Lost, or per-player totals where only aggregates exist — older
+   seasons keep their seeded rows as history). **Compute Season**
+   rebuilds the season's team stats and its `sltc` Community Points
+   rows from every filled scorecard in the season; the spreadsheet
+   import skips SLTC and preserves its rows. Season 3 dates:
+   24 Jul 2026, 25 Sep 2026, 29 Jan 2027, 19 Mar 2027, 21 May 2027.
