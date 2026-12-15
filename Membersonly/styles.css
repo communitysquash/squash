@@ -3530,6 +3530,102 @@ a.profile-friends-item:focus-visible {
   border-color: rgba(229, 72, 77, 0.55);
 }
 
+.sltc-team-headrow {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.sltc-team-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sltc-team-row {
+  align-items: center;
+  border: 1px solid rgba(145, 162, 186, 0.18);
+  border-radius: 10px;
+  display: flex;
+  gap: 12px;
+  padding: 10px 12px;
+}
+
+.sltc-placement {
+  align-items: center;
+  border: 1.5px solid rgba(145, 162, 186, 0.45);
+  border-radius: 999px;
+  color: #c9d6e5;
+  display: inline-flex;
+  flex: none;
+  font-size: 12px;
+  font-weight: 800;
+  height: 34px;
+  justify-content: center;
+  width: 34px;
+}
+
+.sltc-placement-1 {
+  background: #ffd54f;
+  border-color: #ffd54f;
+  color: #10170a;
+}
+
+.sltc-placement-2 {
+  background: #cfd8dc;
+  border-color: #cfd8dc;
+  color: #10170a;
+}
+
+.sltc-placement-3 {
+  background: #ff9f43;
+  border-color: #ff9f43;
+  color: #10170a;
+}
+
+.sltc-team-main {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sltc-team-main small {
+  color: #91a2ba;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.sltc-team-points {
+  color: #edf4ff;
+  flex: none;
+}
+
+.sltc-player-heading {
+  margin: 18px 0 0;
+}
+
+.sltc-result-form {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sltc-result-form label {
+  display: grid;
+  font-size: 11px;
+  gap: 3px;
+}
+
+.sltc-result-form input {
+  width: 90px;
+}
+
 .groups-page .group-sltc-history-title {
   margin-top: 18px;
 }

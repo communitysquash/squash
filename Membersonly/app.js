@@ -456,6 +456,22 @@ function connectStatsFilters() {
   ];
   const highlightAllTime = pendingStatsHighlightAllTime;
   pendingStatsHighlightAllTime = false;
+  document.querySelectorAll("[data-sltc-season]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const season = button.dataset.sltcSeason;
+      document
+        .querySelectorAll("[data-sltc-season]")
+        .forEach((candidate) =>
+          candidate.classList.toggle("is-active", candidate === button),
+        );
+      document
+        .querySelectorAll("[data-sltc-team-season]")
+        .forEach((row) => {
+          row.hidden = row.dataset.sltcTeamSeason !== season;
+        });
+    });
+  });
+
   if (!playerFilter) return;
 
   let cachedFriendKeys = null;

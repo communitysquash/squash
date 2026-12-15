@@ -479,53 +479,94 @@ async function loadSltcEntriesPanel(supabase) {
   try {
     const { data, error } = await supabase.rpc("community_list_sltc_events");
     if (error) throw error;
-    events = data || [];
+    events = (data || []).sort(
+      (a, b) => new Date(b.starts_at) - new Date(a.starts_at),
+    );
   } catch (error) {
     console.error("SLTC events load failed:", error.message);
   }
-  const upcoming = events
-    .filter((event) => new Date(event.entry_deadline) >= new Date())
-    .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at))[0];
 
-  let entriesHtml = `<p class="member-copy">No upcoming SLTC events are open for entry.</p>`;
-  if (upcoming) {
-    let entries = [];
-    try {
-      const { data, error } = await supabase.rpc("community_list_sltc_entries", {
-        target_event_id: upcoming.event_id,
+  const eventSections = await Promise.all(
+    events.map(async (event) => {
+      let entries = [];
+      try {
+        const { data, error } = await supabase.rpc(
+          "community_list_sltc_entries",
+          { target_event_id: event.event_id },
+        );
+        if (error) throw error;
+        entries = data || [];
+      } catch (error) {
+        console.error("SLTC entries load failed:", error.message);
+      }
+      const eventDate = new Date(event.starts_at).toLocaleDateString([], {
+        dateStyle: "medium",
       });
-      if (error) throw error;
-      entries = data || [];
-    } catch (error) {
-      console.error("SLTC entries load failed:", error.message);
-    }
-    const eventDate = new Date(upcoming.starts_at).toLocaleDateString([], {
-      dateStyle: "medium",
-    });
-    entriesHtml = `
-      <p class="member-copy">Next event: <strong>${escapeHtml(upcoming.title)} — ${escapeHtml(eventDate)}</strong> (entries close ${escapeHtml(new Date(upcoming.entry_deadline).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))}). ${entries.length} ${entries.length === 1 ? "entry" : "entries"} so far.</p>
-      ${
-        entries.length
-          ? `<ul class="group-member-list">${entries
-              .map(
-                (entry) => `
+      return `
+      <div class="group-sltc-event">
+        <h3>${escapeHtml(event.title)} — ${escapeHtml(eventDate)}</h3>
+        <p class="member-copy">Entries close ${escapeHtml(new Date(event.entry_deadline).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))}. ${entries.length} ${entries.length === 1 ? "entry" : "entries"} so far.</p>
+        ${
+          entries.length
+            ? `<ul class="group-member-list">${entries
+                .map(
+                  (entry) => `
                   <li>
                     <span><strong>${escapeHtml(entry.group_name)}</strong>
-                    <small>Entered by ${escapeHtml(entry.entered_by_name || "a group admin")} · ${escapeHtml(new Date(entry.entered_at).toLocaleDateString([], { dateStyle: "medium" }))}</small></span>
+                    <small>Entered by ${escapeHtml(entry.entered_by_name || "a group admin")} · ${escapeHtml(new Date(entry.entered_at).toLocaleDateString([], { dateStyle: "medium" }))}${entry.placement ? ` · Finished #${escapeHtml(entry.placement)}${entry.points != null ? ` · ${escapeHtml(Number(entry.points).toLocaleString())} pts` : ""}` : ""}</small></span>
                     <span>${(entry.squad_names || []).map(escapeHtml).join(", ")}</span>
+                    <form data-sltc-result-form data-entry-id="${escapeHtml(entry.entry_id)}" class="sltc-result-form">
+                      <label><span>Placement</span><input name="placement" type="number" min="1" value="${escapeHtml(entry.placement ?? "")}" /></label>
+                      <label><span>Points</span><input name="points" type="number" min="0" step="any" value="${escapeHtml(entry.points ?? "")}" /></label>
+                      <button class="button button-outline" type="submit">Record result</button>
+                    </form>
                   </li>`,
-              )
-              .join("")}</ul>`
-          : `<p class="member-copy">No entries yet.</p>`
-      }`;
-  }
+                )
+                .join("")}</ul>`
+            : `<p class="member-copy">No entries yet.</p>`
+        }
+      </div>`;
+    }),
+  );
 
   return `
     <section class="member-panel admin-panel" aria-labelledby="sltc-entries-title">
       <div class="member-kicker">SQUASH LEVELS TEAM CHALLENGE</div>
-      <h2 id="sltc-entries-title">Event entries</h2>
-      ${entriesHtml}
+      <h2 id="sltc-entries-title">Event entries and results</h2>
+      <p id="sltc-entries-status" class="member-note" role="status" aria-live="polite"></p>
+      ${eventSections.length ? eventSections.join("") : `<p class="member-copy">No SLTC events are scheduled yet.</p>`}
     </section>`;
+}
+
+function connectSltcResultsControls(supabase, onChange = () => {}) {
+  const panel = document
+    .querySelector("#sltc-entries-title")
+    ?.closest(".admin-panel");
+  if (!panel) return;
+  panel.addEventListener("submit", async (event) => {
+    const form = event.target.closest("[data-sltc-result-form]");
+    if (!form) return;
+    event.preventDefault();
+    const status = panel.querySelector("#sltc-entries-status");
+    const data = new FormData(form);
+    const placementRaw = String(data.get("placement") || "").trim();
+    const pointsRaw = String(data.get("points") || "").trim();
+    const { error } = await supabase.rpc("community_record_sltc_result", {
+      target_entry_id: form.dataset.entryId,
+      target_placement: placementRaw ? Number(placementRaw) : null,
+      target_points: pointsRaw ? Number(pointsRaw) : null,
+    });
+    if (error) {
+      console.error("SLTC result record failed:", error.message);
+      if (status) {
+        status.textContent = `Could not record result: ${error.message} (check migration 112 has been applied)`;
+        status.classList.add("member-error");
+      }
+      return;
+    }
+    if (status) status.textContent = "Result recorded.";
+    await onChange();
+  });
 }
 
 export async function renderAdminPage(supabase, profile) {
@@ -816,6 +857,7 @@ function connectHelperControls(supabase, onChange = () => {}) {
 export function connectAdminControls(supabase, onChange = () => {}) {
   connectWelcomeControls(supabase);
   connectHelperControls(supabase, onChange);
+  connectSltcResultsControls(supabase, onChange);
   connectMarkSessionsControls(supabase, onChange);
 
   document.querySelectorAll(".admin-tool-grant-controls").forEach((controls) => {
