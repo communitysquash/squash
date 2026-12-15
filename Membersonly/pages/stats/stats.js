@@ -803,11 +803,11 @@ async function renderSltcScorecardsPage(supabase, profile) {
     if (!error) scorecards = data || [];
   } catch {}
 
-  const playerFieldsHtml = (player, pointsRequired) => `
-                        <label><span>Player</span><input name="player_name" type="text" maxlength="120" required value="${escapeHtml(player.name || "")}"${isAdmin ? "" : " disabled"} /></label>
-                        <label><span>Points</span><input name="points" type="number" step="any" min="-1000" max="1000" value="${player.points != null ? escapeHtml(player.points) : ""}" placeholder="Points"${pointsRequired ? " required" : ""}${isAdmin ? "" : " disabled"} /></label>
-                        <label><span>Won</span><input name="won" type="number" min="0" max="10000" value="${player.won != null ? escapeHtml(player.won) : ""}" placeholder="Won"${isAdmin ? "" : " disabled"} /></label>
-                        <label><span>Played</span><input name="played" type="number" min="0" max="10000" value="${player.played != null ? escapeHtml(player.played) : ""}" placeholder="Played"${isAdmin ? "" : " disabled"} /></label>`;
+  const playerFieldsHtml = (player, pointsRequired, editable = isAdmin) => `
+                        <label><span>Player</span><input name="player_name" type="text" maxlength="120" required value="${escapeHtml(player.name || "")}"${editable ? "" : " disabled"} /></label>
+                        <label><span>Points</span><input name="points" type="number" step="any" min="-1000" max="1000" value="${player.points != null ? escapeHtml(player.points) : ""}" placeholder="Points"${pointsRequired ? " required" : ""}${editable ? "" : " disabled"} /></label>
+                        <label><span>Won</span><input name="won" type="number" min="0" max="10000" value="${player.won != null ? escapeHtml(player.won) : ""}" placeholder="Won"${editable ? "" : " disabled"} /></label>
+                        <label><span>Played</span><input name="played" type="number" min="0" max="10000" value="${player.played != null ? escapeHtml(player.played) : ""}" placeholder="Played"${editable ? "" : " disabled"} /></label>`;
 
   const gameHtml = (game, editable = isAdmin) => {
     const scoreText = game.games?.length
@@ -970,12 +970,7 @@ async function renderSltcScorecardsPage(supabase, profile) {
                   .map(
                     (player) => `
             <div class="sltc-player-box">
-              ${
-                isAdmin
-                  ? `<form data-scorecard-player-stat-form data-entry-id="${escapeHtml(team.entry_id)}" class="sltc-scorecard-edit-form">${playerFieldsHtml(player, true)}<button type="submit" class="button button-primary">Save</button></form>`
-                  : `<div class="sltc-scorecard-edit-form">${playerFieldsHtml(player, true)}</div>`
-              }
-              <small>Played ${escapeHtml(player.played ?? 0)} · Won ${escapeHtml(player.won ?? "—")} · Games won ${escapeHtml(player.points ?? 0)} · Points ${escapeHtml(player.points ?? 0)}</small>
+              <div class="sltc-scorecard-edit-form">${playerFieldsHtml(player, true, false)}</div>
             </div>`,
                   )
                   .join("")}</div>`
