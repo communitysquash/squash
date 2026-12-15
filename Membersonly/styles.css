@@ -3605,6 +3605,56 @@ a.profile-friends-item:focus-visible {
   flex: none;
 }
 
+.sltc-scorecard {
+  border-top: 1px solid rgba(145, 162, 186, 0.18);
+  margin-top: 16px;
+  padding-top: 14px;
+}
+
+.sltc-scorecard:first-of-type {
+  border-top: none;
+}
+
+.sltc-scorecard-team {
+  border: 1px solid rgba(145, 162, 186, 0.18);
+  border-radius: 10px;
+  margin: 10px 0;
+  padding: 10px 12px;
+}
+
+.sltc-scorecard-team-head {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  margin: 0 0 6px;
+}
+
+.sltc-scorecard-team-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.sltc-scorecard-games {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 4px 0 8px;
+  padding: 0;
+}
+
+.sltc-scorecard-games li {
+  border: 1px solid rgba(145, 162, 186, 0.14);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.sltc-scorecard-games small {
+  color: #91a2ba;
+  display: block;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
 .sltc-player-heading {
   margin: 18px 0 0;
 }

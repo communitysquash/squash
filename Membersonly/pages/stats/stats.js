@@ -725,6 +725,126 @@ async function renderSltcPage(supabase, rows) {
       </section>`
     : "";
 
+  let scorecards = [];
+  try {
+    const { data, error } = await supabase.rpc("community_sltc_scorecards");
+    if (!error) scorecards = data || [];
+  } catch {
+    scorecards = [];
+  }
+
+  const scorecardPlayerLine = (player) => {
+    if (!player?.name) return "";
+    if (player.points == null) return escapeHtml(player.name);
+    return `${escapeHtml(player.name)} ${formatPoints(player.points)} pts${
+      player.played ? ` · ${escapeHtml(player.played)} played` : ""
+    }`;
+  };
+
+  const scorecardTeamHeadHtml = (team) => `
+          <p class="sltc-scorecard-team-head">
+            <span class="sltc-placement sltc-placement-${team.placement ?? "none"}">${team.placement ?? "—"}</span>
+            <span class="sltc-scorecard-team-name">
+              ${
+                team.group_id
+                  ? `<button type="button" class="group-card-title" data-group-profile-open="${escapeHtml(team.group_id)}">${escapeHtml(team.team_name || "Team")}</button>`
+                  : `<strong>${escapeHtml(team.team_name || "Team")}</strong>`
+              }
+            </span>
+            <span class="sltc-team-points">${team.points != null ? `${formatPoints(team.points)} pts` : "No games recorded yet"}</span>
+          </p>`;
+
+  const eventScorecardsHtml = scorecards.length
+    ? `
+      <section class="member-panel sltc-scorecard-panel" aria-labelledby="sltc-scorecards-title">
+        <div class="member-kicker">SCORECARDS</div>
+        <h2 id="sltc-scorecards-title">Event scorecards</h2>
+        <p class="member-copy">Each event's entered teams, their players, and the games recorded on the night — soonest first. Older seasons without game-by-game detail follow as season scorecards.</p>
+        ${scorecards
+          .map((card) => {
+            const teams = Array.isArray(card.teams) ? card.teams : [];
+            return `
+        <div class="sltc-scorecard">
+          <h3>${escapeHtml(card.title)} — ${escapeHtml(new Date(card.starts_at).toLocaleDateString([], { dateStyle: "medium" }))}${card.season ? ` (${escapeHtml(card.season)})` : ""}</h3>
+          ${
+            teams.length
+              ? teams
+                  .map((team) => {
+                    const players = Array.isArray(team.players)
+                      ? team.players
+                      : [];
+                    const games = Array.isArray(team.games) ? team.games : [];
+                    return `
+          <div class="sltc-scorecard-team">
+            ${scorecardTeamHeadHtml(team)}
+            ${
+              players.length
+                ? `<p class="member-copy"><strong>Players:</strong> ${players.map(scorecardPlayerLine).filter(Boolean).join(" · ")}</p>`
+                : `<p class="member-note">No players recorded for this team yet.</p>`
+            }
+            ${
+              games.length
+                ? `<p class="member-note"><strong>Results:</strong></p><ul class="sltc-scorecard-games">${games
+                    .map(
+                      (game) => `
+                    <li><span><strong>${escapeHtml(game.player)}</strong>
+                    <small>vs ${escapeHtml(game.opponent)}${game.opponent_team ? ` (${escapeHtml(game.opponent_team)})` : ""} · ${Number(game.points) > 0 ? "+" : ""}${escapeHtml(formatPoints(game.points))} pts</small></span></li>`,
+                    )
+                    .join("")}</ul>`
+                : `<p class="member-note">No games recorded yet.</p>`
+            }
+          </div>`;
+                  })
+                  .join("")
+              : `<p class="member-copy">No teams entered for this event yet.</p>`
+          }
+        </div>`;
+          })
+          .join("")}
+      </section>`
+    : "";
+
+  const scorecardSeasons = new Set(
+    scorecards.map((card) => card.season).filter(Boolean),
+  );
+  const olderSeasonRows = standings.filter(
+    (row) => !scorecardSeasons.has(row.season),
+  );
+  const olderSeasons = [...new Set(olderSeasonRows.map((row) => row.season))].sort(
+    (a, b) => a.localeCompare(b),
+  );
+  const seasonScorecardsHtml = olderSeasons.length
+    ? `
+      <section class="member-panel sltc-scorecard-panel" aria-labelledby="sltc-season-scorecards-title">
+        <div class="member-kicker">SEASON SCORECARDS</div>
+        <h2 id="sltc-season-scorecards-title">Older season scorecards</h2>
+        <p class="member-copy">Team totals and players as held in the database for older seasons — no game-by-game detail was recorded for these.</p>
+        ${olderSeasons
+          .map((season) => `
+        <div class="sltc-scorecard">
+          <h3>${escapeHtml(season)}</h3>
+          ${olderSeasonRows
+            .filter((row) => row.season === season)
+            .sort((a, b) => (a.placement ?? 999) - (b.placement ?? 999))
+            .map(
+              (row) => `
+          <div class="sltc-scorecard-team">
+            ${scorecardTeamHeadHtml({
+              group_id: row.group_id,
+              placement: row.placement,
+              points: row.points,
+              team_name: row.team_name,
+            })}
+            <p class="member-copy"><strong>Players:</strong> ${escapeHtml(squadText(row)) || "No players recorded."}</p>
+            <p class="member-note">${formatPoints(row.points)} pts this season · no games recorded.</p>
+          </div>`,
+            )
+            .join("")}
+        </div>`)
+          .join("")}
+      </section>`
+    : "";
+
   return `
     <section class="stats-results">
       <div class="stats-page-heading">
@@ -736,6 +856,8 @@ async function renderSltcPage(supabase, rows) {
         <span class="stats-count">${rows.length.toLocaleString()} results</span>
       </div>
       ${teamSection}
+      ${eventScorecardsHtml}
+      ${seasonScorecardsHtml}
       <h2 class="sltc-player-heading">Player points</h2>
       ${renderCompetitionRows(rows, false, { heading: false })}
     </section>`;
