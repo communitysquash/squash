@@ -976,14 +976,29 @@ export async function renderGroupProfilePage(supabase, profile) {
 
 async function renderGroupsList(supabase, profile) {
   await resetGroupEntered(supabase);
-  const [groups, myRequests, canCreate] = await Promise.all([
+  const [groups, myRequests, canCreate, standings] = await Promise.all([
     rpcData(supabase, "community_list_groups"),
     rpcData(supabase, "community_my_group_requests").catch(() => []),
     supabase
       .rpc("community_can_use", { ability: "create_group" })
       .then(({ data }) => data === true)
       .catch(() => false),
+    rpcData(supabase, "community_sltc_team_standings").catch(() => []),
   ]);
+  const standingsSeasons = [
+    ...new Set((standings || []).map((row) => row.season)),
+  ].sort((a, b) => b.localeCompare(a));
+  const standingsSquadText = (row) => {
+    if (Array.isArray(row.squad_points) && row.squad_points.length) {
+      return row.squad_points
+        .map(
+          (player) =>
+            `${player.name} ${player.points}${player.played != null ? `/${player.played}` : ""}${player.won != null ? `/${player.won} won` : ""}${player.weeks != null ? ` (${player.weeks} wk${player.weeks === 1 ? "" : "s"})` : ""}`,
+        )
+        .join(" · ");
+    }
+    return (row.squad_names || []).join(", ");
+  };
 
   const groupsById = new Map(groups.map((group) => [group.group_id, group]));
   const pendingIncoming = myRequests.filter(
@@ -1007,6 +1022,34 @@ async function renderGroupsList(supabase, profile) {
       : "";
   };
 
+  const groupsByName = new Map(
+    groups.map((group) => [group.name.trim().toLowerCase(), group]),
+  );
+  const representedGroupIds = new Set(
+    (standings || []).map((row) => row.group_id).filter(Boolean),
+  );
+  const representedNames = new Set(
+    (standings || []).map((row) => row.team_name.trim().toLowerCase()),
+  );
+  const zeroPointGroups = groups.filter(
+    (group) =>
+      !representedGroupIds.has(group.group_id) &&
+      !representedNames.has(group.name.trim().toLowerCase()),
+  );
+  const highScoreRows = [
+    ...((standings || []).map((row) => ({ ...row, isZero: false }))),
+    ...zeroPointGroups.map((group) => ({
+      season: standingsSeasons[0] || "",
+      placement: null,
+      team_name: group.name,
+      group_id: group.group_id,
+      points: 0,
+      squad_names: [],
+      squad_points: [],
+      isZero: true,
+    })),
+  ];
+
   return `
     <section class="member-page groups-page">
       <header class="member-heading">
@@ -1017,6 +1060,53 @@ async function renderGroupsList(supabase, profile) {
           <p><button type="button" class="button button-primary" data-page-id="sltc-enter-results">Enter SLTC results</button> <button type="button" class="button button-outline" data-page-id="sltc-scorecards">SLTC scorecards</button></p>
         </div>
       </header>
+
+      ${
+        highScoreRows.length
+          ? `
+      <section class="member-panel" aria-labelledby="group-highscores-title">
+        <div class="sltc-team-headrow">
+          <div>
+            <div class="member-kicker">TEAM HIGH SCORES</div>
+            <h2 id="group-highscores-title">SLTC team standings</h2>
+          </div>
+          <div class="points-graph-competitions" role="group" aria-label="SLTC season">
+            ${standingsSeasons
+              .map(
+                (season, index) =>
+                  `<button type="button" class="points-graph-pill${index === 0 ? " is-active" : ""}" data-group-standings-season="${escapeHtml(season)}">${escapeHtml(season)}</button>`,
+              )
+              .join("")}
+          </div>
+        </div>
+        <ul class="sltc-team-list">
+          ${highScoreRows
+            .map((row) => {
+              const linkGroupId =
+                row.group_id ||
+                groupsByName.get(row.team_name.trim().toLowerCase())
+                  ?.group_id ||
+                "";
+              return `
+            <li class="sltc-team-row" data-group-standings-row="${escapeHtml(row.season)}" data-group-standings-name="${escapeHtml(row.team_name.toLowerCase())}"${row.season !== standingsSeasons[0] ? " hidden" : ""}>
+              <span class="sltc-placement sltc-placement-${row.placement ?? "none"}">${row.placement ?? "—"}</span>
+              <div class="sltc-team-main">
+                ${
+                  linkGroupId
+                    ? `<button type="button" class="group-card-title" data-group-profile-open="${escapeHtml(linkGroupId)}">${escapeHtml(row.team_name)}</button>`
+                    : `<button type="button" class="group-card-title" data-page-id="sltc-scorecards">${escapeHtml(row.team_name)}</button>`
+                }
+                <small>${row.isZero ? "No SLTC points yet" : escapeHtml(standingsSquadText(row))}</small>
+              </div>
+              <strong class="sltc-team-points">${Number(row.points || 0).toLocaleString()} pts</strong>
+            </li>`;
+            })
+            .join("")}
+        </ul>
+        <p class="member-note">Team points are the sum of its players' points on the scorecards (1 point per game won).</p>
+      </section>`
+          : ""
+      }
 
       <div class="groups-layout">
         <div class="groups-sidebar">
@@ -1235,6 +1325,28 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
       );
       return;
     }
+    const standingsPill = event.target.closest(
+      "[data-group-standings-season]",
+    );
+    if (standingsPill) {
+      const season = standingsPill.dataset.groupStandingsSeason;
+      page
+        .querySelectorAll("[data-group-standings-season]")
+        .forEach((candidate) =>
+          candidate.classList.toggle("is-active", candidate === standingsPill),
+        );
+      const query = (
+        page.querySelector("#group-search")?.value || ""
+      )
+        .trim()
+        .toLowerCase();
+      page.querySelectorAll("[data-group-standings-row]").forEach((row) => {
+        row.hidden = query
+          ? !(row.dataset.groupStandingsName || "").includes(query)
+          : row.dataset.groupStandingsRow !== season;
+      });
+      return;
+    }
     const tabButton = event.target.closest("[data-group-tab]");
     if (tabButton) {
       groupProfileTab = tabButton.dataset.groupTab || "overview";
@@ -1343,6 +1455,14 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
       const matches = !query || card.dataset.groupSearch.includes(query);
       card.hidden = !matches;
       if (matches) visible++;
+    });
+    const activeStandingsSeason =
+      page.querySelector("[data-group-standings-season].is-active")?.dataset
+        .groupStandingsSeason || "";
+    page.querySelectorAll("[data-group-standings-row]").forEach((row) => {
+      row.hidden = query
+        ? !(row.dataset.groupStandingsName || "").includes(query)
+        : row.dataset.groupStandingsRow !== activeStandingsSeason;
     });
     const emptyNote = page.querySelector("#group-search-empty");
     if (emptyNote) emptyNote.hidden = visible > 0;
