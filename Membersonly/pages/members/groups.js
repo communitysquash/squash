@@ -1112,7 +1112,7 @@ async function renderGroupsList(supabase, profile) {
               <strong class="sltc-team-points">${Number(entry.points || 0).toLocaleString()} pts</strong>
               ${
                 !entry.group
-                  ? `<span class="group-chip">Earlier seasons</span>`
+                  ? ""
                   : !entry.group.my_role && !entry.group.my_request_status
                     ? `<button type="button" class="button button-outline" data-group-apply="${escapeHtml(entry.group.group_id)}">Apply to join</button>`
                     : entry.group.my_request_status

@@ -3690,6 +3690,22 @@ a.profile-friends-item:focus-visible {
   flex: none;
 }
 
+.group-highscores-list [data-group-apply],
+.group-highscores-list .group-chip {
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .group-highscores-list .sltc-team-main {
+    flex: 0 1 auto;
+  }
+
+  .group-highscores-list [data-group-apply],
+  .group-highscores-list .group-chip {
+    flex: none;
+  }
+}
+
 .sltc-player-box small {
   color: #91a2ba;
   display: block;
