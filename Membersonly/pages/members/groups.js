@@ -776,7 +776,13 @@ export async function renderGroupProfilePage(supabase, profile) {
           : `
       <section class="member-panel">
         <div class="group-hero">
-          ${logoUrl ? `<img class="group-hero-logo" src="${escapeHtml(logoUrl)}" alt="" />` : ""}
+          ${
+            logoUrl
+              ? group.my_role
+                ? `<button type="button" class="group-hero-logo-button" data-group-enter title="Enter group" aria-label="Enter ${escapeHtml(group.name)}"><img class="group-hero-logo" src="${escapeHtml(logoUrl)}" alt="" /></button>`
+                : `<img class="group-hero-logo" src="${escapeHtml(logoUrl)}" alt="" />`
+              : ""
+          }
           <div class="group-hero-main">
         <div class="member-kicker">GROUP PROFILE</div>
         <div class="group-hero-title-row">
@@ -785,24 +791,26 @@ export async function renderGroupProfilePage(supabase, profile) {
           ${
             !group.my_role && !myPending.length
               ? `<button type="button" class="button button-outline" data-group-apply="${escapeHtml(group.group_id)}">Apply to join</button>`
-              : ""
+              : group.my_role
+                ? `<button type="button" class="button button-outline" data-group-enter>Enter group</button>`
+                : ""
           }
         </div>
         <div class="group-hero-notices">
           <span class="group-chip${heroOnlineCount > 0 ? " is-online-now" : ""}">${heroOnlineCount} online now</span>
           ${heroFriendCount ? `<span class="group-chip is-status">${heroFriendCount} friend${heroFriendCount === 1 ? "" : "s"}</span>` : ""}
+          <span class="group-chip">Founded ${escapeHtml(formatDate(group.created_at))} · ${groupAgeDays} day${groupAgeDays === 1 ? "" : "s"} old</span>
+          <span class="group-chip">Owner: ${founderMember?.share_stats && founderMember?.player_key ? `<button type="button" class="group-member-link" data-player-profile-key="${escapeHtml(founderMember.player_key)}">${escapeHtml(founderMember.display_name || group.creator_name || "a member")}</button>` : escapeHtml(founderMember?.display_name || group.creator_name || "a member")}</span>
         </div>
+        ${group.description ? `<p class="member-copy">${escapeHtml(group.description)}</p>` : `<p class="member-copy">No description yet.</p>`}
         ${
           heroMembersHtml
             ? `<div class="group-hero-members"><ul class="group-member-list">${heroMembersHtml}</ul></div>`
             : ""
         }
-        ${group.description ? `<p class="member-copy">${escapeHtml(group.description)}</p>` : `<p class="member-copy">No description yet.</p>`}
         <div class="group-card-foot">
           <span class="group-chip">${Number(group.member_count || 0)} members</span>
-          <span class="group-chip">Founded ${escapeHtml(formatDate(group.created_at))} · ${groupAgeDays} day${groupAgeDays === 1 ? "" : "s"} old</span>
           ${group.my_role ? `<span class="group-chip is-status">You: ${escapeHtml(roleLabel(group.my_role))}</span>` : ""}
-          <span class="member-note">Founded by ${founderMember?.share_stats && founderMember?.player_key ? `<button type="button" class="group-member-link" data-player-profile-key="${escapeHtml(founderMember.player_key)}">${escapeHtml(group.creator_name || "a member")}</button>` : escapeHtml(group.creator_name || "a member")}</span>
         </div>
         ${isMember ? `<p class="member-note">Group discussion lives in <strong>Community → ${escapeHtml(group.name)}</strong>.</p>` : ""}
         ${
@@ -821,9 +829,7 @@ export async function renderGroupProfilePage(supabase, profile) {
                   )
                   .join("")
               : ""
-            : group.my_role === "owner"
-              ? `<button type="button" class="button button-primary" data-group-enter>Enter group</button>`
-              : `<button type="button" class="button button-primary" data-group-enter>Enter group</button>`
+            : ""
         }
           </div>
         </div>

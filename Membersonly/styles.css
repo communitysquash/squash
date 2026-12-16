@@ -3838,9 +3838,19 @@ a.profile-friends-item:focus-visible {
   gap: 12px;
 }
 
-.group-hero-title-row [data-group-apply] {
+.group-hero-title-row [data-group-apply],
+.group-hero-title-row [data-group-enter] {
   flex: none;
   margin-left: auto;
+}
+
+.group-hero-logo-button {
+  background: none;
+  border: 0;
+  border-radius: 16px;
+  cursor: pointer;
+  flex: none;
+  padding: 0;
 }
 
 .group-hero-notices {
