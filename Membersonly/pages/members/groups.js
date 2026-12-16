@@ -835,6 +835,10 @@ export async function renderGroupProfilePage(supabase, profile) {
       <section class="member-panel" aria-labelledby="group-description-title">
         <div class="member-kicker">GROUP PROFILE</div>
         <h2 id="group-description-title">Description</h2>
+        <form id="group-name-form" class="account-form">
+          <label><span>Group name</span><input name="group_name" type="text" maxlength="100" required value="${escapeHtml(group.name || "")}" /></label>
+          <button type="submit" class="button button-outline">Save name</button>
+        </form>
         <form id="group-description-form" class="account-form">
           <label><span>What is this group about?</span><textarea name="description" rows="4" maxlength="2000">${escapeHtml(group.description || "")}</textarea></label>
           <button type="submit" class="button button-outline">Save description</button>
@@ -1435,6 +1439,18 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
             shout_body: String(new FormData(form).get("body") || ""),
           }),
         "Shout posted.",
+      );
+      return;
+    }
+    if (form.id === "group-name-form") {
+      event.preventDefault();
+      await run(
+        () =>
+          rpcData(supabase, "community_update_group_name", {
+            target_group_id: activeGroupId,
+            new_group_name: String(new FormData(form).get("group_name") || ""),
+          }),
+        "Group name saved.",
       );
       return;
     }
