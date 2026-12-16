@@ -1025,6 +1025,25 @@ document.addEventListener("click", async (event) => {
   }
 });
 
+// Double-click guard: ignore a second submission of the same
+// form within 1.2s (flaky mice can double-record results).
+document.addEventListener(
+  "submit",
+  (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) return;
+    const now = Date.now();
+    const last = Number(form.dataset.lastSubmitAt || 0);
+    if (last && now - last < 1200) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    form.dataset.lastSubmitAt = String(now);
+  },
+  true,
+);
+
 window.addEventListener("messages-read", () => {
   refreshMessageBadge();
 });

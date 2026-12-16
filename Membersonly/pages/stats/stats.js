@@ -809,7 +809,7 @@ async function renderSltcScorecardsPage(supabase, profile) {
                         <label><span>Won</span><input name="won" type="number" min="0" max="10000" value="${player.won != null ? escapeHtml(player.won) : ""}" placeholder="Won"${editable ? "" : " disabled"} /></label>
                         <label><span>Played</span><input name="played" type="number" min="0" max="10000" value="${player.played != null ? escapeHtml(player.played) : ""}" placeholder="Played"${editable ? "" : " disabled"} /></label>`;
 
-  const gameHtml = (game, editable = isAdmin) => {
+  const gameHtml = (game, editable = isAdmin, teamsForSelect = null) => {
     const scoreText = game.games?.length
       ? `${escapeHtml(formatSltcGameScores(game.games))} · ${escapeHtml(formatPoints(game.points))} pt${Number(game.points) === 1 ? "" : "s"}`
       : `${escapeHtml(formatPoints(game.points))} pts`;
@@ -823,7 +823,9 @@ async function renderSltcScorecardsPage(supabase, profile) {
                       ${summary}
                       <button type="button" class="button button-outline" data-scorecard-inline-toggle="${escapeHtml(game.match_score_id)}">Edit</button>
                       <span data-scorecard-inline-editor="${escapeHtml(game.match_score_id)}" hidden>
+                        <select data-scorecard-inline-entry aria-label="Player 1 team">${(teamsForSelect || []).map((team) => `<option value="${escapeHtml(team.entry_id)}"${team.entry_id === game.entry_id ? " selected" : ""}>${escapeHtml(team.team_name || "Team")}</option>`).join("")}</select>
                         <input data-scorecard-inline-input type="text" value="${escapeHtml(formatSltcGameScores(game.games))}" placeholder="11-9, 8-11" aria-label="Game scores" />
+                        <select data-scorecard-inline-opponent-entry aria-label="Opponent team"><option value="">Opponent team (keep)</option>${(teamsForSelect || []).map((team) => `<option value="${escapeHtml(team.entry_id)}"${team.entry_id === game.opponent_entry_id ? " selected" : ""}>${escapeHtml(team.team_name || "Team")}</option>`).join("")}</select>
                         <button type="button" class="button button-primary" data-scorecard-inline-save="${escapeHtml(game.match_score_id)}" data-player-name="${escapeHtml(game.player || "")}" data-opponent-name="${escapeHtml(game.opponent || "")}">Save</button>
                         <button type="button" class="button button-outline" data-scorecard-inline-cancel="${escapeHtml(game.match_score_id)}">Cancel</button>
                         <button type="button" class="button button-outline" data-scorecard-remove="${escapeHtml(game.match_score_id)}">Remove</button>
@@ -1039,7 +1041,7 @@ async function renderSltcScorecardsPage(supabase, profile) {
         ${
           hasMatches
             ? `<p class="member-note"><strong>Matches:</strong></p><ul class="sltc-scorecard-games">${fixtures
-                .map((game) => gameHtml(game, isAdmin))
+                .map((game) => gameHtml(game, isAdmin, teams))
                 .join("")}</ul>`
             : ""
         }
@@ -1158,6 +1160,10 @@ export function connectSltcScorecardControls(supabase, onChange = () => {}) {
         setStatus(parseError.message, true);
         return;
       }
+      const entrySelect = item?.querySelector("[data-scorecard-inline-entry]");
+      const opponentEntrySelect = item?.querySelector(
+        "[data-scorecard-inline-opponent-entry]",
+      );
       const { error } = await supabase.rpc(
         "community_update_sltc_match_score",
         {
@@ -1167,6 +1173,8 @@ export function connectSltcScorecardControls(supabase, onChange = () => {}) {
           new_score_points: 0,
           new_player_won: null,
           new_games: games,
+          new_entry_id: entrySelect?.value || null,
+          new_opponent_entry_id: opponentEntrySelect?.value || null,
         },
       );
       if (error) {
@@ -2002,6 +2010,8 @@ export function connectSltcEnterResultsControls(supabase) {
     }
 
     persist();
+    const submitButton = form.querySelector('button[type="submit"]');
+    if (submitButton) submitButton.disabled = true;
     const { error } = await supabase.rpc("community_record_sltc_match", {
       target_event_id: stageSelect.value,
       target_entry_id: p1EntryTeam.entry_id,
@@ -2012,6 +2022,7 @@ export function connectSltcEnterResultsControls(supabase) {
       opponent_entry_id: p2EntryTeam?.entry_id || null,
       game_scores: games,
     });
+    if (submitButton) submitButton.disabled = false;
     if (error) {
       console.error("SLTC match entry failed:", error.message);
       setStatus(
