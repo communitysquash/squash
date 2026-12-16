@@ -4,6 +4,7 @@ import { getAvatarUrl } from "./avatars.js";
 
 let activeGroupId = null;
 let activeGroupProfileId = null;
+let groupSeedSelectedId = null;
 let groupProfileTab = "overview";
 let groupEntered = false;
 let currentGroupLogoPath = null;
@@ -1217,6 +1218,33 @@ async function renderGroupsList(supabase, profile) {
 
       <p id="groups-status" class="member-note" role="status" aria-live="polite"></p>
 
+      ${
+        profile?.role === "admin"
+          ? `
+      <section class="member-panel" aria-labelledby="group-seed-title">
+        <div class="member-kicker">ADMIN SEEDING</div>
+        <h2 id="group-seed-title">Add SLTC players to a group</h2>
+        <p class="member-copy">Pick a group to see everyone who represented it in SLTC, across all seasons. Players with an account can be added straight away; players without one show as “No account yet” and can be added once they join.</p>
+        <div class="account-form">
+          <label><span>Group</span>
+            <select id="group-seed-select">
+              <option value="">Choose a group…</option>
+              ${groups
+                .map(
+                  (group) =>
+                    `<option value="${escapeHtml(group.group_id)}"${group.group_id === groupSeedSelectedId ? " selected" : ""}>${escapeHtml(group.name)}</option>`,
+                )
+                .join("")}
+            </select>
+          </label>
+        </div>
+        <div id="group-seed-results">
+          <p class="member-note">Choose a group to see its SLTC players.</p>
+        </div>
+      </section>`
+          : ""
+      }
+
       <div class="groups-sidebar">
           ${
             pendingIncoming.length
@@ -1345,7 +1373,112 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
     }
   };
 
+  const populateGroupSeedResults = async () => {
+    const select = page.querySelector("#group-seed-select");
+    const target = page.querySelector("#group-seed-results");
+    if (!select || !target) return;
+    const selectedGroupId = select.value || "";
+    groupSeedSelectedId = selectedGroupId || null;
+    if (!selectedGroupId) {
+      target.innerHTML = `<p class="member-note">Choose a group to see its SLTC players.</p>`;
+      return;
+    }
+    target.innerHTML = `<p class="member-note" role="status">Loading players…</p>`;
+    const [allGroups, standings, registered, members] = await Promise.all([
+      rpcData(supabase, "community_list_groups").catch(() => []),
+      rpcData(supabase, "community_sltc_team_standings").catch(() => []),
+      rpcData(supabase, "community_list_registered_members").catch(() => []),
+      rpcData(supabase, "community_list_group_members", {
+        target_group_id: selectedGroupId,
+      }).catch(() => []),
+    ]);
+    const selectedGroup = (allGroups || []).find(
+      (group) => group.group_id === selectedGroupId,
+    );
+    if (!selectedGroup) {
+      target.innerHTML = `<p class="member-error">That group could not be found.</p>`;
+      return;
+    }
+    const participantsByName = new Map();
+    for (const row of standings || []) {
+      if (
+        !(
+          row.group_id === selectedGroupId ||
+          row.team_name.trim().toLowerCase() ===
+            selectedGroup.name.trim().toLowerCase()
+        )
+      )
+        continue;
+      const names = [
+        ...(row.squad_points || []).map((player) => player.name),
+        ...(row.squad_names || []),
+      ];
+      for (const name of names) {
+        if (!name) continue;
+        const key = name.trim().toLowerCase();
+        if (!participantsByName.has(key)) {
+          participantsByName.set(key, { name, seasons: new Set() });
+        }
+        participantsByName.get(key).seasons.add(row.season);
+      }
+    }
+    if (!participantsByName.size) {
+      target.innerHTML = `<p class="member-copy">No SLTC players recorded for ${escapeHtml(selectedGroup.name)} yet.</p>`;
+      return;
+    }
+    const memberIds = new Set((members || []).map((member) => member.user_id));
+    const accountByPlayerKey = new Map();
+    const accountByDisplayName = new Map();
+    for (const account of registered || []) {
+      if (account.player_key) {
+        accountByPlayerKey.set(
+          account.player_key.trim().toLowerCase(),
+          account,
+        );
+      }
+      if (account.display_name) {
+        accountByDisplayName.set(
+          account.display_name.trim().toLowerCase(),
+          account,
+        );
+      }
+    }
+    const participants = [...participantsByName.entries()].sort(([a], [b]) =>
+      a.localeCompare(b),
+    );
+    target.innerHTML = `<ul class="group-member-list">${participants
+      .map(([key, participant]) => {
+        const account =
+          accountByPlayerKey.get(key) || accountByDisplayName.get(key);
+        const status =
+          account && memberIds.has(account.user_id)
+            ? `<span class="group-chip is-status">Member</span>`
+            : account
+              ? `<button type="button" class="button button-outline" data-group-seed-add="${escapeHtml(account.user_id)}">Add to group</button>`
+              : `<span class="group-chip">No account yet</span>`;
+        return `<li><span><strong>${escapeHtml(participant.name)}</strong><small>${escapeHtml([...participant.seasons].sort().join(" · "))}</small></span><span>${status}</span></li>`;
+      })
+      .join("")}</ul>`;
+  };
+
+  if (page.querySelector("#group-seed-select")?.value) {
+    void populateGroupSeedResults();
+  }
+
   page.addEventListener("click", async (event) => {
+    const seedAddButton = event.target.closest("[data-group-seed-add]");
+    if (seedAddButton && confirm("Add this player to the group?")) {
+      await run(
+        () =>
+          rpcData(supabase, "community_admin_add_group_member", {
+            target_group_id:
+              page.querySelector("#group-seed-select")?.value || null,
+            target_user_id: seedAddButton.dataset.groupSeedAdd,
+          }),
+        "Player added to the group.",
+      );
+      return;
+    }
     const blockedCreateButton = event.target.closest(
       "[data-create-group-blocked]",
     );
@@ -1536,6 +1669,10 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
   });
 
   page.addEventListener("change", async (event) => {
+    if (event.target.id === "group-seed-select") {
+      await populateGroupSeedResults();
+      return;
+    }
     const roleSelect = event.target.closest("[data-member-role-select]");
     if (!roleSelect) return;
     await run(
