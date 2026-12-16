@@ -976,16 +976,54 @@ export async function renderGroupProfilePage(supabase, profile) {
 
 async function renderGroupsList(supabase, profile) {
   await resetGroupEntered(supabase);
-  const [groups, myRequests, canCreate, standings] = await Promise.all([
-    rpcData(supabase, "community_list_groups"),
-    rpcData(supabase, "community_my_group_requests").catch(() => []),
-    supabase
-      .rpc("community_can_use", { ability: "create_group" })
-      .then(({ data }) => data === true)
-      .catch(() => false),
-    rpcData(supabase, "community_sltc_team_standings").catch(() => []),
-  ]);
+  const [groups, myRequests, canCreate, standings, progressionRules] =
+    await Promise.all([
+      rpcData(supabase, "community_list_groups"),
+      rpcData(supabase, "community_my_group_requests").catch(() => []),
+      supabase
+        .rpc("community_can_use", { ability: "create_group" })
+        .then(({ data }) => data === true)
+        .catch(() => false),
+      rpcData(supabase, "community_sltc_team_standings").catch(() => []),
+      rpcData(supabase, "community_list_progression_rules").catch(() => []),
+    ]);
+  const createGroupRule = (progressionRules || []).find(
+    (rule) => rule.ability_id === "create_group",
+  );
+  const createGroupMinLevel =
+    createGroupRule?.minimum_level != null
+      ? Number(createGroupRule.minimum_level)
+      : null;
+  const createGroupUnlockText =
+    createGroupMinLevel != null
+      ? `Creating a group unlocks at level ${createGroupMinLevel}.`
+      : "";
+  const createGroupUnlockNote =
+    createGroupMinLevel != null
+      ? `You unlock group creation at <strong>level ${createGroupMinLevel}</strong>. Until then, you can still apply to join any group.`
+      : `Group creation is locked at your current level. Until then, you can still apply to join any group.`;
+  const createGroupLevelMessage =
+    createGroupMinLevel != null
+      ? `Creating a group requires level ${createGroupMinLevel}.`
+      : `Creating a group requires a higher level.`;
 
+  const groupMemberNamesById = new Map();
+  await Promise.all(
+    groups.map(async (group) => {
+      const members = await rpcData(
+        supabase,
+        "community_list_group_members",
+        { target_group_id: group.group_id },
+      ).catch(() => []);
+      groupMemberNamesById.set(
+        group.group_id,
+        (members || [])
+          .map((member) => member.display_name)
+          .filter(Boolean)
+          .join(" "),
+      );
+    }),
+  );
 
   const groupsById = new Map(groups.map((group) => [group.group_id, group]));
   const pendingIncoming = myRequests.filter(
@@ -1013,8 +1051,13 @@ async function renderGroupsList(supabase, profile) {
     groups.map((group) => [group.name.trim().toLowerCase(), group]),
   );
   const groupTotals = new Map();
+  const groupSquadNamesById = new Map();
   const historicalTotals = new Map();
   for (const row of standings || []) {
+    const squadNames = [
+      ...(row.squad_points || []).map((player) => player.name),
+      ...(row.squad_names || []),
+    ].join(" ");
     const linkedGroup =
       (row.group_id
         ? groups.find((group) => group.group_id === row.group_id)
@@ -1026,6 +1069,12 @@ async function renderGroupsList(supabase, profile) {
         (groupTotals.get(linkedGroup.group_id) || 0) +
           Number(row.points || 0),
       );
+      if (squadNames) {
+        groupSquadNamesById.set(
+          linkedGroup.group_id,
+          `${groupSquadNamesById.get(linkedGroup.group_id) || ""} ${squadNames}`.trim(),
+        );
+      }
       continue;
     }
     const historicalKey = row.team_name.trim().toLowerCase();
@@ -1033,17 +1082,13 @@ async function renderGroupsList(supabase, profile) {
       historicalTotals.set(historicalKey, {
         name: row.team_name,
         points: 0,
-        searchText: "",
+        memberText: "",
       });
     }
     const historical = historicalTotals.get(historicalKey);
     historical.points += Number(row.points || 0);
-    const squadNames = [
-      ...(row.squad_points || []).map((player) => player.name),
-      ...(row.squad_names || []),
-    ].join(" ");
     if (squadNames) {
-      historical.searchText = `${historical.searchText} ${squadNames}`.trim();
+      historical.memberText = `${historical.memberText} ${squadNames}`.trim();
     }
   }
   const groupHighScores = [
@@ -1054,7 +1099,7 @@ async function renderGroupsList(supabase, profile) {
     ...[...historicalTotals.values()].map((historical) => ({
       group: null,
       historicalName: historical.name,
-      searchText: historical.searchText,
+      memberText: historical.memberText,
       points: historical.points,
     })),
   ].sort((a, b) => {
@@ -1074,11 +1119,19 @@ async function renderGroupsList(supabase, profile) {
             ${
               canCreate
                 ? `<button type="button" class="button button-primary" data-page-id="create-group">Create group</button>`
-                : ""
+                : `<button type="button" class="button button-primary" data-create-group-blocked="true" aria-disabled="true">Create group</button>`
             }
           </div>
-          <p class="member-copy">Squash groups inside the members area: form a group, invite players, plan in your group forum tab in Community, and enter Squash Levels Team Challenge events. Creating a group unlocks at level 10.</p>
-          <label class="groups-search"><span>Search groups</span><input id="group-search" type="search" placeholder="Name or keyword" /></label>
+          ${
+            canCreate
+              ? ""
+              : `<p id="create-group-level-note" class="member-error create-group-level-note" role="alert" hidden>${createGroupLevelMessage}</p>`
+          }
+          <p class="member-copy">Squash groups inside the members area: form a group, invite players, plan in your group forum tab in Community, and enter Squash Levels Team Challenge events. ${createGroupUnlockText}</p>
+          <div class="groups-search-split">
+            <label class="groups-search"><span>Search groups</span><input id="group-search" type="search" placeholder="Name or keyword" /></label>
+            <label class="groups-search"><span>Search group members</span><input id="group-member-search" type="search" placeholder="Person's name" /></label>
+          </div>
         </div>
       </header>
 
@@ -1103,11 +1156,14 @@ async function renderGroupsList(supabase, profile) {
               const displayName = entry.group
                 ? entry.group.name
                 : entry.historicalName;
-              const searchName = entry.group
+              const groupSearchName = entry.group
                 ? `${entry.group.name} ${entry.group.description || ""}`
-                : `${entry.historicalName} ${entry.searchText || ""}`;
+                : entry.historicalName;
+              const memberSearchName = entry.group
+                ? `${groupMemberNamesById.get(entry.group.group_id) || ""} ${groupSquadNamesById.get(entry.group.group_id) || ""}`
+                : entry.memberText || "";
               return `
-            <li class="sltc-team-row" data-group-standings-row="" data-group-standings-name="${escapeHtml(searchName.toLowerCase())}">
+            <li class="sltc-team-row" data-group-standings-row="" data-group-standings-name="${escapeHtml(groupSearchName.toLowerCase())}" data-group-standings-members="${escapeHtml(memberSearchName.toLowerCase())}">
               <span class="sltc-placement sltc-placement-${rank}">${rank}</span>
               <div class="sltc-team-main">
                 ${
@@ -1131,7 +1187,7 @@ async function renderGroupsList(supabase, profile) {
             .join("")}
         </ul>
         <p id="group-search-empty" class="member-copy" hidden>No groups match your search.</p>
-        <p class="member-note">Group points are the sum of its players' points on the scorecards (1 point per game won) — the group layer above the player leaderboard. Earlier-season groups are included too; they don't have a community group profile yet.</p>
+        <p class="member-note">Group points are the sum of its players' points on the scorecards (1 point per game won) — the group layer above the player leaderboard. Earlier-season groups are included too; they don't have a community group profile yet. Member search looks through each group's members and its SLTC players.</p>
       </section>`
           : ""
       }
@@ -1169,7 +1225,7 @@ async function renderGroupsList(supabase, profile) {
               ? ""
               : `
             <section class="member-panel">
-              <p class="member-copy">You unlock group creation at <strong>level 10</strong>. Until then, you can still apply to join any group.</p>
+              <p class="member-copy">${createGroupUnlockNote}</p>
             </section>`
           }
         </div>
@@ -1187,10 +1243,24 @@ export async function renderGroupsPage(supabase, profile) {
 }
 
 export async function renderCreateGroupPage(supabase, profile) {
-  const canCreate = await supabase
-    .rpc("community_can_use", { ability: "create_group" })
-    .then(({ data }) => data === true)
-    .catch(() => false);
+  const [canCreate, progressionRules] = await Promise.all([
+    supabase
+      .rpc("community_can_use", { ability: "create_group" })
+      .then(({ data }) => data === true)
+      .catch(() => false),
+    rpcData(supabase, "community_list_progression_rules").catch(() => []),
+  ]);
+  const createGroupRule = (progressionRules || []).find(
+    (rule) => rule.ability_id === "create_group",
+  );
+  const createGroupMinLevel =
+    createGroupRule?.minimum_level != null
+      ? Number(createGroupRule.minimum_level)
+      : null;
+  const createGroupUnlockNote =
+    createGroupMinLevel != null
+      ? `You unlock group creation at <strong>level ${createGroupMinLevel}</strong>. Until then, you can still apply to join any group from the Groups page.`
+      : `Group creation is locked at your current level. Until then, you can still apply to join any group from the Groups page.`;
 
   return `
     <section class="member-page groups-page create-group-page">
@@ -1218,7 +1288,7 @@ export async function renderCreateGroupPage(supabase, profile) {
             </section>`
           : `
             <section class="member-panel">
-              <p class="member-copy">You unlock group creation at <strong>level 10</strong>. Until then, you can still apply to join any group from the Groups page.</p>
+              <p class="member-copy">${createGroupUnlockNote}</p>
             </section>`
       }
     </section>
@@ -1253,6 +1323,14 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
   };
 
   page.addEventListener("click", async (event) => {
+    const blockedCreateButton = event.target.closest(
+      "[data-create-group-blocked]",
+    );
+    if (blockedCreateButton) {
+      const note = page.querySelector("#create-group-level-note");
+      if (note) note.hidden = false;
+      return;
+    }
     const flagDeleteButton = event.target.closest("[data-group-flag-delete]");
     if (
       flagDeleteButton &&
@@ -1449,14 +1527,31 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
   });
 
   page.addEventListener("input", (event) => {
-    if (event.target.id !== "group-search") return;
-    const query = event.target.value.trim().toLowerCase();
+    if (
+      event.target.id !== "group-search" &&
+      event.target.id !== "group-member-search"
+    )
+      return;
+    const groupQuery = (
+      page.querySelector("#group-search")?.value || ""
+    )
+      .trim()
+      .toLowerCase();
+    const memberQuery = (
+      page.querySelector("#group-member-search")?.value || ""
+    )
+      .trim()
+      .toLowerCase();
     let visible = 0;
     page.querySelectorAll("[data-group-standings-row]").forEach((row) => {
-      const matches =
-        !query || (row.dataset.groupStandingsName || "").includes(query);
-      row.hidden = !matches;
-      if (matches) visible++;
+      const matchesGroup =
+        !groupQuery ||
+        (row.dataset.groupStandingsName || "").includes(groupQuery);
+      const matchesMember =
+        !memberQuery ||
+        (row.dataset.groupStandingsMembers || "").includes(memberQuery);
+      row.hidden = !(matchesGroup && matchesMember);
+      if (!row.hidden) visible++;
     });
     const emptyNote = page.querySelector("#group-search-empty");
     if (emptyNote) emptyNote.hidden = visible > 0;

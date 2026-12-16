@@ -3931,6 +3931,18 @@ a.profile-friends-item:focus-visible {
   max-width: 640px;
 }
 
+.groups-search-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.groups-search-split .groups-search {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
 .groups-search {
   display: grid;
   gap: 4px;
@@ -3956,6 +3968,10 @@ a.profile-friends-item:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 14px;
+}
+
+.create-group-level-note {
+  margin-top: 8px;
 }
 
 .create-group-page .member-panel {
