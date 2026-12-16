@@ -3689,6 +3689,14 @@ a.profile-friends-item:focus-visible {
   border-top: 1px solid rgba(145, 162, 186, 0.18);
 }
 
+.group-highscores-list {
+  max-width: 640px;
+}
+
+.group-highscores-list .sltc-team-main {
+  flex: none;
+}
+
 .sltc-player-box small {
   color: #91a2ba;
   display: block;

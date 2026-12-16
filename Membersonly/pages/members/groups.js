@@ -1042,6 +1042,7 @@ async function renderGroupsList(supabase, profile) {
           <p class="member-eyebrow">GROUPS OF PLAYERS</p>
           <h1>Groups</h1>
           <p class="member-copy">Squash groups inside the members area: form a group, invite players, plan in your group forum tab in Community, and enter Squash Levels Team Challenge events. Creating a group unlocks at level 10.</p>
+          <label class="groups-search"><span>Search groups</span><input id="group-search" type="search" placeholder="Name or keyword" /></label>
         </div>
       </header>
 
@@ -1055,7 +1056,7 @@ async function renderGroupsList(supabase, profile) {
             <h2 id="group-highscores-title">Group high scores</h2>
           </div>
         </div>
-        <ul class="sltc-team-list">
+        <ul class="sltc-team-list group-highscores-list">
           ${groupHighScores
             .map((entry) => {
               const rank =
@@ -1070,6 +1071,13 @@ async function renderGroupsList(supabase, profile) {
                 <button type="button" class="group-card-title" data-group-profile-open="${escapeHtml(entry.group.group_id)}">${escapeHtml(entry.group.name)}</button>
               </div>
               <strong class="sltc-team-points">${Number(entry.points || 0).toLocaleString()} pts</strong>
+              ${
+                !entry.group.my_role && !entry.group.my_request_status
+                  ? `<button type="button" class="button button-outline" data-group-apply="${escapeHtml(entry.group.group_id)}">Apply to join</button>`
+                  : entry.group.my_request_status
+                    ? statusChip(entry.group)
+                    : ""
+              }
             </li>`;
             })
             .join("")}
@@ -1135,7 +1143,6 @@ async function renderGroupsList(supabase, profile) {
               <div class="member-kicker">LISTED GROUPS</div>
               <h2 id="all-groups-title">All groups</h2>
             </div>
-            <label class="groups-search"><span>Search groups</span><input id="group-search" type="search" placeholder="Name or keyword" /></label>
           </div>
           <p id="groups-status" class="member-note" role="status" aria-live="polite"></p>
           ${
