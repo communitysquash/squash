@@ -985,20 +985,7 @@ async function renderGroupsList(supabase, profile) {
       .catch(() => false),
     rpcData(supabase, "community_sltc_team_standings").catch(() => []),
   ]);
-  const standingsSeasons = [
-    ...new Set((standings || []).map((row) => row.season)),
-  ].sort((a, b) => b.localeCompare(a));
-  const standingsSquadText = (row) => {
-    if (Array.isArray(row.squad_points) && row.squad_points.length) {
-      return row.squad_points
-        .map(
-          (player) =>
-            `${player.name} ${player.points}${player.played != null ? `/${player.played}` : ""}${player.won != null ? `/${player.won} won` : ""}${player.weeks != null ? ` (${player.weeks} wk${player.weeks === 1 ? "" : "s"})` : ""}`,
-        )
-        .join(" · ");
-    }
-    return (row.squad_names || []).join(", ");
-  };
+
 
   const groupsById = new Map(groups.map((group) => [group.group_id, group]));
   const pendingIncoming = myRequests.filter(
@@ -1025,85 +1012,69 @@ async function renderGroupsList(supabase, profile) {
   const groupsByName = new Map(
     groups.map((group) => [group.name.trim().toLowerCase(), group]),
   );
-  const representedGroupIds = new Set(
-    (standings || []).map((row) => row.group_id).filter(Boolean),
-  );
-  const representedNames = new Set(
-    (standings || []).map((row) => row.team_name.trim().toLowerCase()),
-  );
-  const zeroPointGroups = groups.filter(
-    (group) =>
-      !representedGroupIds.has(group.group_id) &&
-      !representedNames.has(group.name.trim().toLowerCase()),
-  );
-  const highScoreRows = [
-    ...((standings || []).map((row) => ({ ...row, isZero: false }))),
-    ...zeroPointGroups.map((group) => ({
-      season: standingsSeasons[0] || "",
-      placement: null,
-      team_name: group.name,
-      group_id: group.group_id,
-      points: 0,
-      squad_names: [],
-      squad_points: [],
-      isZero: true,
-    })),
-  ];
+  const groupTotals = new Map();
+  for (const row of standings || []) {
+    const linkedGroup =
+      (row.group_id
+        ? groups.find((group) => group.group_id === row.group_id)
+        : null) ||
+      groupsByName.get(row.team_name.trim().toLowerCase());
+    if (!linkedGroup) continue;
+    groupTotals.set(
+      linkedGroup.group_id,
+      (groupTotals.get(linkedGroup.group_id) || 0) + Number(row.points || 0),
+    );
+  }
+  const groupHighScores = groups
+    .map((group) => ({
+      group,
+      points: groupTotals.get(group.group_id) || 0,
+    }))
+    .sort(
+      (a, b) =>
+        b.points - a.points || a.group.name.localeCompare(b.group.name),
+    );
 
   return `
     <section class="member-page groups-page">
       <header class="member-heading">
         <div>
-          <p class="member-eyebrow">TEAMS AND CLUBS OF PLAYERS</p>
+          <p class="member-eyebrow">GROUPS OF PLAYERS</p>
           <h1>Groups</h1>
-          <p class="member-copy">Squash groups inside the members area: form a team, invite players, plan in your group forum tab in Community, and enter Squash Levels Team Challenge events. Creating a group unlocks at level 10.</p>
-          <p><button type="button" class="button button-primary" data-page-id="sltc-enter-results">Enter SLTC results</button> <button type="button" class="button button-outline" data-page-id="sltc-scorecards">SLTC scorecards</button></p>
+          <p class="member-copy">Squash groups inside the members area: form a group, invite players, plan in your group forum tab in Community, and enter Squash Levels Team Challenge events. Creating a group unlocks at level 10.</p>
         </div>
       </header>
 
       ${
-        highScoreRows.length
+        groupHighScores.length
           ? `
       <section class="member-panel" aria-labelledby="group-highscores-title">
         <div class="sltc-team-headrow">
           <div>
-            <div class="member-kicker">TEAM HIGH SCORES</div>
-            <h2 id="group-highscores-title">SLTC team standings</h2>
-          </div>
-          <div class="points-graph-competitions" role="group" aria-label="SLTC season">
-            ${standingsSeasons
-              .map(
-                (season, index) =>
-                  `<button type="button" class="points-graph-pill${index === 0 ? " is-active" : ""}" data-group-standings-season="${escapeHtml(season)}">${escapeHtml(season)}</button>`,
-              )
-              .join("")}
+            <div class="member-kicker">GROUP HIGH SCORES</div>
+            <h2 id="group-highscores-title">Group high scores</h2>
           </div>
         </div>
         <ul class="sltc-team-list">
-          ${highScoreRows
-            .map((row) => {
-              const linkGroupId =
-                row.group_id ||
-                groupsByName.get(row.team_name.trim().toLowerCase())
-                  ?.group_id ||
-                "";
+          ${groupHighScores
+            .map((entry) => {
+              const rank =
+                1 +
+                groupHighScores.filter(
+                  (other) => other.points > entry.points,
+                ).length;
               return `
-            <li class="sltc-team-row" data-group-standings-row="${escapeHtml(row.season)}" data-group-standings-name="${escapeHtml(row.team_name.toLowerCase())}"${row.season !== standingsSeasons[0] ? " hidden" : ""}>
-              <span class="sltc-placement sltc-placement-${row.placement ?? "none"}">${row.placement ?? "—"}</span>
+            <li class="sltc-team-row" data-group-standings-row="" data-group-standings-name="${escapeHtml(entry.group.name.toLowerCase())}">
+              <span class="sltc-placement sltc-placement-${rank}">${rank}</span>
               <div class="sltc-team-main">
-                ${
-                  linkGroupId
-                    ? `<button type="button" class="group-card-title" data-group-profile-open="${escapeHtml(linkGroupId)}">${escapeHtml(row.team_name)}</button>`
-                    : `<button type="button" class="group-card-title" data-page-id="sltc-scorecards">${escapeHtml(row.team_name)}</button>`
-                }
-                <small>${row.isZero ? "No SLTC points yet" : escapeHtml(standingsSquadText(row))}</small>
+                <button type="button" class="group-card-title" data-group-profile-open="${escapeHtml(entry.group.group_id)}">${escapeHtml(entry.group.name)}</button>
               </div>
-              <strong class="sltc-team-points">${Number(row.points || 0).toLocaleString()} pts</strong>
+              <strong class="sltc-team-points">${Number(entry.points || 0).toLocaleString()} pts</strong>
             </li>`;
             })
             .join("")}
         </ul>
-        <p class="member-note">Team points are the sum of its players' points on the scorecards (1 point per game won).</p>
+        <p class="member-note">Group points are the sum of its players' points on the scorecards (1 point per game won) — the group layer above the player leaderboard.</p>
       </section>`
           : ""
       }
@@ -1323,28 +1294,6 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
           }),
         "Logo removed.",
       );
-      return;
-    }
-    const standingsPill = event.target.closest(
-      "[data-group-standings-season]",
-    );
-    if (standingsPill) {
-      const season = standingsPill.dataset.groupStandingsSeason;
-      page
-        .querySelectorAll("[data-group-standings-season]")
-        .forEach((candidate) =>
-          candidate.classList.toggle("is-active", candidate === standingsPill),
-        );
-      const query = (
-        page.querySelector("#group-search")?.value || ""
-      )
-        .trim()
-        .toLowerCase();
-      page.querySelectorAll("[data-group-standings-row]").forEach((row) => {
-        row.hidden = query
-          ? !(row.dataset.groupStandingsName || "").includes(query)
-          : row.dataset.groupStandingsRow !== season;
-      });
       return;
     }
     const tabButton = event.target.closest("[data-group-tab]");
