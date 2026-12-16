@@ -666,78 +666,17 @@ async function renderProfiles(supabase) {
 }
 
 async function renderSltcPage(supabase, rows, profile = null) {
-  let standings = [];
-  try {
-    const { data, error } = await supabase.rpc(
-      "community_sltc_team_standings",
-    );
-    if (!error) standings = data || [];
-  } catch {
-    standings = [];
-  }
-  const seasons = [...new Set(standings.map((row) => row.season))].sort(
-    (a, b) => b.localeCompare(a),
-  );
-  const squadText = (row) => {
-    if (Array.isArray(row.squad_points) && row.squad_points.length) {
-      return row.squad_points
-        .map(
-          (player) =>
-            `${player.name} ${player.points}${player.played != null ? `/${player.played}` : ""}${player.won != null ? `/${player.won} won` : ""}${player.weeks != null ? ` (${player.weeks} wk${player.weeks === 1 ? "" : "s"})` : ""}`,
-        )
-        .join(" · ");
-    }
-    return (row.squad_names || []).join(", ");
-  };
-  const teamSection = standings.length
-    ? `
-      <section class="member-panel sltc-team-panel" aria-labelledby="sltc-teams-title">
-        <div class="member-kicker">TEAM STANDINGS</div>
-        <div class="sltc-team-headrow">
-          <h2 id="sltc-teams-title">Teams</h2>
-          <div class="points-graph-competitions" role="group" aria-label="SLTC season">
-            ${seasons
-              .map(
-                (season, index) =>
-                  `<button type="button" class="points-graph-pill${index === 0 ? " is-active" : ""}" data-sltc-season="${escapeHtml(season)}">${escapeHtml(season)}</button>`,
-              )
-              .join("")}
-          </div>
-        </div>
-        <ul class="sltc-team-list">
-          ${standings
-            .map(
-              (row) => `
-            <li class="sltc-team-row" data-sltc-team-season="${escapeHtml(row.season)}"${row.season !== seasons[0] ? " hidden" : ""}>
-              <span class="sltc-placement sltc-placement-${row.placement ?? "none"}">${row.placement ?? "—"}</span>
-              <div class="sltc-team-main">
-                ${
-                  row.group_id
-                    ? `<button type="button" class="group-card-title" data-group-profile-open="${escapeHtml(row.group_id)}">${escapeHtml(row.team_name)}</button>`
-                    : `<strong>${escapeHtml(row.team_name)}</strong>`
-                }
-                <small>${escapeHtml(squadText(row))}</small>
-              </div>
-              <strong class="sltc-team-points">${formatPoints(row.points)} pts</strong>
-            </li>`,
-            )
-            .join("")}
-        </ul>
-      </section>`
-    : "";
-
   return `
     <section class="stats-results">
       <div class="stats-page-heading">
         <div>
           <p class="member-eyebrow">MEMBER STATS</p>
           <h1>Squash Levels Team Challenge</h1>
-          <p class="member-copy">Team results by season first, then every player's points below. Choose a season to narrow the team table.</p>
+          <p class="member-copy">Every player's points below. Team standings live on the Groups page.</p>
           ${profile ? `<p><button type="button" class="button button-primary" data-page-id="sltc-enter-results">Enter results</button> <button type="button" class="button button-outline" data-page-id="sltc-scorecards">View SLTC scorecards</button></p>` : ""}
         </div>
         <span class="stats-count">${rows.length.toLocaleString()} results</span>
       </div>
-      ${teamSection}
       <h2 class="sltc-player-heading">Player points</h2>
       ${renderCompetitionRows(rows, false, { heading: false })}
     </section>`;
