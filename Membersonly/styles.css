@@ -3391,7 +3391,6 @@ a.profile-friends-item:focus-visible {
   }
 }
 
-.groups-page .group-card-list,
 .groups-page .group-member-list,
 .groups-page .group-topic-list {
   display: grid;
@@ -3400,12 +3399,6 @@ a.profile-friends-item:focus-visible {
   list-style: none;
   margin: 0;
   padding: 0;
-}
-
-.groups-page .group-card {
-  border: 1px solid rgba(145, 162, 186, 0.18);
-  border-radius: 10px;
-  padding: 14px;
 }
 
 .groups-page .group-member-list li.is-online .friends-presence-dot {
@@ -3915,23 +3908,11 @@ a.profile-friends-item:focus-visible {
   font-size: 11px;
 }
 
-.groups-layout {
-  display: grid;
-  gap: 18px;
-}
-
 .groups-sidebar {
   align-content: start;
   display: grid;
   gap: 18px;
-}
-
-.groups-search-row {
-  align-items: end;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  justify-content: space-between;
+  max-width: 640px;
 }
 
 .groups-search {
@@ -4016,28 +3997,6 @@ a.profile-friends-item:focus-visible {
 @media (min-width: 700px) {
   .group-squad-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 981px) {
-  .groups-layout {
-    align-items: start;
-    grid-template-columns: 320px minmax(0, 1fr);
-  }
-
-  .groups-sidebar {
-    position: sticky;
-    top: 12px;
-  }
-
-  .groups-page .group-card-list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 980px) {
-  .groups-main-panel {
-    order: -1;
   }
 }
 
