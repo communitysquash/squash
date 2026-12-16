@@ -275,7 +275,10 @@ returns table (
   group_id uuid,
   player_key text,
   display_name text,
-  claimed_user_id uuid
+  claimed_user_id uuid,
+  level integer,
+  is_online boolean,
+  share_stats boolean
 )
 language plpgsql
 stable
@@ -292,17 +295,32 @@ begin
     seeded.group_id,
     seeded.player_key,
     coalesce(players.display_name, seeded.player_key),
-    (
-      select profile.user_id
-      from public.member_profiles as profile
-      where public.community_resolve_player_key(profile.player_key) =
-        seeded.player_key
-      order by profile.user_id
-      limit 1
-    )
+    claimed.user_id,
+    coalesce(summary.level, 1),
+    exists (
+      select 1
+      from public.community_presence as presence
+      where presence.last_seen_at >= now() - interval '15 minutes'
+        and (
+          presence.user_id = claimed.user_id
+          or presence.player_key = seeded.player_key
+        )
+    ),
+    coalesce(claimed.share_competition_stats, true)
   from public.community_group_players as seeded
   left join public.community_players as players
     on players.player_key = seeded.player_key
+  left join lateral (
+    select profile.user_id, profile.share_competition_stats
+    from public.member_profiles as profile
+    where public.community_resolve_player_key(profile.player_key) =
+      seeded.player_key
+    order by profile.user_id
+    limit 1
+  ) as claimed on true
+  left join public.player_summaries as summary
+    on public.community_resolve_player_key(summary.player_key) =
+      seeded.player_key
   order by seeded.group_id, lower(coalesce(players.display_name, seeded.player_key));
 end;
 $$;

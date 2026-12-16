@@ -700,6 +700,55 @@ export async function renderGroupProfilePage(supabase, profile) {
     ? `<span class="sltc-placement sltc-placement-${profileRank}" title="Ranked ${profileRank} in group high scores">${profileRank}</span>`
     : "";
 
+  const heroMembers = [
+    ...members.map((member) => ({
+      displayName: member.display_name || "Member",
+      playerKey: member.player_key || null,
+      level: Number(member.level ?? 1),
+      isOnline: Boolean(member.is_online),
+      isFriend: friendIdSet.has(member.user_id),
+      linkable: Boolean(member.share_stats && member.player_key),
+    })),
+    ...(seedPlayersRows || [])
+      .filter((seeded) => seeded.group_id === group.group_id)
+      .filter(
+        (seeded) =>
+          !(
+            seeded.claimed_user_id && memberIds.has(seeded.claimed_user_id)
+          ) &&
+          !directPlayerKeys.has((seeded.player_key || "").trim().toLowerCase()),
+      )
+      .map((seeded) => ({
+        displayName: seeded.display_name || seeded.player_key || "Player",
+        playerKey: seeded.player_key || null,
+        level: Number(seeded.level ?? 1),
+        isOnline: Boolean(seeded.is_online),
+        isFriend: Boolean(
+          seeded.claimed_user_id && friendIdSet.has(seeded.claimed_user_id),
+        ),
+        linkable: Boolean(
+          seeded.player_key && (!seeded.claimed_user_id || seeded.share_stats),
+        ),
+      })),
+  ].sort((a, b) => {
+    if (a.isFriend !== b.isFriend) return a.isFriend ? -1 : 1;
+    if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+    if (b.level !== a.level) return b.level - a.level;
+    return a.displayName.localeCompare(b.displayName);
+  });
+  const heroOnlineCount = heroMembers.filter((member) => member.isOnline).length;
+  const heroFriendCount = heroMembers.filter((member) => member.isFriend).length;
+  const heroMembersHtml = heroMembers
+    .map(
+      (member) => `
+        <li${member.isOnline ? ` class="is-online"` : ""}>
+          <span class="friends-presence-dot" aria-hidden="true"></span>
+          <span>${member.linkable && member.playerKey ? `<button type="button" class="group-member-link" data-player-profile-key="${escapeHtml(member.playerKey)}">${escapeHtml(member.displayName)}</button>` : `<strong>${escapeHtml(member.displayName)}</strong>`}</span>
+          ${levelBadgeHtml(member.level)}
+        </li>`,
+    )
+    .join("");
+
   const myMember = members.find((member) => member.user_id === profile?.user_id);
   const canEnterAnyScore = (events || []).some((event) =>
     canEnterScoresFor(event),
@@ -739,25 +788,22 @@ export async function renderGroupProfilePage(supabase, profile) {
               : ""
           }
         </div>
+        <div class="group-hero-notices">
+          <span class="group-chip${heroOnlineCount > 0 ? " is-online-now" : ""}">${heroOnlineCount} online now</span>
+          ${heroFriendCount ? `<span class="group-chip is-status">${heroFriendCount} friend${heroFriendCount === 1 ? "" : "s"}</span>` : ""}
+        </div>
+        ${
+          heroMembersHtml
+            ? `<div class="group-hero-members"><ul class="group-member-list">${heroMembersHtml}</ul></div>`
+            : ""
+        }
         ${group.description ? `<p class="member-copy">${escapeHtml(group.description)}</p>` : `<p class="member-copy">No description yet.</p>`}
         <div class="group-card-foot">
           <span class="group-chip">${Number(group.member_count || 0)} members</span>
           <span class="group-chip">Founded ${escapeHtml(formatDate(group.created_at))} · ${groupAgeDays} day${groupAgeDays === 1 ? "" : "s"} old</span>
-          ${onlineMemberCount ? `<span class="group-chip is-status">${onlineMemberCount} online now</span>` : ""}
-          ${friendMemberCount ? `<span class="group-chip is-status">${friendMemberCount} of your friends are members</span>` : ""}
-          ${nextSltcEvent ? `<span class="group-chip">Next SLTC: ${escapeHtml(nextSltcEvent.title)} · ${escapeHtml(formatDate(nextSltcEvent.starts_at))}</span>` : ""}
           ${group.my_role ? `<span class="group-chip is-status">You: ${escapeHtml(roleLabel(group.my_role))}</span>` : ""}
           <span class="member-note">Founded by ${founderMember?.share_stats && founderMember?.player_key ? `<button type="button" class="group-member-link" data-player-profile-key="${escapeHtml(founderMember.player_key)}">${escapeHtml(group.creator_name || "a member")}</button>` : escapeHtml(group.creator_name || "a member")}</span>
         </div>
-        ${
-          facepileMembers.length
-            ? `<div class="group-facepile" aria-hidden="true">${facepileMembers
-                .map(
-                  (member, index) => `<span class="group-facepile-avatar" style="background: ${["#1b79c9", "#b6df26", "#ff9f43", "#b388ff", "#ff6b9d", "#4dd0a6", "#ffd54f", "#90caf9"][index % 8]}" title="${escapeHtml(member.display_name || "Member")}">${escapeHtml(initials(member.display_name))}</span>`,
-                )
-                .join("")}${members.length > facepileMembers.length ? `<span class="group-facepile-avatar group-facepile-more">+${members.length - facepileMembers.length}</span>` : ""}</div>`
-            : ""
-        }
         ${isMember ? `<p class="member-note">Group discussion lives in <strong>Community → ${escapeHtml(group.name)}</strong>.</p>` : ""}
         ${
           !group.my_role
