@@ -163,9 +163,10 @@ hard-reload (Ctrl+F5) if something looks stale.
   truth (140), mirror alias fix (141 superseded by identical
   142 after a stale paste), player_team on match lines (143),
   per-stage compute from Sep 2026 with pre-Sep stages archived
-  untouched (144). Migrations applied through 144 verified
-  Dec 2026 (134 deleted, never applied); next new migration
-  is 145. Chat facts worth knowing:
+  untouched (144), SquashLevels feed support (145, created).
+  Migrations applied through 144 verified Dec 2026 (134
+  deleted, never applied); next new migration is 146. Chat
+  facts worth knowing:
   the drawer polls every 5s while open (drafts/cursor/scroll
   preserved); badges refresh in the background every 15s (`app.js`
   `startBadgeRefresh`) so indicators appear without a page reload
@@ -194,7 +195,13 @@ hard-reload (Ctrl+F5) if something looks stale.
   import no longer reads SLTC (`buildCompetitionImport` skips
   it; the import RPC preserves `sltc` rows) — old imported rows
   for Seasons 1–2 and July 2026 remain as history and keep
-  awarding as before. Dec 2026 bug hunts: all 61 live JS files
+  awarding as before. Sep 2026+ canonical matches are also
+  served to SquashLevels as a CSV results feed
+  (`community_sltc_results_feed` + Edge Function
+  `sltc-results-feed`, bearer token secret
+  `SQUASHLEVELS_FEED_TOKEN` set by Paul in the dashboard;
+  mirrors excluded via `mirror_of_id`, window filtered on
+  `updated_at`). Dec 2026 bug hunts: all 61 live JS files
   syntax-clean, every called RPC defined, every page link
   resolves, main-page crawl error-free; stats pages load only
   their own competition's rows. `docs/function-index.md`

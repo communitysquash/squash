@@ -119,5 +119,10 @@ entries close at the event start ("on the night").
    writes that stage's `sltc` Community Points rows; archived stages
    and their imported rows are never recomputed (the whole-season
    compute was dropped in 144). The spreadsheet import skips SLTC
-   and preserves its rows. Season 3 dates: 24 Jul 2026, 25 Sep 2026,
+   and preserves its rows. From Sep 2026, canonical matches are
+   also published to SquashLevels as a CSV results feed
+   (migration 145 + `sltc-results-feed` Edge Function, `?days=`
+   window on submitted/updated time) for SquashLevels to pull
+   and update player levels automatically. Season 3 dates:
+   24 Jul 2026, 25 Sep 2026,
    29 Jan 2027, 19 Mar 2027, 21 May 2027.
