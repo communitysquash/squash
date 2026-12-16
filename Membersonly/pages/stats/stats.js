@@ -823,6 +823,8 @@ async function renderSltcScorecardsPage(supabase, profile) {
                       ${summary}
                       <button type="button" class="button button-outline" data-scorecard-inline-toggle="${escapeHtml(game.match_score_id)}">Edit</button>
                       <span data-scorecard-inline-editor="${escapeHtml(game.match_score_id)}" hidden>
+                        <input data-scorecard-inline-player-name type="text" maxlength="120" value="${escapeHtml(game.player || "")}" aria-label="Player name" />
+                        <input data-scorecard-inline-opponent-name type="text" maxlength="120" value="${escapeHtml(game.opponent || "")}" aria-label="Opponent name" />
                         <select data-scorecard-inline-entry aria-label="Player 1 team">${(teamsForSelect || []).map((team) => `<option value="${escapeHtml(team.entry_id)}"${team.entry_id === game.entry_id ? " selected" : ""}>${escapeHtml(team.team_name || "Team")}</option>`).join("")}</select>
                         <input data-scorecard-inline-input type="text" value="${escapeHtml(formatSltcGameScores(game.games))}" placeholder="11-9, 8-11" aria-label="Game scores" />
                         <select data-scorecard-inline-opponent-entry aria-label="Opponent team"><option value="">Opponent team (keep)</option>${(teamsForSelect || []).map((team) => `<option value="${escapeHtml(team.entry_id)}"${team.entry_id === game.opponent_entry_id ? " selected" : ""}>${escapeHtml(team.team_name || "Team")}</option>`).join("")}</select>
@@ -1168,8 +1170,14 @@ export function connectSltcScorecardControls(supabase, onChange = () => {}) {
         "community_update_sltc_match_score",
         {
           target_match_score_id: Number(inlineSave.dataset.scorecardInlineSave),
-          new_player_name: inlineSave.dataset.playerName || "",
-          new_opponent_name: inlineSave.dataset.opponentName || "",
+          new_player_name:
+            item?.querySelector("[data-scorecard-inline-player-name]")?.value ||
+            inlineSave.dataset.playerName ||
+            "",
+          new_opponent_name:
+            item?.querySelector("[data-scorecard-inline-opponent-name]")?.value ||
+            inlineSave.dataset.opponentName ||
+            "",
           new_score_points: 0,
           new_player_won: null,
           new_games: games,
