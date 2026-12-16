@@ -1069,7 +1069,14 @@ async function renderGroupsList(supabase, profile) {
       <header class="member-heading">
         <div>
           <p class="member-eyebrow">GROUPS OF PLAYERS</p>
-          <h1>Groups</h1>
+          <div class="groups-title-row">
+            <h1>Groups</h1>
+            ${
+              canCreate
+                ? `<button type="button" class="button button-primary" data-page-id="create-group">Create group</button>`
+                : ""
+            }
+          </div>
           <p class="member-copy">Squash groups inside the members area: form a group, invite players, plan in your group forum tab in Community, and enter Squash Levels Team Challenge events. Creating a group unlocks at level 10.</p>
           <label class="groups-search"><span>Search groups</span><input id="group-search" type="search" placeholder="Name or keyword" /></label>
         </div>
@@ -1159,20 +1166,7 @@ async function renderGroupsList(supabase, profile) {
 
           ${
             canCreate
-              ? `
-            <section class="member-panel" aria-labelledby="create-group-title">
-              <details class="groups-create-details">
-                <summary>
-                  <span class="member-kicker">START SOMETHING</span>
-                  <span id="create-group-title" class="groups-create-summary-title">Create a group</span>
-                </summary>
-                <form id="group-create-form" class="account-form">
-                  <label><span>Group name</span><input name="name" type="text" minlength="3" maxlength="80" required /></label>
-                  <label><span>Description</span><textarea name="description" rows="3" maxlength="500"></textarea></label>
-                  <button type="submit" class="button button-primary">Create group</button>
-                </form>
-              </details>
-            </section>`
+              ? ""
               : `
             <section class="member-panel">
               <p class="member-copy">You unlock group creation at <strong>level 10</strong>. Until then, you can still apply to join any group.</p>
@@ -1190,6 +1184,45 @@ export async function renderGroupsPage(supabase, profile) {
   } catch (error) {
     return groupsErrorPanel(error);
   }
+}
+
+export async function renderCreateGroupPage(supabase, profile) {
+  const canCreate = await supabase
+    .rpc("community_can_use", { ability: "create_group" })
+    .then(({ data }) => data === true)
+    .catch(() => false);
+
+  return `
+    <section class="member-page groups-page create-group-page">
+      <button type="button" class="button button-outline" data-page-id="groups">← All groups</button>
+
+      <header class="member-heading">
+        <div>
+          <p class="member-eyebrow">START SOMETHING</p>
+          <h1>Create group</h1>
+          <p class="member-copy">Name your group and tell people what it's for. You can change the description later from the group's Manage tab.</p>
+        </div>
+      </header>
+
+      <p id="groups-status" class="member-note" role="status" aria-live="polite"></p>
+
+      ${
+        canCreate
+          ? `
+            <section class="member-panel" aria-label="Create a group">
+              <form id="group-create-form" class="account-form">
+                <label><span>Group name</span><input name="name" type="text" minlength="3" maxlength="80" required /></label>
+                <label><span>Description</span><textarea name="description" rows="3" maxlength="500"></textarea></label>
+                <button type="submit" class="button button-primary">Create group</button>
+              </form>
+            </section>`
+          : `
+            <section class="member-panel">
+              <p class="member-copy">You unlock group creation at <strong>level 10</strong>. Until then, you can still apply to join any group from the Groups page.</p>
+            </section>`
+      }
+    </section>
+  `;
 }
 
 export function connectGroupsControls(supabase, onChange = () => {}) {
@@ -1493,8 +1526,19 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
         null,
       );
       if (created) {
-        activeGroupId = created;
-        await onChange();
+        setActiveGroupProfile(created);
+        const targetPage = document.querySelector(".groups-page");
+        if (targetPage) {
+          const opener = document.createElement("button");
+          opener.type = "button";
+          opener.hidden = true;
+          opener.dataset.groupProfileOpen = created;
+          targetPage.append(opener);
+          opener.click();
+          opener.remove();
+        } else {
+          await onChange();
+        }
       }
       return;
     }

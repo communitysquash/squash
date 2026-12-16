@@ -406,7 +406,9 @@ async function renderContent() {
   }
   if (
     section.id === "members" &&
-    (page.id === "groups" || page.id === "group-profile")
+    (page.id === "groups" ||
+      page.id === "create-group" ||
+      page.id === "group-profile")
   ) {
     connectGroupsControls(supabase, async () => {
       await renderContent();

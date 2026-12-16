@@ -9,6 +9,7 @@ import {
 import {
   connectGroupsControls,
   getActiveGroupProfileId,
+  renderCreateGroupPage,
   renderGroupProfilePage,
   renderGroupsPage,
   resetGroupEntered,
@@ -35,6 +36,10 @@ export async function renderMemberPage(section, page, supabase, user, profile) {
 
   if (section.id === "members" && page.id === "groups") {
     return renderGroupsPage(supabase, profile);
+  }
+
+  if (section.id === "members" && page.id === "create-group") {
+    return renderCreateGroupPage(supabase, profile);
   }
 
   if (section.id === "members" && page.id === "group-profile") {

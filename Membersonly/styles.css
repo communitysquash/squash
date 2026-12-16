@@ -3951,20 +3951,15 @@ a.profile-friends-item:focus-visible {
   width: fit-content;
 }
 
-.groups-create-details summary {
-  cursor: pointer;
-  display: grid;
-  gap: 2px;
+.groups-title-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
 }
 
-.groups-create-summary-title {
-  font-family: Manrope, sans-serif;
-  font-size: 18px;
-  font-weight: 800;
-}
-
-.groups-create-details form {
-  margin-top: 12px;
+.create-group-page .member-panel {
+  max-width: 640px;
 }
 
 .group-card-title {
