@@ -236,7 +236,7 @@ export async function renderGroupProfilePage(supabase, profile) {
   const isGroupAdmin = ["owner", "admin"].includes(group.my_role) || profile?.role === "admin";
   const isMember = Boolean(group.my_role) || profile?.role === "admin";
 
-  const [members, pendingRequests, myRequests, friends, events, profileStats, sltcHistory, shouts, feed, canShout, standingsRows, allGroups] =
+  const [members, pendingRequests, myRequests, friends, events, profileStats, sltcHistory, shouts, feed, canShout, standingsRows, allGroups, seedPlayersRows] =
     await Promise.all([
       rpcData(supabase, "community_list_group_members", {
         target_group_id: activeGroupId,
@@ -271,6 +271,7 @@ export async function renderGroupProfilePage(supabase, profile) {
         .catch(() => false),
       rpcData(supabase, "community_sltc_team_standings").catch(() => []),
       rpcData(supabase, "community_list_groups").catch(() => []),
+      rpcData(supabase, "community_list_group_seed_players").catch(() => []),
     ]);
 
   events.sort(
@@ -400,7 +401,32 @@ export async function renderGroupProfilePage(supabase, profile) {
               <button type="button" class="button button-outline" data-member-transfer="${escapeHtml(member.user_id)}">Make owner</button>
             </span>` : ""}
         </li>`;
-  const membersHtml = members.map((member) => memberRow(member, false)).join("");
+  const directPlayerKeys = new Set(
+    members
+      .map((member) => (member.player_key || "").trim().toLowerCase())
+      .filter(Boolean),
+  );
+  const seededMembersHtml = (seedPlayersRows || [])
+    .filter((seeded) => seeded.group_id === activeGroupId)
+    .filter(
+      (seeded) =>
+        !(
+          seeded.claimed_user_id &&
+          memberIds.has(seeded.claimed_user_id)
+        ) &&
+        !directPlayerKeys.has((seeded.player_key || "").trim().toLowerCase()),
+    )
+    .map(
+      (seeded) => `
+        <li>
+          <span>${seeded.claimed_user_id && seeded.player_key ? `<button type="button" class="group-member-link" data-player-profile-key="${escapeHtml(seeded.player_key)}">${escapeHtml(seeded.display_name || seeded.player_key)}</button>` : `<strong>${escapeHtml(seeded.display_name || seeded.player_key)}</strong>`}
+          <small>${seeded.claimed_user_id ? "Member" : "Player profile · not claimed yet"}</small></span>
+        </li>`,
+    )
+    .join("");
+  const membersHtml =
+    members.map((member) => memberRow(member, false)).join("") +
+    seededMembersHtml;
   const manageMembersHtml = members
     .map((member) => memberRow(member, true))
     .join("");
@@ -1063,17 +1089,31 @@ export async function renderGroupProfilePage(supabase, profile) {
 
 async function renderGroupsList(supabase, profile) {
   await resetGroupEntered(supabase);
-  const [groups, myRequests, canCreate, standings, progressionRules] =
-    await Promise.all([
-      rpcData(supabase, "community_list_groups"),
-      rpcData(supabase, "community_my_group_requests").catch(() => []),
-      supabase
-        .rpc("community_can_use", { ability: "create_group" })
-        .then(({ data }) => data === true)
-        .catch(() => false),
-      rpcData(supabase, "community_sltc_team_standings").catch(() => []),
-      rpcData(supabase, "community_list_progression_rules").catch(() => []),
-    ]);
+  const [
+    groups,
+    myRequests,
+    canCreate,
+    standings,
+    progressionRules,
+    seedPlayers,
+  ] = await Promise.all([
+    rpcData(supabase, "community_list_groups"),
+    rpcData(supabase, "community_my_group_requests").catch(() => []),
+    supabase
+      .rpc("community_can_use", { ability: "create_group" })
+      .then(({ data }) => data === true)
+      .catch(() => false),
+    rpcData(supabase, "community_sltc_team_standings").catch(() => []),
+    rpcData(supabase, "community_list_progression_rules").catch(() => []),
+    rpcData(supabase, "community_list_group_seed_players").catch(() => []),
+  ]);
+  const seededNamesByGroupId = new Map();
+  for (const seeded of seedPlayers || []) {
+    seededNamesByGroupId.set(
+      seeded.group_id,
+      `${seededNamesByGroupId.get(seeded.group_id) || ""} ${seeded.display_name || seeded.player_key || ""}`.trim(),
+    );
+  }
   const createGroupRule = (progressionRules || []).find(
     (rule) => rule.ability_id === "create_group",
   );
@@ -1134,8 +1174,10 @@ async function renderGroupsList(supabase, profile) {
       : "";
   };
 
-  const { entries: groupHighScores, groupSquadNamesById } =
-    computeGroupHighScores(groups, standings);
+  const { entries: groupHighScores } = computeGroupHighScores(
+    groups,
+    standings,
+  );
 
   return `
     <section class="member-page groups-page">
@@ -1184,8 +1226,8 @@ async function renderGroupsList(supabase, profile) {
                 ? `${entry.group.name} ${entry.group.description || ""}`
                 : entry.historicalName;
               const memberSearchName = entry.group
-                ? `${groupMemberNamesById.get(entry.group.group_id) || ""} ${groupSquadNamesById.get(entry.group.group_id) || ""}`
-                : entry.memberText || "";
+                ? `${groupMemberNamesById.get(entry.group.group_id) || ""} ${seededNamesByGroupId.get(entry.group.group_id) || ""}`
+                : "";
               return `
             <li class="sltc-team-row" data-group-standings-row="" data-group-standings-name="${escapeHtml(groupSearchName.toLowerCase())}" data-group-standings-members="${escapeHtml(memberSearchName.toLowerCase())}">
               <span class="sltc-placement sltc-placement-${rank}">${rank}</span>
@@ -1211,7 +1253,7 @@ async function renderGroupsList(supabase, profile) {
             .join("")}
         </ul>
         <p id="group-search-empty" class="member-copy" hidden>No groups match your search.</p>
-        <p class="member-note">Group points are the sum of its players' points on the scorecards (1 point per game won) — the group layer above the player leaderboard. Earlier-season groups are included too; they don't have a community group profile yet. Member search looks through each group's members and its SLTC players.</p>
+        <p class="member-note">Group points are the sum of its players' points on the scorecards (1 point per game won) — the group layer above the player leaderboard. Earlier-season groups are included too; they don't have a community group profile yet. Member search looks through each group's members.</p>
       </section>`
           : ""
       }
@@ -1224,7 +1266,7 @@ async function renderGroupsList(supabase, profile) {
       <section class="member-panel" aria-labelledby="group-seed-title">
         <div class="member-kicker">ADMIN SEEDING</div>
         <h2 id="group-seed-title">Add SLTC players to a group</h2>
-        <p class="member-copy">Pick a group to see everyone who represented it in SLTC, across all seasons. Players with an account can be added straight away; players without one show as “No account yet” and can be added once they join.</p>
+        <p class="member-copy">Pick a group to see everyone who represented it in SLTC, across all seasons. Adding a player seeds the group with their profile — when they link that profile to their account, they start out in the group.</p>
         <div class="account-form">
           <label><span>Group</span>
             <select id="group-seed-select">
@@ -1384,14 +1426,18 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
       return;
     }
     target.innerHTML = `<p class="member-note" role="status">Loading players…</p>`;
-    const [allGroups, standings, registered, members] = await Promise.all([
-      rpcData(supabase, "community_list_groups").catch(() => []),
-      rpcData(supabase, "community_sltc_team_standings").catch(() => []),
-      rpcData(supabase, "community_list_registered_members").catch(() => []),
-      rpcData(supabase, "community_list_group_members", {
-        target_group_id: selectedGroupId,
-      }).catch(() => []),
-    ]);
+    const [allGroups, standings, registered, members, seedPlayers] =
+      await Promise.all([
+        rpcData(supabase, "community_list_groups").catch(() => []),
+        rpcData(supabase, "community_sltc_team_standings").catch(() => []),
+        rpcData(supabase, "community_list_registered_members").catch(() => []),
+        rpcData(supabase, "community_list_group_members", {
+          target_group_id: selectedGroupId,
+        }).catch(() => []),
+        rpcData(supabase, "community_list_group_seed_players").catch(
+          () => [],
+        ),
+      ]);
     const selectedGroup = (allGroups || []).find(
       (group) => group.group_id === selectedGroupId,
     );
@@ -1443,6 +1489,11 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
         );
       }
     }
+    const seededKeys = new Set(
+      (seedPlayers || [])
+        .filter((seeded) => seeded.group_id === selectedGroupId)
+        .map((seeded) => (seeded.player_key || "").trim().toLowerCase()),
+    );
     const participants = [...participantsByName.entries()].sort(([a], [b]) =>
       a.localeCompare(b),
     );
@@ -1450,12 +1501,17 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
       .map(([key, participant]) => {
         const account =
           accountByPlayerKey.get(key) || accountByDisplayName.get(key);
-        const status =
-          account && memberIds.has(account.user_id)
-            ? `<span class="group-chip is-status">Member</span>`
-            : account
-              ? `<button type="button" class="button button-outline" data-group-seed-add="${escapeHtml(account.user_id)}">Add to group</button>`
-              : `<span class="group-chip">No account yet</span>`;
+        const isSeeded =
+          seededKeys.has(key) ||
+          (account?.player_key &&
+            seededKeys.has(account.player_key.trim().toLowerCase()));
+        const isDirectMember =
+          account && memberIds.has(account.user_id);
+        const status = isDirectMember
+          ? `<span class="group-chip is-status">Member</span>`
+          : isSeeded
+            ? `${account ? `<span class="group-chip is-status">Member</span>` : `<span class="group-chip">Seeded</span>`} <button type="button" class="button button-outline" data-group-seed-remove-player="${escapeHtml(participant.name)}">Remove</button>`
+            : `<button type="button" class="button button-outline" data-group-seed-add-player="${escapeHtml(participant.name)}">Add to group</button>`;
         return `<li><span><strong>${escapeHtml(participant.name)}</strong><small>${escapeHtml([...participant.seasons].sort().join(" · "))}</small></span><span>${status}</span></li>`;
       })
       .join("")}</ul>`;
@@ -1466,16 +1522,34 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
   }
 
   page.addEventListener("click", async (event) => {
-    const seedAddButton = event.target.closest("[data-group-seed-add]");
-    if (seedAddButton && confirm("Add this player to the group?")) {
+    const seedAddPlayerButton = event.target.closest(
+      "[data-group-seed-add-player]",
+    );
+    if (seedAddPlayerButton && confirm("Add this player to the group?")) {
       await run(
         () =>
-          rpcData(supabase, "community_admin_add_group_member", {
+          rpcData(supabase, "community_admin_add_group_player", {
             target_group_id:
               page.querySelector("#group-seed-select")?.value || null,
-            target_user_id: seedAddButton.dataset.groupSeedAdd,
+            target_player_key: seedAddPlayerButton.dataset.groupSeedAddPlayer,
           }),
         "Player added to the group.",
+      );
+      return;
+    }
+    const seedRemovePlayerButton = event.target.closest(
+      "[data-group-seed-remove-player]",
+    );
+    if (seedRemovePlayerButton && confirm("Remove this player from the group?")) {
+      await run(
+        () =>
+          rpcData(supabase, "community_admin_remove_group_player", {
+            target_group_id:
+              page.querySelector("#group-seed-select")?.value || null,
+            target_player_key:
+              seedRemovePlayerButton.dataset.groupSeedRemovePlayer,
+          }),
+        "Player removed from the group.",
       );
       return;
     }
@@ -1703,18 +1777,32 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
       .trim()
       .toLowerCase();
     let visible = 0;
+    let memberMatches = 0;
     page.querySelectorAll("[data-group-standings-row]").forEach((row) => {
       const matchesGroup =
         !groupQuery ||
         (row.dataset.groupStandingsName || "").includes(groupQuery);
-      const matchesMember =
-        !memberQuery ||
-        (row.dataset.groupStandingsMembers || "").includes(memberQuery);
+      const memberDataset = row.dataset.groupStandingsMembers || "";
+      const matchesMember = !memberQuery || memberDataset.includes(memberQuery);
+      if (memberQuery && memberDataset.includes(memberQuery)) {
+        memberMatches++;
+      }
       row.hidden = !(matchesGroup && matchesMember);
       if (!row.hidden) visible++;
     });
     const emptyNote = page.querySelector("#group-search-empty");
-    if (emptyNote) emptyNote.hidden = visible > 0;
+    if (emptyNote) {
+      emptyNote.hidden = visible > 0;
+      if (!visible) {
+        const rawMemberQuery = (
+          page.querySelector("#group-member-search")?.value || ""
+        ).trim();
+        emptyNote.textContent =
+          memberQuery && !memberMatches
+            ? `${rawMemberQuery} isn't in a group.`
+            : "No groups match your search.";
+      }
+    }
   });
 
   page.addEventListener("submit", async (event) => {
