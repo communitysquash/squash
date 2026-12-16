@@ -1905,7 +1905,7 @@ export function connectSltcEnterResultsControls(supabase) {
             scoreBoxes[index + 1]?.focus();
             scoreBoxes[index + 1]?.select();
           }
-        }, 650);
+        }, box.value === "1" ? 850 : 450);
       }
     });
     box.addEventListener("keydown", (event) => {
