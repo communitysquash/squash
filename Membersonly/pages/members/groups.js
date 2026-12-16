@@ -116,6 +116,74 @@ function requestStatusLabel(request) {
     : `Application ${request.status}`;
 }
 
+function computeGroupHighScores(groups, standings) {
+  const groupsByName = new Map(
+    (groups || []).map((group) => [group.name.trim().toLowerCase(), group]),
+  );
+  const groupTotals = new Map();
+  const groupSquadNamesById = new Map();
+  const historicalTotals = new Map();
+  for (const row of standings || []) {
+    const squadNames = [
+      ...(row.squad_points || []).map((player) => player.name),
+      ...(row.squad_names || []),
+    ].join(" ");
+    const linkedGroup =
+      (row.group_id
+        ? (groups || []).find((group) => group.group_id === row.group_id)
+        : null) || groupsByName.get(row.team_name.trim().toLowerCase());
+    if (linkedGroup) {
+      groupTotals.set(
+        linkedGroup.group_id,
+        (groupTotals.get(linkedGroup.group_id) || 0) +
+          Number(row.points || 0),
+      );
+      if (squadNames) {
+        groupSquadNamesById.set(
+          linkedGroup.group_id,
+          `${groupSquadNamesById.get(linkedGroup.group_id) || ""} ${squadNames}`.trim(),
+        );
+      }
+      continue;
+    }
+    const historicalKey = row.team_name.trim().toLowerCase();
+    if (!historicalTotals.has(historicalKey)) {
+      historicalTotals.set(historicalKey, {
+        name: row.team_name,
+        points: 0,
+        memberText: "",
+      });
+    }
+    const historical = historicalTotals.get(historicalKey);
+    historical.points += Number(row.points || 0);
+    if (squadNames) {
+      historical.memberText = `${historical.memberText} ${squadNames}`.trim();
+    }
+  }
+  const entries = [
+    ...(groups || []).map((group) => ({
+      group,
+      points: groupTotals.get(group.group_id) || 0,
+    })),
+    ...[...historicalTotals.values()].map((historical) => ({
+      group: null,
+      historicalName: historical.name,
+      memberText: historical.memberText,
+      points: historical.points,
+    })),
+  ].sort((a, b) => {
+    if (b.points !== a.points) return b.points - a.points;
+    return (a.group?.name || a.historicalName || "").localeCompare(
+      b.group?.name || b.historicalName || "",
+    );
+  });
+  for (const entry of entries) {
+    entry.rank =
+      1 + entries.filter((other) => other.points > entry.points).length;
+  }
+  return { entries, groupSquadNamesById };
+}
+
 export async function renderGroupProfilePage(supabase, profile) {
   const groupRows = await rpcData(supabase, "community_get_group", {
     target_group_id: activeGroupId,
@@ -167,7 +235,7 @@ export async function renderGroupProfilePage(supabase, profile) {
   const isGroupAdmin = ["owner", "admin"].includes(group.my_role) || profile?.role === "admin";
   const isMember = Boolean(group.my_role) || profile?.role === "admin";
 
-  const [members, pendingRequests, myRequests, friends, events, profileStats, sltcHistory, shouts, feed, canShout] =
+  const [members, pendingRequests, myRequests, friends, events, profileStats, sltcHistory, shouts, feed, canShout, standingsRows, allGroups] =
     await Promise.all([
       rpcData(supabase, "community_list_group_members", {
         target_group_id: activeGroupId,
@@ -200,16 +268,15 @@ export async function renderGroupProfilePage(supabase, profile) {
         .rpc("community_can_use", { ability: "leave_profile_shout" })
         .then(({ data }) => data === true)
         .catch(() => false),
+      rpcData(supabase, "community_sltc_team_standings").catch(() => []),
+      rpcData(supabase, "community_list_groups").catch(() => []),
     ]);
 
   events.sort(
     (a, b) => new Date(a.starts_at) - new Date(b.starts_at),
   );
 
-  const allGroupsForAdmin =
-    profile?.role === "admin"
-      ? await rpcData(supabase, "community_list_groups").catch(() => [])
-      : [];
+  const allGroupsForAdmin = profile?.role === "admin" ? allGroups : [];
   const adminGroupOptions = (allGroupsForAdmin || [])
     .map(
       (adminGroup) =>
@@ -596,6 +663,16 @@ export async function renderGroupProfilePage(supabase, profile) {
         }
       </section>`;
 
+  const profileRankEntry = standingsRows?.length
+    ? computeGroupHighScores(allGroups, standingsRows).entries.find(
+        (entry) => entry.group?.group_id === group.group_id,
+      )
+    : null;
+  const profileRank = profileRankEntry?.rank ?? null;
+  const rankCircleHtml = profileRank
+    ? `<span class="sltc-placement sltc-placement-${profileRank}" title="Ranked ${profileRank} in group high scores">${profileRank}</span>`
+    : "";
+
   const myMember = members.find((member) => member.user_id === profile?.user_id);
   const canEnterAnyScore = (events || []).some((event) =>
     canEnterScoresFor(event),
@@ -626,7 +703,15 @@ export async function renderGroupProfilePage(supabase, profile) {
           ${logoUrl ? `<img class="group-hero-logo" src="${escapeHtml(logoUrl)}" alt="" />` : ""}
           <div class="group-hero-main">
         <div class="member-kicker">GROUP PROFILE</div>
-        <h1>${escapeHtml(group.name)}</h1>
+        <div class="group-hero-title-row">
+          ${rankCircleHtml}
+          <h1>${escapeHtml(group.name)}</h1>
+          ${
+            !group.my_role && !myPending.length
+              ? `<button type="button" class="button button-outline" data-group-apply="${escapeHtml(group.group_id)}">Apply to join</button>`
+              : ""
+          }
+        </div>
         ${group.description ? `<p class="member-copy">${escapeHtml(group.description)}</p>` : `<p class="member-copy">No description yet.</p>`}
         <div class="group-card-foot">
           <span class="group-chip">${Number(group.member_count || 0)} members</span>
@@ -662,7 +747,7 @@ export async function renderGroupProfilePage(supabase, profile) {
                       }`,
                   )
                   .join("")
-              : `<button type="button" class="button button-primary" data-group-apply="${escapeHtml(group.group_id)}">Apply to join</button>`
+              : ""
             : group.my_role === "owner"
               ? `<button type="button" class="button button-primary" data-group-enter>Enter group</button>`
               : `<button type="button" class="button button-primary" data-group-enter>Enter group</button>`
@@ -694,6 +779,7 @@ export async function renderGroupProfilePage(supabase, profile) {
         groupEntered
           ? `
       <div class="group-enter-strip">
+        ${rankCircleHtml}
         <strong>${escapeHtml(group.name)}</strong>
         <button type="button" class="button button-outline" data-group-exit>← Public profile</button>
       </div>
@@ -1047,67 +1133,8 @@ async function renderGroupsList(supabase, profile) {
       : "";
   };
 
-  const groupsByName = new Map(
-    groups.map((group) => [group.name.trim().toLowerCase(), group]),
-  );
-  const groupTotals = new Map();
-  const groupSquadNamesById = new Map();
-  const historicalTotals = new Map();
-  for (const row of standings || []) {
-    const squadNames = [
-      ...(row.squad_points || []).map((player) => player.name),
-      ...(row.squad_names || []),
-    ].join(" ");
-    const linkedGroup =
-      (row.group_id
-        ? groups.find((group) => group.group_id === row.group_id)
-        : null) ||
-      groupsByName.get(row.team_name.trim().toLowerCase());
-    if (linkedGroup) {
-      groupTotals.set(
-        linkedGroup.group_id,
-        (groupTotals.get(linkedGroup.group_id) || 0) +
-          Number(row.points || 0),
-      );
-      if (squadNames) {
-        groupSquadNamesById.set(
-          linkedGroup.group_id,
-          `${groupSquadNamesById.get(linkedGroup.group_id) || ""} ${squadNames}`.trim(),
-        );
-      }
-      continue;
-    }
-    const historicalKey = row.team_name.trim().toLowerCase();
-    if (!historicalTotals.has(historicalKey)) {
-      historicalTotals.set(historicalKey, {
-        name: row.team_name,
-        points: 0,
-        memberText: "",
-      });
-    }
-    const historical = historicalTotals.get(historicalKey);
-    historical.points += Number(row.points || 0);
-    if (squadNames) {
-      historical.memberText = `${historical.memberText} ${squadNames}`.trim();
-    }
-  }
-  const groupHighScores = [
-    ...groups.map((group) => ({
-      group,
-      points: groupTotals.get(group.group_id) || 0,
-    })),
-    ...[...historicalTotals.values()].map((historical) => ({
-      group: null,
-      historicalName: historical.name,
-      memberText: historical.memberText,
-      points: historical.points,
-    })),
-  ].sort((a, b) => {
-    if (b.points !== a.points) return b.points - a.points;
-    return (a.group?.name || a.historicalName || "").localeCompare(
-      b.group?.name || b.historicalName || "",
-    );
-  });
+  const { entries: groupHighScores, groupSquadNamesById } =
+    computeGroupHighScores(groups, standings);
 
   return `
     <section class="member-page groups-page">
@@ -1148,11 +1175,7 @@ async function renderGroupsList(supabase, profile) {
         <ul class="sltc-team-list group-highscores-list">
           ${groupHighScores
             .map((entry) => {
-              const rank =
-                1 +
-                groupHighScores.filter(
-                  (other) => other.points > entry.points,
-                ).length;
+              const rank = entry.rank;
               const displayName = entry.group
                 ? entry.group.name
                 : entry.historicalName;

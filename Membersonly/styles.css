@@ -3831,6 +3831,18 @@ a.profile-friends-item:focus-visible {
   min-width: 0;
 }
 
+.group-hero-title-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.group-hero-title-row [data-group-apply] {
+  flex: none;
+  margin-left: auto;
+}
+
 .group-hero-logo {
   border: 1px solid rgba(145, 162, 186, 0.35);
   border-radius: 16px;
