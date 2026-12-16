@@ -346,22 +346,37 @@ export async function renderGroupProfilePage(supabase, profile) {
       if (bTime == null) return -1;
       return aTime - bTime;
     });
-  const sltcResults = (sltcHistory || []).filter(
-    (entry) =>
-      entry.placement != null || entry.points != null || entry.event_id == null,
-  );
-  const sltcTotalPoints = sltcResults.reduce(
-    (total, entry) => total + Number(entry.points || 0),
+  const ordinalPosition = (position) => {
+    const suffixes = ["th", "st", "nd", "rd"];
+    const remainder = Number(position) % 100;
+    return `${position}${suffixes[(remainder - 20) % 10] || suffixes[remainder] || suffixes[0]}`;
+  };
+  const sltcSeasonResults = (standingsRows || [])
+    .filter(
+      (row) =>
+        row.group_id === group.group_id ||
+        row.team_name.trim().toLowerCase() ===
+          group.name.trim().toLowerCase(),
+    )
+    .sort((a, b) =>
+      String(a.season).localeCompare(String(b.season), undefined, {
+        numeric: true,
+      }),
+    );
+  const sltcTotalPoints = sltcSeasonResults.reduce(
+    (total, row) => total + Number(row.points || 0),
     0,
   );
-  const sltcBestPlacement = sltcResults.reduce(
-    (best, entry) =>
-      entry.placement != null
-        ? Math.min(best ?? entry.placement, entry.placement)
+  const sltcBestPlacement = sltcSeasonResults.reduce(
+    (best, row) =>
+      row.placement != null
+        ? Math.min(best ?? row.placement, row.placement)
         : best,
     null,
   );
-  const sltcWins = sltcResults.filter((entry) => entry.placement === 1).length;
+  const sltcWins = sltcSeasonResults.filter(
+    (row) => row.placement === 1,
+  ).length;
 
   const myPending = myRequests.filter(
     (request) =>
@@ -1106,25 +1121,24 @@ export async function renderGroupProfilePage(supabase, profile) {
       }
 
       ${
-        !groupEntered && sltcResults.length
+        !groupEntered && sltcSeasonResults.length
           ? `
       <section class="member-panel" aria-labelledby="group-sltc-record-title">
         <div class="member-kicker">SLTC RECORD</div>
         <h2 id="group-sltc-record-title">Squash Levels Team Challenge</h2>
         <div class="group-card-foot">
-          <span class="group-chip">${sltcResults.length} season${sltcResults.length === 1 ? "" : "s"} recorded</span>
+          <span class="group-chip">${sltcSeasonResults.length} season${sltcSeasonResults.length === 1 ? "" : "s"} recorded</span>
           <span class="group-chip is-status">${sltcTotalPoints.toLocaleString()} pts all-time</span>
           ${sltcBestPlacement ? `<span class="group-chip">Best finish: #${escapeHtml(sltcBestPlacement)}</span>` : ""}
           ${sltcWins ? `<span class="group-chip is-status">${sltcWins} title${sltcWins === 1 ? "" : "s"}</span>` : ""}
         </div>
         <ul class="group-member-list">
-          ${sltcResults
+          ${sltcSeasonResults
             .map(
-              (entry) => `
+              (row) => `
             <li>
-              <span class="sltc-placement sltc-placement-${entry.placement ?? "none"}">${entry.placement ?? "—"}</span>
-              <span><strong>${escapeHtml(entry.title)}</strong>
-              <small>${entry.points != null ? `${escapeHtml(Number(entry.points).toLocaleString())} pts · ` : ""}${(entry.squad_names || []).map(escapeHtml).join(", ")}</small></span>
+              <span><strong>${escapeHtml(row.season)}</strong> – ${row.placement != null ? ordinalPosition(row.placement) : "—"}</span>
+              <span>${Number(row.points || 0).toLocaleString()} pts</span>
             </li>`,
             )
             .join("")}
