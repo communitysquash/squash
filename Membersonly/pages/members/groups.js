@@ -1,5 +1,9 @@
 import { escapeHtml, initials } from "../../../shared/html.js";
 import { levelBadgeHtml } from "../../elements/friends-drawer.js";
+import {
+  connectSltcEnterResultsControls,
+  renderSltcEnterResultsPage,
+} from "../stats/stats.js";
 import { getAvatarUrl } from "./avatars.js";
 
 let activeGroupId = null;
@@ -74,6 +78,15 @@ function formatDate(value) {
   return Number.isNaN(date.getTime())
     ? "Date unavailable"
     : date.toLocaleDateString([], { dateStyle: "medium" });
+}
+
+function formatStageDate(value) {
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "2-digit",
+    timeZone: "Europe/London",
+  }).format(new Date(value));
 }
 
 function formatDateTime(value) {
@@ -236,7 +249,7 @@ export async function renderGroupProfilePage(supabase, profile) {
   const isGroupAdmin = ["owner", "admin"].includes(group.my_role) || profile?.role === "admin";
   const isMember = Boolean(group.my_role) || profile?.role === "admin";
 
-  const [members, pendingRequests, myRequests, friends, events, profileStats, sltcHistory, shouts, feed, canShout, standingsRows, allGroups, seedPlayersRows] =
+  const [members, pendingRequests, myRequests, friends, events, profileStats, sltcHistory, shouts, feed, canShout, standingsRows, allGroups, seedPlayersRows, scorecardRows] =
     await Promise.all([
       rpcData(supabase, "community_list_group_members", {
         target_group_id: activeGroupId,
@@ -272,6 +285,7 @@ export async function renderGroupProfilePage(supabase, profile) {
       rpcData(supabase, "community_sltc_team_standings").catch(() => []),
       rpcData(supabase, "community_list_groups").catch(() => []),
       rpcData(supabase, "community_list_group_seed_players").catch(() => []),
+      rpcData(supabase, "community_sltc_scorecards").catch(() => []),
     ]);
 
   events.sort(
@@ -535,20 +549,6 @@ export async function renderGroupProfilePage(supabase, profile) {
                 .join("")
             : `<p class="member-copy">No upcoming SLTC events are open for entry.</p>`
         }
-        ${
-          pastSltcHistory.length
-            ? `<h3 class="group-sltc-history-title">SLTC history</h3><ul class="group-member-list">${pastSltcHistory
-                .map(
-                  (entry) => `
-                    <li>
-                      <span class="sltc-placement sltc-placement-${entry.placement ?? "none"}">${entry.placement ?? "—"}</span>
-                      <span><strong>${escapeHtml(entry.title)}</strong>
-                      <small>${entry.starts_at ? `${escapeHtml(formatDate(entry.starts_at))} · ` : ""}${entry.points != null ? `${escapeHtml(Number(entry.points).toLocaleString())} pts · ` : ""}${entry.entered ? `Entered by ${escapeHtml(entry.entered_by_name || "a group admin")} on ${entry.entered_at ? escapeHtml(formatDate(entry.entered_at)) : "the night"}: ${(entry.squad_names || []).map(escapeHtml).join(", ")}` : "Not entered"}</small></span>
-                    </li>`,
-                )
-                .join("")}</ul>`
-            : ""
-        }
       </section>`;
 
   const scoreWindowOpen = (event) => {
@@ -595,6 +595,29 @@ export async function renderGroupProfilePage(supabase, profile) {
         new Date(bEvent?.starts_at || b.starts_at || 0)
       );
     });
+
+  const enteredStageTabs = enteredSltcHistory
+    .map((entry) => {
+      const event = (events || []).find(
+        (candidate) => candidate.event_id === entry.event_id,
+      );
+      return event ? { event, entry } : null;
+    })
+    .filter(Boolean);
+  const activeStageTab = groupEntered && groupProfileTab?.startsWith("stage-")
+    ? enteredStageTabs.find(
+        (tab) => tab.event.event_id === groupProfileTab.slice("stage-".length),
+      )
+    : null;
+  const stageHtml = activeStageTab
+    ? `
+      <section class="member-panel" aria-labelledby="group-stage-title">
+        <div class="member-kicker">SLTC STAGE</div>
+        <h2 id="group-stage-title">${escapeHtml(formatStageDate(activeStageTab.event.starts_at))}</h2>
+        <p class="member-copy">Entered squad: <strong>${(activeStageTab.entry.squad_names || []).map(escapeHtml).join(", ")}</strong></p>
+        ${await renderSltcEnterResultsPage(supabase, profile, activeStageTab.event.event_id)}
+      </section>`
+    : "";
 
   const sltcScoresHtml = !isMember && profile?.role !== "admin"
     ? ""
@@ -764,6 +787,120 @@ export async function renderGroupProfilePage(supabase, profile) {
     )
     .join("");
 
+  const sltcPointsByPlayerName = new Map();
+  for (const row of standingsRows || []) {
+    if (
+      !(
+        row.group_id === group.group_id ||
+        row.team_name.trim().toLowerCase() ===
+          group.name.trim().toLowerCase()
+      )
+    )
+      continue;
+    for (const player of row.squad_points || []) {
+      if (!player?.name) continue;
+      const key = player.name.trim().toLowerCase();
+      sltcPointsByPlayerName.set(
+        key,
+        (sltcPointsByPlayerName.get(key) || 0) + Number(player.points || 0),
+      );
+    }
+  }
+  const insideMembersHtml = [...heroMembers]
+    .map((member) => ({
+      ...member,
+      sltcPoints:
+        sltcPointsByPlayerName.get(member.displayName.trim().toLowerCase()) ||
+        0,
+    }))
+    .sort((a, b) => {
+      if (b.sltcPoints !== a.sltcPoints) return b.sltcPoints - a.sltcPoints;
+      if (a.isFriend !== b.isFriend) return a.isFriend ? -1 : 1;
+      if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+      if (b.level !== a.level) return b.level - a.level;
+      return a.displayName.localeCompare(b.displayName);
+    })
+    .map(
+      (member) => `
+        <li${member.isOnline ? ` class="is-online"` : ""}>
+          <span class="friends-presence-dot" aria-hidden="true"></span>
+          <span>${member.linkable && member.playerKey ? `<button type="button" class="group-member-link" data-player-profile-key="${escapeHtml(member.playerKey)}">${escapeHtml(member.displayName)}</button>` : `<strong>${escapeHtml(member.displayName)}</strong>`}</span>
+          ${levelBadgeHtml(member.level)}
+          <span class="group-chip">${member.sltcPoints.toLocaleString()} pts</span>
+        </li>`,
+    )
+    .join("");
+
+  const groupPointsFeedItems = (() => {
+    const cards = [...(scorecardRows || [])].sort(
+      (a, b) => new Date(a.starts_at) - new Date(b.starts_at),
+    );
+    const allTimeByKey = new Map();
+    for (const entry of computeGroupHighScores(allGroups, standingsRows)
+      .entries) {
+      const key = entry.group
+        ? entry.group.group_id
+        : `name:${entry.historicalName.toLowerCase()}`;
+      allTimeByKey.set(key, Number(entry.points || 0));
+    }
+    const cumulativeByKey = new Map(allTimeByKey);
+    for (const card of cards) {
+      for (const team of card.teams || []) {
+        const key = team.group_id || `name:${team.team_name.toLowerCase()}`;
+        cumulativeByKey.set(
+          key,
+          (cumulativeByKey.get(key) || 0) - Number(team.points || 0),
+        );
+      }
+    }
+    const rankForKey = (key) => {
+      const points = cumulativeByKey.get(key) || 0;
+      return (
+        1 +
+        [...cumulativeByKey.values()].filter((value) => value > points)
+          .length
+      );
+    };
+    const groupKey = group.group_id;
+    const items = [];
+    for (const card of cards) {
+      const team = (card.teams || []).find(
+        (candidate) =>
+          candidate.group_id === group.group_id ||
+          candidate.team_name.trim().toLowerCase() ===
+            group.name.trim().toLowerCase(),
+      );
+      if (!team) continue;
+      const rankBefore = rankForKey(groupKey);
+      for (const candidate of card.teams || []) {
+        const key =
+          candidate.group_id || `name:${candidate.team_name.toLowerCase()}`;
+        cumulativeByKey.set(
+          key,
+          (cumulativeByKey.get(key) || 0) + Number(candidate.points || 0),
+        );
+      }
+      const rankAfter = rankForKey(groupKey);
+      const rankText =
+        rankAfter !== rankBefore
+          ? ` · ${group.name} ${ordinalPosition(rankBefore)} → ${ordinalPosition(rankAfter)}`
+          : "";
+      for (const player of team.players || []) {
+        if (!player?.name || !Number(player.points || 0)) continue;
+        items.push({
+          kind: "sltc",
+          actor_name: player.name,
+          detail: `earned ${Number(player.points).toLocaleString()} pts for ${group.name}${rankText}`,
+          created_at: card.starts_at,
+        });
+      }
+    }
+    return items;
+  })();
+  const overviewFeedItems = [...(feed || []), ...groupPointsFeedItems]
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+    .slice(0, 20);
+
   const myMember = members.find((member) => member.user_id === profile?.user_id);
   const canEnterAnyScore = (events || []).some((event) =>
     canEnterScoresFor(event),
@@ -818,6 +955,11 @@ export async function renderGroupProfilePage(supabase, profile) {
           <span class="group-chip">Owner: ${founderMember?.share_stats && founderMember?.player_key ? `<button type="button" class="group-member-link" data-player-profile-key="${escapeHtml(founderMember.player_key)}">${escapeHtml(founderMember.display_name || group.creator_name || "a member")}</button>` : escapeHtml(founderMember?.display_name || group.creator_name || "a member")}</span>
         </div>
         ${group.description ? `<p class="member-copy">${escapeHtml(group.description)}</p>` : `<p class="member-copy">No description yet.</p>`}
+        ${
+          group.welcome_message
+            ? `<div class="group-welcome"><div class="member-kicker">WELCOME</div><p class="member-copy group-welcome-text">${escapeHtml(group.welcome_message)}</p></div>`
+            : ""
+        }
         ${
           heroMembersHtml
             ? `<div class="group-hero-members"><ul class="group-member-list">${heroMembersHtml}</ul></div>`
@@ -880,9 +1022,20 @@ export async function renderGroupProfilePage(supabase, profile) {
       <nav class="points-anchor-nav groups-anchor-nav" aria-label="Group profile sections">
         ${tabButton("overview", "Overview")}
         ${tabButton("members", "Members")}
-        ${tabButton("activity", "Activity")}
         ${isMember || profile?.role === "admin" ? tabButton("sltc", "SLTC") : ""}
-        ${canManage ? tabButton("manage", isGroupAdmin ? `Manage (${pendingRequests.length} requests)` : "Manage") : ""}
+        ${
+          isMember || profile?.role === "admin"
+            ? enteredStageTabs
+                .map(({ event }) =>
+                  tabButton(
+                    `stage-${event.event_id}`,
+                    formatStageDate(event.starts_at),
+                  ),
+                )
+                .join("")
+            : ""
+        }
+        ${canManage ? tabButton("manage", isGroupAdmin ? `Admin (${pendingRequests.length} requests)` : "Admin") : ""}
       </nav>
       <p id="groups-status" class="member-note" role="status" aria-live="polite"></p>`
           : ""
@@ -894,6 +1047,11 @@ export async function renderGroupProfilePage(supabase, profile) {
       <section class="member-panel" aria-labelledby="group-inside-title">
         <div class="member-kicker">INSIDE THE GROUP</div>
         <h2 id="group-inside-title">You're in${profile?.display_name ? `, ${escapeHtml(profile.display_name.split(/\s+/)[0])}` : ""}.</h2>
+        ${
+          group.welcome_message
+            ? `<div class="group-welcome"><div class="member-kicker">WELCOME</div><p class="member-copy group-welcome-text">${escapeHtml(group.welcome_message)}</p></div>`
+            : ""
+        }
         <div class="group-card-foot">
           ${group.my_role ? `<span class="group-chip is-status">You: ${escapeHtml(roleLabel(group.my_role))}</span>` : ""}
           ${myMember?.joined_at ? `<span class="group-chip">Joined ${escapeHtml(formatDate(myMember.joined_at))}</span>` : ""}
@@ -902,8 +1060,14 @@ export async function renderGroupProfilePage(supabase, profile) {
         <div class="group-hero-actions">
           <button type="button" class="button button-outline" data-group-forum-group="${escapeHtml(group.group_id)}" data-group-forum-topic="">Open group forum</button>
           ${canEnterAnyScore ? `<button type="button" class="button button-primary" data-page-id="sltc-enter-results">Enter SLTC results</button>` : ""}
-          ${isGroupAdmin ? `<button type="button" class="button button-outline" data-group-tab="manage">Manage group</button>` : ""}
+          ${isGroupAdmin ? `<button type="button" class="button button-outline" data-group-tab="manage">Admin</button>` : ""}
         </div>
+        <h3 class="group-sltc-history-title">Activity</h3>
+        ${
+          overviewFeedItems.length
+            ? `<ul class="group-feed-list">${overviewFeedItems.map(feedItemHtml).join("")}</ul>`
+            : `<p class="member-copy">Nothing here yet — joins, discussions, shouts, SLTC entries and points earned will appear here.</p>`
+        }
         <p class="member-note">The public profile is the front door — everything in here is for members.</p>
       </section>`
           : ""
@@ -946,21 +1110,6 @@ export async function renderGroupProfilePage(supabase, profile) {
       }
 
       ${
-        groupEntered && groupProfileTab === "activity"
-          ? `
-      <section class="member-panel" aria-labelledby="group-feed-title">
-        <div class="member-kicker">ACTIVITY</div>
-        <h2 id="group-feed-title">Group feed</h2>
-        ${
-          feed.length
-            ? `<ul class="group-feed-list">${feed.map(feedItemHtml).join("")}</ul>`
-            : `<p class="member-copy">Nothing here yet — joins, discussions, shouts and SLTC entries will appear here.</p>`
-        }
-      </section>`
-          : ""
-      }
-
-      ${
         groupEntered && groupProfileTab === "manage" && isGroupAdmin
           ? `
             <section class="member-panel" aria-labelledby="group-requests-title">
@@ -996,7 +1145,7 @@ export async function renderGroupProfilePage(supabase, profile) {
       <section class="member-panel" aria-labelledby="group-members-title">
         <div class="member-kicker">MEMBERS</div>
         <h2 id="group-members-title">Who's in the group</h2>
-        <ul class="group-member-list">${membersHtml || "<li>No members listed.</li>"}</ul>
+        <div class="group-hero-members"><ul class="group-member-list">${insideMembersHtml || "<li>No members listed.</li>"}</ul></div>
       </section>`
           : ""
       }
@@ -1025,6 +1174,20 @@ export async function renderGroupProfilePage(supabase, profile) {
         </form>
       </section>`
           : ""
+      }
+      ${
+        group.my_role === "owner" || profile?.role === "admin"
+          ? `
+      <section class="member-panel" aria-labelledby="group-welcome-title">
+        <div class="member-kicker">GROUP WELCOME</div>
+        <h2 id="group-welcome-title">Welcome message</h2>
+        <p class="member-copy">Shown at the top of the inside Overview and below the description on the public profile.</p>
+        <form id="group-welcome-form" class="account-form">
+          <label><span>Welcome message</span><textarea name="welcome_message" rows="4" maxlength="1000">${escapeHtml(group.welcome_message || "")}</textarea></label>
+          <button type="submit" class="button button-outline">Save welcome message</button>
+        </form>
+      </section>`
+          : ""
       }`
           : ""
       }
@@ -1036,7 +1199,6 @@ export async function renderGroupProfilePage(supabase, profile) {
         <div class="member-kicker">LATEST ACTIVITY</div>
         <h2 id="group-latest-title">Recently in ${escapeHtml(group.name)}</h2>
         <ul class="group-feed-list">${feed.slice(0, 3).map(feedItemHtml).join("")}</ul>
-        <p><button type="button" class="button button-outline" data-group-tab="activity">See all activity</button></p>
       </section>`
           : ""
       }
@@ -1107,7 +1269,6 @@ export async function renderGroupProfilePage(supabase, profile) {
         groupEntered && groupProfileTab === "manage" && group.my_role === "owner"
           ? `
       <section class="member-panel group-danger-zone" aria-labelledby="group-danger-title">
-        <div class="member-kicker">DANGER ZONE</div>
         <h2 id="group-danger-title">Delete this group</h2>
         ${
           group.deletion_requested_at
@@ -1457,6 +1618,8 @@ export async function renderCreateGroupPage(supabase, profile) {
 export function connectGroupsControls(supabase, onChange = () => {}) {
   const page = document.querySelector(".groups-page");
   if (!page) return;
+
+  connectSltcEnterResultsControls(supabase);
 
   const setStatus = (message, isError = false) => {
     const status = page.querySelector("#groups-status");
@@ -1997,6 +2160,20 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
             new_description: String(new FormData(form).get("description") || ""),
           }),
         "Description saved.",
+      );
+      return;
+    }
+    if (form.id === "group-welcome-form") {
+      event.preventDefault();
+      await run(
+        () =>
+          rpcData(supabase, "community_set_group_welcome_message", {
+            target_group_id: activeGroupId,
+            new_welcome_message: String(
+              new FormData(form).get("welcome_message") || "",
+            ),
+          }),
+        "Welcome message saved.",
       );
       return;
     }

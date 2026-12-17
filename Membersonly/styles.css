@@ -3853,6 +3853,10 @@ a.profile-friends-item:focus-visible {
   padding: 0;
 }
 
+.group-welcome-text {
+  white-space: pre-wrap;
+}
+
 .group-hero-notices {
   display: flex;
   flex-wrap: wrap;

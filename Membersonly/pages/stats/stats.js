@@ -1284,7 +1284,11 @@ function saveSltcEntrySelections(patch) {
   } catch {}
 }
 
-async function renderSltcEnterResultsPage(supabase, profile) {
+export async function renderSltcEnterResultsPage(
+  supabase,
+  profile,
+  embeddedEventId = null,
+) {
   let events = [];
   let scorecards = [];
   const [eventsResult, scorecardsResult] = await Promise.all([
@@ -1343,11 +1347,16 @@ async function renderSltcEnterResultsPage(supabase, profile) {
   const upcomingEvent = events.find(
     (event) => new Date(event.starts_at).getTime() > now,
   );
-  const defaultEventId = events.some(
-    (event) => event.event_id === saved.stageId,
-  )
-    ? saved.stageId
-    : openEvent?.event_id || upcomingEvent?.event_id || events[0]?.event_id || "";
+  const defaultEventId =
+    embeddedEventId &&
+    events.some((event) => event.event_id === embeddedEventId)
+      ? embeddedEventId
+      : events.some((event) => event.event_id === saved.stageId)
+        ? saved.stageId
+        : openEvent?.event_id ||
+          upcomingEvent?.event_id ||
+          events[0]?.event_id ||
+          "";
   const defaultTeams = teamsByEvent[defaultEventId] || [];
   const defaultP1Entry =
     defaultTeams.find((team) => team.entry_id === saved.p1EntryId)?.entry_id ||
