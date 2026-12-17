@@ -227,7 +227,7 @@ export function renderProfileActivityPanel(
                   ? `<p class="profile-feed-community-rank">${isOwnProfile ? "You are" : `${escapeHtml(playerName)} is`} now ranked <a href="#page-leaderboard" data-page-id="leaderboard" data-highlight-player-key="${escapeHtml(playerKey || "")}">${ordinal(newRank)}</a> in the Community Points leaderboard (up from ${ordinal(previousRank)}).</p>`
                   : ""}
                 ${leveledUp
-                  ? `<div class="profile-feed-level-up"><span>${isOwnProfile ? "Congratulations!" : `Level-up achievement for ${escapeHtml(playerName)}`}</span><strong>${isOwnProfile ? "You are" : `${escapeHtml(playerName)} is`} now Level ${formatPoints(item.new_level)}</strong></div>`
+                  ? `<div class="profile-feed-level-up"><span>${isOwnProfile ? "Congratulations!" : `Level-up achievement for ${escapeHtml(playerName)}`}</span><strong>${isOwnProfile ? "You" : `${escapeHtml(playerName)}`} reached Level ${formatPoints(item.new_level)}</strong></div>`
                   : ""}
               </div>
             </li>
