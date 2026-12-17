@@ -117,6 +117,7 @@ export async function renderPlayerProfile(
         isOwnPlayerProfile,
         profile.player_name,
         profile.player_key,
+        Boolean(profile.viewer_is_admin),
       ),
     ),
     renderShoutboxSection(supabase, profile, showAllShouts, isOwnPlayerProfile),
@@ -218,6 +219,35 @@ export function connectPlayerProfileControls(
     const activityHistoryButton = event.target.closest(".profile-activity-history");
     if (activityHistoryButton) {
       await onActivityHistoryChange(activityHistoryButton.dataset.showAll !== "true");
+      return;
+    }
+
+    const feedDeleteButton = event.target.closest("[data-admin-feed-delete]");
+    if (feedDeleteButton) {
+      if (
+        !confirm(
+          "Delete this feed message? Points, levels and titles will not change.",
+        )
+      ) {
+        return;
+      }
+      feedDeleteButton.disabled = true;
+      const { error } = await supabase.rpc(
+        "community_admin_delete_feed_activity",
+        {
+          target_activity_id: Number(feedDeleteButton.dataset.adminFeedDelete),
+        },
+      );
+      if (error) {
+        setStatus(
+          null,
+          `Feed message could not be deleted: ${error.message}`,
+          true,
+        );
+        feedDeleteButton.disabled = false;
+        return;
+      }
+      await onChange();
       return;
     }
 

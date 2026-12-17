@@ -158,6 +158,7 @@ export function renderProfileActivityPanel(
   isOwnProfile,
   playerName,
   playerKey,
+  canDeleteFeedItems = false,
 ) {
   const subject = isOwnProfile ? "You" : escapeHtml(playerName);
   const possessiveSubject = isOwnProfile ? "your" : `${escapeHtml(playerName)}’s`;
@@ -217,6 +218,11 @@ export function renderProfileActivityPanel(
             <li class="profile-activity-item${leveledUp ? " profile-activity-item-level-up" : ""}${titleUnlocks.length ? " profile-activity-item-title-unlock" : ""}">
               <div class="profile-activity-mark" aria-hidden="true">${leveledUp || titleUnlocks.length ? "★" : "↗"}</div>
               <div class="profile-activity-content">
+                ${
+                  canDeleteFeedItems && item.activity_id
+                    ? `<button type="button" class="profile-feed-delete" data-admin-feed-delete="${escapeHtml(item.activity_id)}" aria-label="Delete feed message" title="Delete feed message">×</button>`
+                    : ""
+                }
                 <time class="profile-feed-date" datetime="${escapeHtml(item.created_at)}">${escapeHtml(dateLabel)}</time>
                 ${competitionProgress}
                 ${titleUnlockMessages}

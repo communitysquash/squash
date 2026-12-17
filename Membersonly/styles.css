@@ -1735,6 +1735,24 @@ a.profile-friends-item:focus-visible {
   background: rgba(7, 13, 21, 0.26);
 }
 
+.profile-feed-delete {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  background: none;
+  border: 0;
+  color: #91a2ba;
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 6px;
+}
+
+.profile-feed-delete:hover,
+.profile-feed-delete:focus-visible {
+  color: #ff8f94;
+}
+
 .profile-activity-item {
   position: relative;
   grid-template-columns: 30px minmax(0, 1fr);
