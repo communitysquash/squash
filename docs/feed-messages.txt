@@ -1,0 +1,245 @@
+FEED MESSAGES — SAMPLE SPACE AND PRIORITY RULES (PROPOSAL)
+===========================================================
+Status: for Paul's approval. No system, code or database
+changes have been made based on this document.
+
+THE MODEL
+---------
+1. The system detects points changes PER SOURCE.
+2. Every source of gained points produces its own message,
+   linked to that source. There is no source-less
+   "earned +N Community Points" line.
+3. Sources are competitions and titles:
+   - Wednesday Handicap (points label: Handicap points)
+   - Junior Handicap (Junior Handicap points)
+   - Generation Cup (Generation Cup points)
+   - Box Leagues (Box League points)
+   - Racketball Handicap (Racketball Handicap points)
+   - Squash Levels Team Challenge (SLTC points)
+   - Main teams / Ladies teams / Racketball teams
+     (Community Points; matches reported as Hampshire
+     League Match and variants)
+   - Helping out (Community Points)
+   - Titles (Community Points, via title awards)
+4. Once-only announcements:
+   - A title unlock announces once per player per title, ever.
+   - A level-up announces once per player per resulting
+     level, ever (jumping 18 -> 21 is one announcement:
+     "now Level 21"; levels 19 and 20 are not announced
+     separately, and 21 is never announced again).
+5. Losses are silent: points going down produce no feed
+   message in either feed. (Current behaviour, kept.)
+6. Rank climbs are consequences, not sources: they are
+   attached to the relevant source/title message, never a
+   standalone source-less message.
+
+PRIORITY ORDER WITHIN ONE ACTIVITY (one rebuild batch)
+-------------------------------------------------------
+Player feed (profile "Recent Achievements"), top to bottom:
+  1. Title unlock announcements (one per title)
+  2. Source points blocks (one per competition changed;
+     team-match blocks replace the generic block for team
+     competitions)
+  3. Level-up banner
+  Rank-climb lines sit inside the relevant title/source
+  block, not as separate blocks.
+
+Overview feed (Stats overview table), per row:
+  Update label priority:
+    Title unlocked
+    > Team results updated
+    > Level up
+    > Hampshire League Match (points gained from a team match)
+    > Community Points gained
+  Change lines order:
+    title unlocks, team-match labels, source points lines,
+    level up, then Community rank.
+  Event column order:
+    team blocks, title blocks, points blocks, level-up block.
+
+SAMPLE SPACE
+------------
+Notation: P = the player. CP = Community Points.
+
+S1. One competition gains points, nothing else.
+    Generated: one source message (that competition).
+    Player feed:
+      "Wednesday Handicap · 2025/26 season
+       P earned +120 Handicap points."
+    Overview:
+      Update: Community Points gained
+      Change: "Wednesday Handicap: +120 Handicap points"
+      Event: "Wednesday Handicap · +120 Handicap points ·
+              2025/26 season"
+
+S2. Competition gains points AND climbs that season's
+    standings (e.g. 8th -> 5th in the same competition/season).
+    Generated: the one source message (S1) + rank consequence.
+    Player feed: S1 block plus
+      "P climbed the 2025/26 season standings from 8th to 5th."
+    Overview: same as S1 (no season-climb line; season
+    climbs are player-feed detail only, as today).
+
+S3. Competition gains points AND climbs CP leaderboard
+    overall (e.g. rank 12 -> 9).
+    Player feed: source block (S1) plus
+      "P is now ranked 9th in the Community Points
+       leaderboard (up from 12th)."
+    Overview: Change line
+      "Community rank #12 -> #9" after the source line.
+
+S4. Competition gains points AND levels up (e.g. 7 -> 8).
+    Player feed: source block, then level banner
+      "Level-up achievement for P — P is now Level 8."
+    Overview: Update label stays "Community Points gained"
+      unless a team/title source applies (see priorities);
+      Change includes "Level 7 -> 8"; Event includes a
+      "Level up" block.
+
+S5. Competition gain + season climb + CP rank climb +
+    level up, all in one batch.
+    Player feed order: source block (with its season-climb
+    line), CP rank line, level banner last.
+    Overview: Update "Community Points gained"; Change =
+    source line, "Level 7 -> 8", "Community rank #12 -> #9";
+    Event = source block, then Level up block.
+
+S6. Team competition gain with ONE carried match.
+    Generated: one team source message carrying that match.
+    Player feed:
+      "Hampshire League Match"
+      "P played {opponent}."
+      (points for the match are inside the source message;
+      no generic CP line)
+    Overview: Update "Hampshire League Match";
+      Change "Hampshire League Match: played {opponent}";
+      Event "Hampshire League Match · {season} ·
+             {N} Community Points · {played date} · Played {opponent}".
+    Ladies/Racketball variants use their own headings
+    ("Ladies Hampshire League Match" etc.).
+
+S7. Team competition gain with SEVERAL matches in one batch.
+    Generated: one team source message for that competition
+    carrying all its matches from the batch.
+    Player feed: team heading, then one "played {opponent}"
+    line per match (current behaviour lists matches under
+    legacy team blocks; team-points blocks show the latest
+    match headed line).
+    Overview: one Change line per distinct match label,
+    aggregated as "{label} x{count} (+N Community Points)"
+    with the points total shown once per competition.
+
+S8. Team results recorded with NO points gain (e.g. played
+    and lost, no CP change).
+    Generated: legacy team-results message only (matches).
+    Player feed: "Main team results · {season}" + match list.
+      No points line.
+    Overview: Update "Team results updated"; Change =
+      match labels (no points suffix); Event = team block
+      with match list.
+
+S9. New title unlocked, nothing else.
+    Generated: one title message (points = title's current
+    catalogue CP). This is the ONLY message; the title's
+    points are not also announced as a generic Titles
+    points message.
+    Player feed:
+      "Congratulations! P unlocked the title {Title badge}"
+      "P earned +{N} Community Points."
+      "You can now select this title from Settings in
+       My Account." (own profile)
+    Overview: Update "Title unlocked";
+      Change "Title unlocked";
+      Event "Title unlocked: {Title} · {N} Community Points".
+      The title's internal rank is never shown in either feed.
+
+S10. Title unlock + CP rank climb.
+    Player feed: title announcement as S9, with the rank
+    line inside it ("now ranked 9th ... up from 12th").
+    Overview: Update "Title unlocked"; Change includes
+    "Title unlocked" and "Community rank #12 -> #9";
+    Event = title block.
+
+S11. Title unlock + level up in the same batch.
+    Player feed: title announcement first (with rank line
+    if any), level banner after it.
+    Overview: Update "Title unlocked" (title beats level);
+    Change includes "Title unlocked" and "Level {a} -> {b}";
+    Event = title block, then Level up block.
+    Note: the level banner appears once for the resulting
+    level, even if the title's points alone crossed several
+    level thresholds.
+
+S12. Several titles unlocked in one batch.
+    Generated: one title message per title.
+    Player feed: one announcement per title, in award
+    order; rank line (if any) on the first only; level
+    banner (if any) after all of them.
+    Overview: Update "Title unlocked";
+    Change "{N} titles unlocked"; Event = one title block
+    per title.
+
+S13. Title points change WITHOUT a new award.
+    Cases: catalogue CP reprice, points rows restored after
+    deletion, points regained after a loss.
+    Generated: NO title message (nothing was unlocked) and
+    NO generic titles points message. Silence here is the
+    proposed rule: title points only ever announce via
+    the genuine unlock (S9). Totals/levels still update;
+    S11/S4-style consequences still apply on their own
+    terms — e.g. if a reprice pushes the player to a level
+    never announced before, the level banner fires once;
+    if that level was announced before, nothing appears.
+    (Current behaviour deviates: a generic "titles +N"
+    points message is generated — Sophie Vail, 17 Dec 2026.
+    That is the duplicate this rule removes going forward;
+    existing items can be deleted with the admin x tool.)
+
+S14. One competition gains, another loses, same batch.
+    Generated: source message for the gainer only.
+    The loss is silent in both feeds (see rule 5).
+    Net CP/rank/level consequences are worked out from the
+    totals after the batch, as in S3-S5.
+
+S15. Rank improves with NO points gain for this player
+    (players above lost points).
+    Generated: no source message (no source changed).
+    Proposed: silent in both feeds. A rank-only message
+    has no source to link to. (Current overview code has
+    an unreachable rank-only fallback label; player feed
+    requires a gain before showing rank climbs.)
+
+S16. Points unchanged, results re-recorded identically
+    (re-import of the same sheets).
+    Generated: nothing. Rebuilds that change no totals
+    produce no activity and no messages.
+
+S17. Level jump of several levels at once (e.g. 18 -> 21).
+    Generated: one level announcement for the resulting
+    level only ("now Level 21"), once ever (rule 4).
+    If the player later drops to 18 and regains 21, no
+    second announcement — points/rank consequences still
+    show via their source messages (S1/S13 rules apply).
+
+S18. Helping-out / SLTC / any other competition gain.
+    Same shape as S1 with that source's name and points
+    label, e.g.:
+      "Helping out · P earned +50 Community Points."
+      "Squash Levels Team Challenge · 2026/27 season ·
+       P earned +12 Squash Levels Team Challenge points."
+    SLTC stage computes are one batch per stage, so each
+    stage's gain is its own activity/message set.
+
+OPEN DECISIONS FOR PAUL
+-----------------------
+D1. S13 silence: confirm title-points changes with no new
+    award stay completely silent (except a genuinely new
+    level-up consequence)?
+D2. S7 shape: one team source message listing all matches
+    (proposed), or one message per match?
+D3. S2 season climbs: keep them player-feed only (current),
+    or also surface in overview Change lines?
+D4. Order when several competitions change together:
+    alphabetical, config order, or largest gain first?
+D5. S15 rank-only improvements: silent (proposed), or a
+    rank-only message despite having no source?
