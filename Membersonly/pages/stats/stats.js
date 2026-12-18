@@ -2041,6 +2041,10 @@ async function renderSltcExportQueuePage(supabase, profile) {
     </section>`;
   }
 
+  const { data: pausedData } = await supabase.rpc(
+    "community_sltc_export_paused",
+  );
+  const exportPaused = pausedData === true;
   const rows = data || [];
   const privacySuffix = (privacy) =>
     privacy ? ` <span class="group-chip">Private</span>` : "";
@@ -2056,11 +2060,16 @@ async function renderSltcExportQueuePage(supabase, profile) {
       </div>
       <p id="sltc-export-status" class="member-note" role="status" aria-live="polite"></p>
       ${
+        exportPaused
+          ? `<p class="member-error">Export queue paused by an admin — new results are not being added until it is resumed.</p>`
+          : ""
+      }
+      ${
         rows.length
           ? `
       ${
         isAdmin
-          ? `<p><button type="button" class="button button-primary" id="sltc-export-mark-all">Mark all shown as exported</button></p>`
+          ? `<p><button type="button" class="button button-outline" id="sltc-export-pause-toggle" data-paused="${exportPaused}">${exportPaused ? "Resume adding results" : "Pause adding results"}</button> <button type="button" class="button button-primary" id="sltc-export-mark-all">Mark all shown as exported</button></p>`
           : ""
       }
       <div class="table-wrap">
@@ -2108,6 +2117,31 @@ export function connectSltcExportQueueControls(supabase, onChange = () => {}) {
     status.textContent = message;
     status.classList.toggle("member-error", isError);
   };
+  const pauseButton = document.querySelector("#sltc-export-pause-toggle");
+  pauseButton?.addEventListener("click", async () => {
+    const pausing = pauseButton.dataset.paused !== "true";
+    if (
+      !confirm(
+        pausing
+          ? "Pause adding new results to the export queue?"
+          : "Resume adding results to the export queue? Results recorded while paused will be added.",
+      )
+    ) {
+      return;
+    }
+    pauseButton.disabled = true;
+    const { error } = await supabase.rpc(
+      "community_admin_set_sltc_export_paused",
+      { paused: pausing },
+    );
+    if (error) {
+      setStatus(`Could not ${pausing ? "pause" : "resume"}: ${error.message}`, true);
+      pauseButton.disabled = false;
+      return;
+    }
+    setStatus(pausing ? "Export queue paused." : "Export queue resumed.");
+    await onChange();
+  });
   markButton?.addEventListener("click", async () => {
     let fixtureIds = [];
     try {
