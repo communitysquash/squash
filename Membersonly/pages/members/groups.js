@@ -1,9 +1,5 @@
 import { escapeHtml, initials } from "../../../shared/html.js";
 import { levelBadgeHtml } from "../../elements/friends-drawer.js";
-import {
-  connectSltcEnterResultsControls,
-  renderSltcEnterResultsPage,
-} from "../stats/stats.js";
 import { getAvatarUrl } from "./avatars.js";
 
 let activeGroupId = null;
@@ -504,6 +500,24 @@ export async function renderGroupProfilePage(supabase, profile) {
     }),
   );
 
+  const entrySquadOptions = [
+    ...members.map((member) => ({
+      user_id: member.user_id,
+      display_name: member.display_name || "Member",
+    })),
+    ...(seedPlayersRows || [])
+      .filter(
+        (seeded) =>
+          seeded.group_id === group.group_id &&
+          seeded.claimed_user_id &&
+          !memberIds.has(seeded.claimed_user_id),
+      )
+      .map((seeded) => ({
+        user_id: seeded.claimed_user_id,
+        display_name: seeded.display_name || seeded.player_key || "Member",
+      })),
+  ];
+
   const sltcHtml = !isMember && profile?.role !== "admin"
     ? ""
     : `
@@ -525,12 +539,12 @@ export async function renderGroupProfilePage(supabase, profile) {
                           : ""
                       }
                       ${
-                        isGroupAdmin
+                        isGroupAdmin || group.my_role === "captain"
                           ? `
                             <form data-sltc-entry-form data-event-id="${escapeHtml(event.event_id)}">
                               <p class="member-copy">Pick up to five squad members:</p>
                               <div class="group-squad-grid">
-                              ${members
+                              ${entrySquadOptions
                                 .map(
                                   (member) => `
                                     <label class="group-squad-option">
@@ -542,7 +556,7 @@ export async function renderGroupProfilePage(supabase, profile) {
                               </div>
                               <button type="submit" class="button button-primary">${existing ? "Update entry" : "Enter group"}</button>
                             </form>`
-                          : `<p class="member-note">Only group admins can enter the group. Ask an admin to submit the squad.</p>`
+                          : `<p class="member-note">Only group admins and captains can enter the group. Ask an admin or captain to submit the squad.</p>`
                       }
                     </div>`;
                 })
@@ -601,7 +615,11 @@ export async function renderGroupProfilePage(supabase, profile) {
       const event = (events || []).find(
         (candidate) => candidate.event_id === entry.event_id,
       );
-      return event ? { event, entry } : null;
+      if (!event) return null;
+      // Stage tabs are only for entered events that have not
+      // been played in yet (no scores recorded).
+      if ((matchScoresByEvent[event.event_id] || []).length) return null;
+      return { event, entry };
     })
     .filter(Boolean);
   const activeStageTab = groupEntered && groupProfileTab?.startsWith("stage-")
@@ -614,119 +632,15 @@ export async function renderGroupProfilePage(supabase, profile) {
       <section class="member-panel" aria-labelledby="group-stage-title">
         <div class="member-kicker">SLTC STAGE</div>
         <h2 id="group-stage-title">${escapeHtml(formatStageDate(activeStageTab.event.starts_at))}</h2>
-        <p class="member-copy">Entered squad: <strong>${(activeStageTab.entry.squad_names || []).map(escapeHtml).join(", ")}</strong></p>
-        ${await renderSltcEnterResultsPage(supabase, profile, activeStageTab.event.event_id)}
+        <p class="member-copy">Entered squad:</p>
+        <ul class="group-member-list">
+          ${(activeStageTab.entry.squad_names || [])
+            .map((name) => `<li><span><strong>${escapeHtml(name)}</strong></span></li>`)
+            .join("")}
+        </ul>
+        <p><button type="button" class="button button-primary" data-page-id="sltc-enter-results">Enter results</button></p>
       </section>`
     : "";
-
-  const sltcScoresHtml = !isMember && profile?.role !== "admin"
-    ? ""
-    : `
-      <section class="member-panel" aria-labelledby="group-sltc-scores-title">
-        <div class="member-kicker">ON THE NIGHT</div>
-        <h2 id="group-sltc-scores-title">Enter SLTC results</h2>
-        <p class="member-copy">Results are entered on the dedicated Enter Results page: captains enter each match for their own team there (game scores like <strong>11-9, 8-11</strong>) from the event start until the end of that day, and it goes straight onto the SLTC scorecard. A team can only enter results once its squad has been entered for that event above.${profile?.role === "admin" ? " As site admin you can also enter for any team on any event, historic included, and use the extras below." : ""}</p>
-        <p><button type="button" class="button button-primary" data-page-id="sltc-enter-results">Enter results</button></p>
-        ${
-          profile?.role === "admin"
-            ? `
-          <p class="member-copy">Site admin extras: add a historic event or a team for any event below, and lock score entry when you're done. To record a match, use Enter results above (any stage or team).</p>
-          <form data-sltc-create-event-form class="account-form sltc-create-event-form">
-            <label><span>Event title</span><input name="title" type="text" maxlength="120" required placeholder="e.g. Squash Levels Team Challenge" /></label>
-            <label><span>Starts at</span><input name="starts_at" type="datetime-local" required /></label>
-            <label><span>Season</span><input name="season" type="text" maxlength="80" placeholder="e.g. Season 3" /></label>
-            <label><span>Notes</span><input name="notes" type="text" maxlength="500" /></label>
-            <button class="button button-primary" type="submit">Add event</button>
-          </form>`
-            : ""
-        }
-        ${
-          profile?.role === "admin"
-            ? (events || [])
-                .map((event) => {
-                  const players = eventPlayersByEvent[event.event_id] || [];
-                  const entriesMap = new Map();
-                  for (const player of players) {
-                    if (!entriesMap.has(player.entry_id)) {
-                      entriesMap.set(player.entry_id, {
-                        groupId: player.group_id,
-                        groupName: player.group_name,
-                        players: [],
-                      });
-                    }
-                    entriesMap.get(player.entry_id).players.push(player);
-                  }
-                  const allScores = matchScoresByEvent[event.event_id] || [];
-                  return `
-        <div class="group-sltc-event">
-          <h3>${escapeHtml(event.title)} — ${escapeHtml(formatDate(event.starts_at))}</h3>
-          <form data-sltc-lock-form data-event-id="${escapeHtml(event.event_id)}" class="sltc-lock-form">
-            <span class="member-note">${event.scores_closed ? "Score entry is locked." : event.scores_close_at ? `Scores close ${escapeHtml(formatDateTime(event.scores_close_at))}.` : "Score entry closes at the end of the event day."}</span>
-            <button class="button button-outline" type="submit" name="action" value="${event.scores_closed ? "unlock" : "lock"}">${event.scores_closed ? "Unlock score entry" : "Lock score entry"}</button>
-          </form>
-          <form data-sltc-update-event-form data-event-id="${escapeHtml(event.event_id)}" class="account-form sltc-create-event-form">
-            <label><span>Event title</span><input name="title" type="text" maxlength="120" required value="${escapeHtml(event.title || "")}" /></label>
-            <label><span>Starts at</span><input name="starts_at" type="datetime-local" required value="${dateTimeLocalValue(event.starts_at)}" /></label>
-            <label><span>Season</span><input name="season" type="text" maxlength="80" value="${escapeHtml(event.season || "")}" placeholder="e.g. Season 3" /></label>
-            <label><span>Notes</span><input name="notes" type="text" maxlength="500" value="${escapeHtml(event.notes || "")}" /></label>
-            <button class="button button-outline" type="submit">Save event</button>
-          </form>
-          ${entriesMap.size ? "" : `<p class="member-copy">No teams entered for this event yet.</p>`}
-          ${[...entriesMap.entries()]
-            .map(([entryId, entryInfo]) => {
-              const entryScores = allScores.filter(
-                (score) => score.entry_id === entryId,
-              );
-              return `
-          <p class="member-copy"><strong>${escapeHtml(entryInfo.groupName)}</strong>${entryScores.length ? ` — ${entryScores.reduce((total, score) => total + Number(score.points || 0), 0).toLocaleString()} pts from ${entryScores.length} games` : ""}</p>
-          ${matchListHtml(entryScores)}`;
-            })
-            .join("")}
-          <form data-admin-sltc-entry-form data-event-id="${escapeHtml(event.event_id)}" class="sltc-admin-entry-form">
-            <label><span>Team name</span><input name="team_name" type="text" maxlength="120" placeholder="For a team with no group" /></label>
-            <label><span>Existing group (optional)</span><select name="group_id"><option value="">No group — ad-hoc team</option>${adminGroupOptions}</select></label>
-            <button class="button button-outline" type="submit">Add team entry</button>
-          </form>
-        </div>`;
-                })
-                .join("")
-            : enteredSltcHistory.length
-              ? enteredSltcHistory
-                  .map((entry) => {
-                  const event = (events || []).find(
-                    (candidate) => candidate.event_id === entry.event_id,
-                  );
-                  if (!event) return "";
-                  const myScores = (
-                    matchScoresByEvent[event.event_id] || []
-                  ).filter((score) => score.entry_id === entry.entry_id);
-                  return `
-        <div class="group-sltc-event">
-          <h3>${escapeHtml(event.title)} — ${escapeHtml(formatDate(event.starts_at))}</h3>
-          ${
-            myScores.length
-              ? `<p class="member-copy">Team points so far: <strong>${myScores.reduce((total, score) => total + Number(score.points || 0), 0).toLocaleString()} pts</strong> from ${myScores.length} game${myScores.length === 1 ? "" : "s"}.</p>`
-              : ""
-          }
-          ${
-            canEnterScoresFor(event)
-              ? ""
-              : `<p class="member-note">Score entry ${event.scores_closed ? "is locked by a site admin" : `opens at the event start (${escapeHtml(formatDateTime(event.starts_at))}) and closes ${event.scores_close_at ? escapeHtml(formatDateTime(event.scores_close_at)) : "at the end of the event day"}`}.</p>`
-          }
-          ${matchListHtml(
-            myScores.map((score) => ({
-              ...score,
-              can_remove: Boolean(
-                score.can_remove && canEnterScoresFor(event),
-              ),
-            })),
-          )}
-        </div>`;
-                })
-                .join("")
-            : `<p class="member-copy">Enter a squad for an event above, then enter its results here on the night.</p>`
-        }
-      </section>`;
 
   const profileRankEntry = standingsRows?.length
     ? computeGroupHighScores(allGroups, standingsRows).entries.find(
@@ -1308,7 +1222,7 @@ export async function renderGroupProfilePage(supabase, profile) {
       }
 
       ${groupProfileTab === "sltc" ? sltcHtml : ""}
-      ${groupProfileTab === "sltc" ? sltcScoresHtml : ""}
+      ${stageHtml}
     </section>
   `;
 }
@@ -1617,8 +1531,6 @@ export async function renderCreateGroupPage(supabase, profile) {
 export function connectGroupsControls(supabase, onChange = () => {}) {
   const page = document.querySelector(".groups-page");
   if (!page) return;
-
-  connectSltcEnterResultsControls(supabase);
 
   const setStatus = (message, isError = false) => {
     const status = page.querySelector("#groups-status");
