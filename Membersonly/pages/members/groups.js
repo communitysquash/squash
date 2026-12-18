@@ -749,6 +749,55 @@ export async function renderGroupProfilePage(supabase, profile) {
     )
     .join("");
 
+  const membershipMembersHtml = [
+    ...members.map((member) => ({
+      userId: member.user_id,
+      displayName: member.display_name || "Member",
+      playerKey: member.player_key || null,
+      linkable: Boolean(member.share_stats && member.player_key),
+      role: member.role || "member",
+    })),
+    ...(seedPlayersRows || [])
+      .filter(
+        (seeded) =>
+          seeded.group_id === group.group_id &&
+          seeded.claimed_user_id &&
+          !memberIds.has(seeded.claimed_user_id),
+      )
+      .map((seeded) => ({
+        userId: seeded.claimed_user_id,
+        displayName: seeded.display_name || seeded.player_key || "Member",
+        playerKey: seeded.player_key || null,
+        linkable: Boolean(seeded.share_stats && seeded.player_key),
+        role: "member",
+      })),
+  ]
+    .map((member) => {
+      const roleText =
+        member.role === "owner"
+          ? "Owner"
+          : member.role === "admin"
+            ? "Admin"
+            : member.role === "captain"
+              ? "Captain"
+              : "Member";
+      const roleControl =
+        member.role === "owner"
+          ? `<span class="group-chip is-status">Owner</span>`
+          : isGroupAdmin
+            ? `<select data-member-role-select="${escapeHtml(member.userId)}" aria-label="Role for ${escapeHtml(member.displayName)}"><option value="admin"${member.role === "admin" ? " selected" : ""}>Admin</option><option value="captain"${member.role === "captain" ? " selected" : ""}>Captain</option><option value="member"${member.role !== "admin" && member.role !== "captain" ? " selected" : ""}>Member</option></select>`
+            : `<span>${roleText}</span>`;
+      const ownerControls =
+        group.my_role === "owner" && member.role !== "owner"
+          ? `<span class="group-membership-actions"><button type="button" class="button button-outline" data-member-remove="${escapeHtml(member.userId)}">Remove</button><button type="button" class="button button-outline" data-member-transfer="${escapeHtml(member.userId)}">Make owner</button></span>`
+          : "";
+      return `<li>
+          <span>${member.linkable && member.playerKey ? `<button type="button" class="group-member-link" data-player-profile-key="${escapeHtml(member.playerKey)}">${escapeHtml(member.displayName)}</button>` : `<strong>${escapeHtml(member.displayName)}</strong>`}</span>
+          <span class="group-membership-role">${roleControl}${ownerControls}</span>
+        </li>`;
+    })
+    .join("");
+
   const groupPointsFeedItems = (() => {
     const cards = [...(scorecardRows || [])].sort(
       (a, b) => new Date(a.starts_at) - new Date(b.starts_at),
@@ -1062,6 +1111,9 @@ export async function renderGroupProfilePage(supabase, profile) {
             <section class="member-panel" aria-labelledby="group-requests-title">
               <div class="member-kicker">MEMBERSHIP</div>
               <h2 id="group-requests-title">Requests and invitations</h2>
+              <h3 class="group-sltc-history-title">Members and roles</h3>
+              <ul class="group-member-list">${membershipMembersHtml || "<li>No members listed.</li>"}</ul>
+              <h3 class="group-sltc-history-title">Requests and invitations</h3>
               <ul class="group-member-list">${requestsHtml}</ul>
               ${
                 isGroupAdmin
@@ -1105,11 +1157,6 @@ export async function renderGroupProfilePage(supabase, profile) {
       ${
         groupEntered && groupProfileTab === "manage" && canManage
           ? `
-      <section class="member-panel" aria-labelledby="group-manage-members-title">
-        <div class="member-kicker">WORKINGS</div>
-        <h2 id="group-manage-members-title">Manage members</h2>
-        <ul class="group-member-list">${manageMembersHtml || "<li>No members listed.</li>"}</ul>
-      </section>
       ${
         canEditDescription
           ? `
@@ -1226,7 +1273,7 @@ export async function renderGroupProfilePage(supabase, profile) {
           group.deletion_requested_at
             ? `<p class="member-copy">Flagged for deletion ${escapeHtml(formatDateTime(group.deletion_requested_at))} by ${escapeHtml(group.deletion_requested_by_name || "the owner")}. A site admin must confirm before ${escapeHtml(group.name)} is disbanded.</p>
                <button type="button" class="button button-outline" data-group-cancel-delete="${escapeHtml(group.group_id)}">Cancel deletion request</button>`
-            : `<p class="member-copy">Flagging asks a site admin to confirm deletion — nothing is disbanded yet, and you can cancel any time. If other members have joined and you only want to leave yourself, pass ownership to someone else first (Manage members above), then leave as a regular member.</p>
+            : `<p class="member-copy">Flagging asks a site admin to confirm deletion — nothing is disbanded yet, and you can cancel any time. If other members have joined and you only want to leave yourself, pass ownership to someone else first (Membership tab above), then leave as a regular member.</p>
                <button type="button" class="button button-outline group-delete-button" data-group-flag-delete="${escapeHtml(group.group_id)}">Flag group for deletion</button>`
         }
       </section>`
