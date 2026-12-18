@@ -212,8 +212,6 @@ $$;
 
 revoke all on function public.community_admin_set_group_player_role(uuid, text, text) from public, anon, authenticated;
 grant execute on function public.community_admin_set_group_player_role(uuid, text, text) to authenticated;
-revoke all on function public.community_enter_sltc_profiles(uuid, uuid, uuid[], text[]) from public, anon, authenticated;
-grant execute on function public.community_enter_sltc_profiles(uuid, uuid, uuid[], text[]) to authenticated;
 revoke all on function public.community_sync_seeded_group_membership() from public, anon, authenticated;
 
 drop trigger if exists community_sync_seeded_on_profile_link
@@ -338,6 +336,10 @@ begin
   return new_entry_id;
 end;
 $$;
+
+revoke all on function public.community_enter_sltc_profiles(uuid, uuid, uuid[], text[]) from public, anon, authenticated;
+
+grant execute on function public.community_enter_sltc_profiles(uuid, uuid, uuid[], text[]) to authenticated;
 
 create or replace function public.community_list_sltc_entries(target_event_id uuid)
 returns table (
