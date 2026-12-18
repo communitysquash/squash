@@ -452,9 +452,9 @@ export async function renderGroupProfilePage(supabase, profile) {
   const membersHtml =
     members.map((member) => memberRow(member, false)).join("") +
     seededMembersHtml;
-  const manageMembersHtml = members
-    .map((member) => memberRow(member, true))
-    .join("");
+  const manageMembersHtml =
+    members.map((member) => memberRow(member, true)).join("") +
+    seededMembersHtml;
 
   const requestsHtml = pendingRequests.length
     ? pendingRequests
