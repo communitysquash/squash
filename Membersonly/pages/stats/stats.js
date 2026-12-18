@@ -695,7 +695,7 @@ async function renderSltcPage(supabase, rows, profile = null) {
           <p class="member-eyebrow">MEMBER STATS</p>
           <h1>Squash Levels Team Challenge</h1>
           <p class="member-copy">Every player's points below. Team standings live on the Groups page.</p>
-          ${profile ? `<p><button type="button" class="button button-primary" data-page-id="sltc-enter-results">Enter results</button> <button type="button" class="button button-outline" data-page-id="sltc-scorecards">View SLTC scorecards</button></p>` : ""}
+          ${profile ? `<p><button type="button" class="button button-primary" data-page-id="sltc-enter-results">Enter results</button> <button type="button" class="button button-outline" data-page-id="sltc-scorecards">View SLTC scorecards</button> <button type="button" class="button button-outline" data-page-id="sltc-export-queue">SquashLevels export queue</button></p>` : ""}
         </div>
         <span class="stats-count">${rows.length.toLocaleString()} results</span>
       </div>
@@ -2020,6 +2020,125 @@ export function connectSltcEnterResultsControls(supabase) {
   });
 }
 
+async function renderSltcExportQueuePage(supabase, profile) {
+  const isAdmin = profile?.role === "admin";
+  const { data, error } = await supabase.rpc(
+    "community_sltc_export_queue_list",
+  );
+
+  if (error) {
+    return `
+    <section class="stats-results sltc-export-queue-page">
+      <div class="stats-page-heading">
+        <div>
+          <p class="member-eyebrow">MEMBER STATS</p>
+          <h1>SquashLevels export queue</h1>
+        </div>
+      </div>
+      <div class="member-panel">
+        <p class="member-error">The export queue could not be loaded: ${escapeHtml(error.message)}. Check that migration 171 has been applied.</p>
+      </div>
+    </section>`;
+  }
+
+  const rows = data || [];
+  const privacySuffix = (privacy) =>
+    privacy ? ` <span class="group-chip">Private</span>` : "";
+
+  return `
+    <section class="stats-results sltc-export-queue-page">
+      <div class="stats-page-heading">
+        <div>
+          <p class="member-eyebrow">MEMBER STATS</p>
+          <h1>SquashLevels export queue</h1>
+          <p class="member-copy">Canonical SLTC results from September 2026 onwards waiting to be exported to SquashLevels, exactly as they will be sent — each fixture once. Check them against the scorecards before go-live.</p>
+        </div>
+      </div>
+      <p id="sltc-export-status" class="member-note" role="status" aria-live="polite"></p>
+      ${
+        rows.length
+          ? `
+      ${
+        isAdmin
+          ? `<p><button type="button" class="button button-primary" id="sltc-export-mark-all">Mark all shown as exported</button></p>`
+          : ""
+      }
+      <div class="table-wrap">
+        <table class="member-table">
+          <thead><tr>
+            <th scope="col">Date</th>
+            <th scope="col">Fixture</th>
+            <th scope="col">Group</th>
+            <th scope="col">Player 1</th>
+            <th scope="col">Player 2</th>
+            <th scope="col">Results</th>
+            <th scope="col">Matchtype</th>
+          </tr></thead>
+          <tbody>
+            ${rows
+              .map(
+                (row) => `
+              <tr>
+                <td>${escapeHtml(row.match_date)}<br />${escapeHtml(String(row.match_time).slice(0, 5))}</td>
+                <td>${escapeHtml(row.fixture_id)}</td>
+                <td>${escapeHtml(row.group_name || "—")}</td>
+                <td>${escapeHtml(row.player1_name)}${privacySuffix(row.player1_privacy)}</td>
+                <td>${escapeHtml(row.player2_name)}${privacySuffix(row.player2_privacy)}</td>
+                <td>${escapeHtml(row.results)}</td>
+                <td>${escapeHtml(row.matchtype)}</td>
+              </tr>`,
+              )
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+      <script type="application/json" id="sltc-export-data">${JSON.stringify({ fixtureIds: rows.map((row) => row.fixture_id) }).replace(/</g, "\\u003c")}</script>`
+          : `<div class="member-panel"><p class="member-copy">No results are waiting to be exported.${isAdmin ? "" : " (Results appear here for group admins and captains of the group they were played for.)"}</p></div>`
+      }
+    </section>`;
+}
+
+export function connectSltcExportQueueControls(supabase, onChange = () => {}) {
+  const page = document.querySelector(".sltc-export-queue-page");
+  const markButton = document.querySelector("#sltc-export-mark-all");
+  if (!page) return;
+  const status = page.querySelector("#sltc-export-status");
+  const setStatus = (message, isError = false) => {
+    if (!status) return;
+    status.textContent = message;
+    status.classList.toggle("member-error", isError);
+  };
+  markButton?.addEventListener("click", async () => {
+    let fixtureIds = [];
+    try {
+      fixtureIds =
+        JSON.parse(
+          document.querySelector("#sltc-export-data")?.textContent || "{}",
+        ).fixtureIds || [];
+    } catch {}
+    if (!fixtureIds.length) return;
+    if (
+      !confirm(
+        `Mark ${fixtureIds.length} result${fixtureIds.length === 1 ? "" : "s"} as exported to SquashLevels?`,
+      )
+    ) {
+      return;
+    }
+    markButton.disabled = true;
+    const { data, error } = await supabase.rpc(
+      "community_admin_mark_sltc_exported",
+      { fixture_ids: fixtureIds },
+    );
+    if (error) {
+      setStatus(`Could not mark as exported: ${error.message}`, true);
+      markButton.disabled = false;
+      return;
+    }
+    setStatus(`Marked ${data} result${data === 1 ? "" : "s"} as exported.`);
+    await onChange();
+  });
+}
+
 export async function renderStatsPage(supabase, page, profile = null) {
   try {
     if (page.id === "leaderboard" && activePlayerProfileKey) {
@@ -2064,6 +2183,10 @@ export async function renderStatsPage(supabase, page, profile = null) {
 
     if (page.id === "sltc-enter-results") {
       return await renderSltcEnterResultsPage(supabase, profile);
+    }
+
+    if (page.id === "sltc-export-queue") {
+      return await renderSltcExportQueuePage(supabase, profile);
     }
 
     const rows = await loadView(

@@ -32,6 +32,7 @@ import {
 } from "../Admin/admin.js";
 import {
   connectSltcEnterResultsControls,
+  connectSltcExportQueueControls,
   connectSltcScorecardControls,
   getActivePlayerProfileKey,
   setActivePlayerProfile,
@@ -484,6 +485,11 @@ async function renderContent() {
   }
   if (section.id === "stats" && page.id === "sltc-enter-results") {
     connectSltcEnterResultsControls(supabase);
+  }
+  if (section.id === "stats" && page.id === "sltc-export-queue") {
+    connectSltcExportQueueControls(supabase, async () => {
+      await renderContent();
+    });
   }
   if (pendingStatsHighlightPlayerKey && section.id === "stats" && page.id !== "points") {
     const targetKey = pendingStatsHighlightPlayerKey;

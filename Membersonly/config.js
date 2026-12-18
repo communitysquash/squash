@@ -33,6 +33,11 @@ export const sections = [
       },
       { id: "sltc-scorecards", label: "SLTC Scorecards", tabHidden: true },
       { id: "sltc-enter-results", label: "Enter SLTC Results", tabHidden: true },
+      {
+        id: "sltc-export-queue",
+        label: "SquashLevels export queue",
+        tabHidden: true,
+      },
       { id: "wednesday-handicap", label: "Wednesday Handicap" },
       { id: "teams", label: "Teams" },
     ],

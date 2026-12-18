@@ -576,6 +576,7 @@ export async function renderGroupProfilePage(supabase, profile) {
                 .join("")
             : `<p class="member-copy">No upcoming SLTC events are open for entry.</p>`
         }
+        <p><button type="button" class="button button-outline" data-page-id="sltc-export-queue">Squash Levels Exports</button></p>
       </section>`;
 
   const scoreWindowOpen = (event) => {
