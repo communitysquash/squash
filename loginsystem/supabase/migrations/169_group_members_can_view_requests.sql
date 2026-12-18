@@ -147,7 +147,7 @@ alter table public.community_sltc_entries
 create or replace function public.community_group_role(target_group_id uuid)
 returns text
 language sql stable security definer set search_path = ''
-as $$$
+as $$
   select coalesce(
     (select members.role from public.community_group_members as members
       where members.group_id = target_group_id and members.user_id = (select auth.uid())),
@@ -157,11 +157,11 @@ as $$$
         and seeded.player_key = public.community_resolve_player_key(profile.player_key)
       limit 1)
   );
-$$$;
+$$;
 
 create or replace function public.community_sync_seeded_group_membership()
 returns trigger language plpgsql security definer set search_path = ''
-as $$$
+as $$
 begin
   if tg_table_name = 'member_profiles' then
     if new.player_key is null then return new; end if;
@@ -182,13 +182,13 @@ begin
   end if;
   return new;
 end;
-$$$;
+$$;
 
 create function public.community_admin_set_group_player_role(
   target_group_id uuid, target_player_key text, target_role text
 )
 returns void language plpgsql security definer set search_path = ''
-as $$$
+as $$
 declare resolved_key text := public.community_resolve_player_key(lower(btrim(coalesce(target_player_key, ''))));
 begin
   if not public.is_member_admin() and public.community_group_role(target_group_id) not in ('owner', 'admin') then
@@ -208,13 +208,27 @@ begin
     and public.community_resolve_player_key(profile.player_key) = resolved_key
     and members.role <> 'owner';
 end;
-$$$;
+$$;
 
 revoke all on function public.community_admin_set_group_player_role(uuid, text, text) from public, anon, authenticated;
 grant execute on function public.community_admin_set_group_player_role(uuid, text, text) to authenticated;
 revoke all on function public.community_enter_sltc_profiles(uuid, uuid, uuid[], text[]) from public, anon, authenticated;
 grant execute on function public.community_enter_sltc_profiles(uuid, uuid, uuid[], text[]) to authenticated;
 revoke all on function public.community_sync_seeded_group_membership() from public, anon, authenticated;
+
+drop trigger if exists community_sync_seeded_on_profile_link
+  on public.member_profiles;
+create trigger community_sync_seeded_on_profile_link
+  after insert or update of player_key on public.member_profiles
+  for each row
+  execute function public.community_sync_seeded_group_membership();
+
+drop trigger if exists community_sync_seeded_on_seed
+  on public.community_group_players;
+create trigger community_sync_seeded_on_seed
+  after insert on public.community_group_players
+  for each row
+  execute function public.community_sync_seeded_group_membership();
 create or replace function public.community_enter_sltc_profiles(
   target_event_id uuid,
   target_group_id uuid,

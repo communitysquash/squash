@@ -408,6 +408,66 @@ function toolGrantControlsHtml(kickerLabel, tool, scope, data) {
       </div>`;
 }
 
+function formatAdminLoginTime(value) {
+  if (!value) return "Never";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Never";
+  const todayLabel = new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "Europe/London",
+  }).format(new Date());
+  const dateLabel = new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "Europe/London",
+  }).format(date);
+  const timeLabel = new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Europe/London",
+  }).format(date);
+  return dateLabel === todayLabel
+    ? timeLabel
+    : `${dateLabel.slice(0, 5)} ${timeLabel}`;
+}
+
+async function loadRecentLoginsPanel(supabase) {
+  let body = `<p class="member-copy">Recent logins could not be loaded.</p>`;
+  try {
+    const { data, error } = await supabase.rpc(
+      "community_admin_recent_logins",
+    );
+    if (error) throw error;
+    const rows = data || [];
+    body = rows.length
+      ? `<ul>${rows
+          .map(
+            (row) => `
+            <li class="admin-login-row">
+              <span><strong>${escapeHtml(row.display_name || "Member")}</strong>${row.is_online ? ` <span class="group-chip is-status">Online</span>` : ""}</span>
+              <span>${escapeHtml(formatAdminLoginTime(row.last_seen_at))}</span>
+            </li>`,
+          )
+          .join("")}</ul>`
+      : `<p class="member-copy">No logins recorded yet.</p>`;
+  } catch (error) {
+    console.error("Recent logins load failed:", error.message);
+    body = `<p class="member-error">Recent logins could not be loaded: ${escapeHtml(error.message)}</p>`;
+  }
+
+  return `
+    <section class="member-panel admin-panel" aria-labelledby="recent-logins-title">
+      <div class="member-kicker">MONITORING</div>
+      <h2 id="recent-logins-title">Recent logins</h2>
+      <p class="member-copy">Everyone who has logged in, most recent first. Each person appears once — logging in again moves them to the top.</p>
+      ${body}
+    </section>`;
+}
+
 async function loadFounderPanel(supabase) {
   let options = "";
   try {
@@ -977,6 +1037,7 @@ export async function renderAdminPage(supabase, profile) {
       ${loadHelperMembersPanel()}
       ${await loadWelcomeMessagePanel(supabase)}
       ${await loadFounderPanel(supabase)}
+      ${await loadRecentLoginsPanel(supabase)}
       <section class="member-panel admin-panel design-tests-panel" aria-labelledby="design-tests-title">
         <div class="member-kicker">BRAND EXPLORATION</div>
         <h2 id="design-tests-title">Design tests</h2>

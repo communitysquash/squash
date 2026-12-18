@@ -88,7 +88,17 @@ export async function renderPlayerProfile(
   }
   const playerGroups = playerGroupsResult.data || [];
   const canSendPrivateMessage = canMessageResult.data === true;
-  const presenceOnline = presenceResult.error ? null : presenceResult.data === true;
+  const presenceRow = presenceResult.error
+    ? null
+    : Array.isArray(presenceResult.data)
+      ? presenceResult.data[0]
+      : null;
+  const presenceOnline = presenceResult.error
+    ? null
+    : presenceRow
+      ? Boolean(presenceRow.is_online)
+      : presenceResult.data === true;
+  const presenceLastSeen = presenceRow?.last_seen_at || null;
   const selectedTitle = titleResult.data?.[0] || null;
   const pointsByClub = new Map();
   (clubPointsResult.data || []).forEach((row) => {
@@ -108,7 +118,7 @@ export async function renderPlayerProfile(
   const isOwnPlayerProfile = profile.player_key === profile.viewer_player_key;
 
   const [heroHtml, competitionsHtml, activityHtml, shoutboxHtml] = await Promise.all([
-    Promise.resolve(renderProfileHero(profile, avatarUrl, isOwnPlayerProfile, selectedTitle, registeredClubs, playerGroups, canSendPrivateMessage, presenceOnline)),
+    Promise.resolve(renderProfileHero(profile, avatarUrl, isOwnPlayerProfile, selectedTitle, registeredClubs, playerGroups, canSendPrivateMessage, presenceOnline, presenceLastSeen)),
     renderPlayerCompetitionsSection(supabase, profile.player_key, fullActivity),
     Promise.resolve(
       renderProfileActivityPanel(

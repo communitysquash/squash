@@ -31,7 +31,31 @@ function renderFriendActionControl(profile, isOwnPlayerProfile) {
  * Renders the profile hero header bar: avatar, identity, stats (with tappable FRIENDS toggle),
  * friend action button, admin merge control, and the collapsible friends panel.
  */
-export function renderProfileHero(profile, avatarUrl, isOwnPlayerProfile, selectedTitle = null, registeredClubs = [], playerGroups = [], canSendPrivateMessage = false, presenceOnline = null) {
+function formatPresenceLastSeen(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const todayLabel = new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "Europe/London",
+  }).format(new Date());
+  const dateLabel = new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "Europe/London",
+  }).format(date);
+  const timeLabel = new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Europe/London",
+  }).format(date);
+  return dateLabel === todayLabel ? timeLabel : `${dateLabel} ${timeLabel}`;
+}
+
+export function renderProfileHero(profile, avatarUrl, isOwnPlayerProfile, selectedTitle = null, registeredClubs = [], playerGroups = [], canSendPrivateMessage = false, presenceOnline = null, presenceLastSeen = null) {
   const titleRankClass = getCommunityTitleRankClass(selectedTitle?.rank);
   const profileFriendLimit = profile.member_role === "Administrator"
     ? "unlimited"
@@ -73,6 +97,7 @@ export function renderProfileHero(profile, avatarUrl, isOwnPlayerProfile, select
         <div class="player-profile-eyebrow">
           <p class="member-eyebrow">PLAYER PROFILE</p>
           ${presenceOnline === null ? "" : `<span class="player-presence ${presenceOnline ? "is-online" : "is-offline"}">${presenceOnline ? "Online" : "Offline"}</span>`}
+          ${profile.viewer_is_admin && presenceLastSeen ? `<span class="player-presence-last-seen">Last online ${escapeHtml(formatPresenceLastSeen(presenceLastSeen))}</span>` : ""}
         </div>
         <h1 id="player-profile-title">${escapeHtml(profile.player_name)}</h1>
         ${selectedTitle?.title ? `<p class="player-profile-title community-title-badge ${titleRankClass}">${escapeHtml(selectedTitle.title)}</p>` : ""}

@@ -23,6 +23,15 @@
   color: #d5ff3f;
 }
 
+.admin-login-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(145, 162, 186, 0.14);
+}
+
 .admin-import-actions {
   display: flex;
   flex-wrap: wrap;
