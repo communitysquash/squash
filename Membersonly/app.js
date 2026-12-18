@@ -551,6 +551,11 @@ function connectStatsFilters() {
   let sortKey = table?.dataset.defaultSort || "";
   let sortDirection = table?.dataset.defaultDirection || "asc";
   let selectedTeamCompetition = table?.dataset.teamCompetition || "main";
+  const matchesTeamCompetition = (row) =>
+    !table?.dataset.teamCompetition ||
+    (selectedTeamCompetition === "all"
+      ? ["main", "ladies"].includes(row.dataset.competition)
+      : row.dataset.competition === selectedTeamCompetition);
 
   const sortRows = () => {
     if (!table || !sortKey) return;
@@ -725,8 +730,7 @@ function connectStatsFilters() {
         const friendRows = rows
           .filter(
             (row) =>
-              (!table?.dataset.teamCompetition ||
-                row.dataset.competition === selectedTeamCompetition) &&
+              matchesTeamCompetition(row) &&
               (!season || row.dataset.season === season) &&
               row.dataset.playerKey &&
               friendKeys.has(row.dataset.playerKey),
@@ -826,8 +830,7 @@ function connectStatsFilters() {
     let visibleRows = 0;
     rows.forEach((row) => {
       const visible =
-        (!table?.dataset.teamCompetition ||
-          row.dataset.competition === selectedTeamCompetition) &&
+        matchesTeamCompetition(row) &&
         matchesClub(row) &&
         (!season || row.dataset.season === season) &&
         (!friendKeys || (row.dataset.playerKey && friendKeys.has(row.dataset.playerKey))) &&
@@ -843,7 +846,7 @@ function connectStatsFilters() {
       } else if (visibleRows === 0 && table?.dataset.teamCompetition) {
         emptyMessage.textContent = selectedTeamCompetition === "racketball"
           ? "Racketball results are not available yet."
-          : `There are no ${selectedTeamCompetition === "ladies" ? "Ladies" : "Main"} team results for these filters.`;
+          : `There are no ${selectedTeamCompetition === "ladies" ? "Ladies" : selectedTeamCompetition === "all" ? "Main or Ladies" : "Main"} team results for these filters.`;
       } else {
         emptyMessage.textContent = "No results match these filters.";
       }
@@ -862,8 +865,19 @@ function connectStatsFilters() {
         );
       });
       if (teamPlayerCount) {
+        const clickedClub = clubFilter?.value || "";
+        const clickedViewerClubs = (
+          clubFilter?.dataset.viewerClubs || ""
+        )
+          .split(",")
+          .filter(Boolean);
         const categoryCount = originalRows.filter(
-          (row) => row.dataset.competition === selectedTeamCompetition,
+          (row) =>
+            matchesTeamCompetition(row) &&
+            (!clickedClub ||
+              (clickedClub === "mine"
+                ? clickedViewerClubs.includes(row.dataset.club)
+                : row.dataset.club === clickedClub)),
         ).length;
         teamPlayerCount.textContent = `${categoryCount.toLocaleString()} players`;
       }

@@ -380,7 +380,7 @@ async function renderTeamsPage(supabase) {
   });
   // Default the club filter to the signed-in player's own clubs, as
   // on the overview: one club selects it, several use "My clubs",
-  // and no team-club tags leaves everything showing.
+  // and no team-club tags defaults to Lee on this page.
   const viewerTeamClubs = (await loadViewerClubs(supabase)
     .catch(() => []))
     .filter((club) => clubsPresent.includes(club));
@@ -389,7 +389,9 @@ async function renderTeamsPage(supabase) {
       ? viewerTeamClubs[0]
       : viewerTeamClubs.length > 1
         ? "mine"
-        : "";
+        : clubsPresent.includes("lee")
+          ? "lee"
+          : "";
   const matchesDefaultClub = (row) =>
     !defaultClubValue ||
     (defaultClubValue === "mine"
@@ -416,11 +418,12 @@ async function renderTeamsPage(supabase) {
             League match results for each season. Sort by any column to compare players.
           </p>
         </div>
-        <span class="stats-count" id="teams-player-count">${rows.filter((row) => (row.competition_id === "main" || !row.competition_id) && matchesDefaultClub(row)).length.toLocaleString()} players</span>
+        <span class="stats-count" id="teams-player-count">${rows.filter((row) => (row.competition_id === "main" || row.competition_id === "ladies" || !row.competition_id) && matchesDefaultClub(row)).length.toLocaleString()} players</span>
       </div>
       <div class="member-panel competition-panel">
         <div class="team-competition-tabs" role="tablist" aria-label="Team competitions">
-          <button type="button" role="tab" aria-controls="competition-results-table" aria-selected="true" data-team-competition="main">Main</button>
+          <button type="button" role="tab" aria-controls="competition-results-table" aria-selected="true" data-team-competition="all">All</button>
+          <button type="button" role="tab" aria-controls="competition-results-table" aria-selected="false" data-team-competition="main">Main</button>
           <button type="button" role="tab" aria-controls="competition-results-table" aria-selected="false" data-team-competition="ladies">Ladies</button>
           <button type="button" role="tab" aria-controls="competition-results-table" aria-selected="false" data-team-competition="racketball">Racketball</button>
         </div>
@@ -458,7 +461,7 @@ async function renderTeamsPage(supabase) {
             class="member-table"
             data-default-sort="matchesWon"
             data-default-direction="desc"
-            data-team-competition="main"
+            data-team-competition="all"
           >
             <thead><tr>
               ${columns.map(([key, label, type]) => `
