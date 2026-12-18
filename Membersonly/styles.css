@@ -2339,6 +2339,36 @@ a.profile-friends-item:focus-visible {
   outline-offset: 2px;
 }
 
+@media (max-width: 640px) {
+  .stats-results:has(.team-competition-tabs) .competition-panel {
+    padding: 12px;
+  }
+
+  .stats-results:has(.team-competition-tabs) .team-competition-tabs {
+    margin-bottom: 10px;
+    padding-bottom: 10px;
+  }
+
+  .stats-results:has(.team-competition-tabs) .team-competition-tabs button {
+    padding: 6px 11px;
+  }
+
+  .stats-results:has(.team-competition-tabs) .stats-controls {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 10px;
+    margin-bottom: 10px;
+  }
+
+  .stats-results:has(.team-competition-tabs) .stats-controls .stats-search {
+    grid-column: 1 / -1;
+  }
+
+  .stats-results:has(.team-competition-tabs) #competition-results-table th,
+  .stats-results:has(.team-competition-tabs) #competition-results-table td {
+    padding: 8px 7px;
+  }
+}
+
 .stat-details summary {
   color: #39a9ff;
   cursor: pointer;
