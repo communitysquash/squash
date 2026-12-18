@@ -556,6 +556,22 @@ function connectStatsFilters() {
     (selectedTeamCompetition === "all"
       ? ["main", "ladies"].includes(row.dataset.competition)
       : row.dataset.competition === selectedTeamCompetition);
+  const updateTeamPlayerCount = () => {
+    if (!teamPlayerCount) return;
+    const club = clubFilter?.value || "";
+    const viewerClubs = (clubFilter?.dataset.viewerClubs || "")
+      .split(",")
+      .filter(Boolean);
+    const count = originalRows.filter(
+      (row) =>
+        matchesTeamCompetition(row) &&
+        (!club ||
+          (club === "mine"
+            ? viewerClubs.includes(row.dataset.club)
+            : row.dataset.club === club)),
+    ).length;
+    teamPlayerCount.textContent = `${count.toLocaleString()} players`;
+  };
 
   const sortRows = () => {
     if (!table || !sortKey) return;
@@ -864,28 +880,15 @@ function connectStatsFilters() {
           String(item === tab),
         );
       });
-      if (teamPlayerCount) {
-        const clickedClub = clubFilter?.value || "";
-        const clickedViewerClubs = (
-          clubFilter?.dataset.viewerClubs || ""
-        )
-          .split(",")
-          .filter(Boolean);
-        const categoryCount = originalRows.filter(
-          (row) =>
-            matchesTeamCompetition(row) &&
-            (!clickedClub ||
-              (clickedClub === "mine"
-                ? clickedViewerClubs.includes(row.dataset.club)
-                : row.dataset.club === clickedClub)),
-        ).length;
-        teamPlayerCount.textContent = `${categoryCount.toLocaleString()} players`;
-      }
+      updateTeamPlayerCount();
       applyFilters();
     });
   });
   seasonFilter?.addEventListener("change", applyFilters);
-  clubFilter?.addEventListener("change", applyFilters);
+  clubFilter?.addEventListener("change", () => {
+    updateTeamPlayerCount();
+    applyFilters();
+  });
   personalisationFilter?.addEventListener("change", applyFilters);
   playerFilter.addEventListener("input", applyFilters);
   if (
@@ -898,6 +901,7 @@ function connectStatsFilters() {
     seasonFilter.value = pendingStatsHighlightSeason;
   }
   applyFilters();
+  updateTeamPlayerCount();
 }
 
 document.addEventListener("click", async (event) => {

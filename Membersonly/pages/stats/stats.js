@@ -418,7 +418,6 @@ async function renderTeamsPage(supabase) {
             League match results for each season. Sort by any column to compare players.
           </p>
         </div>
-        <span class="stats-count" id="teams-player-count">${rows.filter((row) => (row.competition_id === "main" || row.competition_id === "ladies" || !row.competition_id) && matchesDefaultClub(row)).length.toLocaleString()} players</span>
       </div>
       <div class="member-panel competition-panel">
         <div class="team-competition-tabs" role="tablist" aria-label="Team competitions">
@@ -426,6 +425,7 @@ async function renderTeamsPage(supabase) {
           <button type="button" role="tab" aria-controls="competition-results-table" aria-selected="false" data-team-competition="main">Main</button>
           <button type="button" role="tab" aria-controls="competition-results-table" aria-selected="false" data-team-competition="ladies">Ladies</button>
           <button type="button" role="tab" aria-controls="competition-results-table" aria-selected="false" data-team-competition="racketball">Racketball</button>
+          <span class="stats-count" id="teams-player-count">${rows.filter((row) => (row.competition_id === "main" || row.competition_id === "ladies" || !row.competition_id) && matchesDefaultClub(row)).length.toLocaleString()} players</span>
         </div>
         <div class="stats-controls">
           <label>

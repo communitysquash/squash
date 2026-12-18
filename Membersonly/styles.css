@@ -2304,6 +2304,11 @@ a.profile-friends-item:focus-visible {
   outline-offset: 2px;
 }
 
+.team-competition-tabs #teams-player-count {
+  align-self: center;
+  margin-left: auto;
+}
+
 .team-competition-tabs button[aria-selected="true"] {
   border-color: rgba(213, 255, 63, 0.45);
   background: rgba(213, 255, 63, 0.12);
