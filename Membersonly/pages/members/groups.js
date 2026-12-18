@@ -250,7 +250,7 @@ export async function renderGroupProfilePage(supabase, profile) {
       rpcData(supabase, "community_list_group_members", {
         target_group_id: activeGroupId,
       }).catch(() => []),
-      isGroupAdmin
+      isGroupAdmin || group.my_role
         ? rpcData(supabase, "community_list_group_requests", {
             target_group_id: activeGroupId,
           }).catch(() => [])
@@ -463,10 +463,14 @@ export async function renderGroupProfilePage(supabase, profile) {
             <li>
               <span><strong>${escapeHtml(request.display_name || "Member")}</strong>
               <small>${request.kind === "invite" ? `Invited by ${escapeHtml(request.requested_by_name || "a group admin")}` : "Applied to join"} · ${escapeHtml(formatDate(request.created_at))}</small></span>
-              <span>
+              ${
+                isGroupAdmin
+                  ? `<span>
                 <button type="button" class="button button-primary" data-request-respond="${escapeHtml(request.request_id)}" data-request-accept="true">Approve</button>
                 <button type="button" class="button button-outline" data-request-respond="${escapeHtml(request.request_id)}" data-request-accept="false">Decline</button>
-              </span>
+              </span>`
+                  : ""
+              }
             </li>`,
         )
         .join("")
@@ -950,6 +954,7 @@ export async function renderGroupProfilePage(supabase, profile) {
             : ""
         }
         ${canManage ? tabButton("manage", isGroupAdmin ? `Admin (${pendingRequests.length} requests)` : "Admin") : ""}
+        ${canManage ? tabButton("membership", "Membership") : ""}
       </nav>
       <p id="groups-status" class="member-note" role="status" aria-live="polite"></p>`
           : ""
@@ -1050,14 +1055,21 @@ export async function renderGroupProfilePage(supabase, profile) {
       }
 
       ${
-        groupEntered && groupProfileTab === "manage" && isGroupAdmin
+        groupEntered &&
+        groupProfileTab === "membership" &&
+        (group.my_role || profile?.role === "admin")
           ? `
             <section class="member-panel" aria-labelledby="group-requests-title">
               <div class="member-kicker">MEMBERSHIP</div>
               <h2 id="group-requests-title">Requests and invitations</h2>
               <ul class="group-member-list">${requestsHtml}</ul>
               ${
-                invitableFriends.length
+                isGroupAdmin
+                  ? ""
+                  : `<p class="member-note">Only group admins can accept, decline and invite.</p>`
+              }
+              ${
+                isGroupAdmin && invitableFriends.length
                   ? `
                     <form id="group-invite-form" class="account-form">
                       <label><span>Invite a friend</span>
