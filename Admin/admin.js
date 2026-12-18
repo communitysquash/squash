@@ -408,6 +408,46 @@ function toolGrantControlsHtml(kickerLabel, tool, scope, data) {
       </div>`;
 }
 
+async function loadFounderPanel(supabase) {
+  let options = "";
+  try {
+    const { data, error } = await supabase.rpc("community_list_groups");
+    if (error) throw error;
+    options = (data || [])
+      .map(
+        (group) =>
+          `<option value="${escapeHtml(group.group_id)}">${escapeHtml(group.name)}</option>`,
+      )
+      .join("");
+  } catch (error) {
+    console.error("Group founder panel load failed:", error.message);
+  }
+
+  return `
+    <section class="member-panel admin-panel" aria-labelledby="admin-founder-title">
+      <div class="member-kicker">GROUPS</div>
+      <h2 id="admin-founder-title">Change group founder</h2>
+      <p class="member-copy">Select a group, then the member who should be its founder (owner). The current founder becomes a group admin.</p>
+      <form id="admin-founder-form" class="account-form">
+        <label><span>Group</span>
+          <select id="admin-founder-group" required>
+            <option value="">Choose a group…</option>
+            ${options}
+          </select>
+        </label>
+        <label><span>New founder</span>
+          <select id="admin-founder-member" required disabled>
+            <option value="">Choose a group first</option>
+          </select>
+        </label>
+        <div>
+          <button id="admin-founder-submit" class="button button-outline" type="submit" disabled>Change founder</button>
+        </div>
+      </form>
+      <p id="admin-founder-status" class="admin-import-status" role="status" aria-live="polite" hidden></p>
+    </section>`;
+}
+
 async function loadWelcomeMessagePanel(supabase) {
   let subject = "Welcome to The Squash Community";
   let body = "";
@@ -936,6 +976,7 @@ export async function renderAdminPage(supabase, profile) {
       ${await loadSltcEntriesPanel(supabase)}
       ${loadHelperMembersPanel()}
       ${await loadWelcomeMessagePanel(supabase)}
+      ${await loadFounderPanel(supabase)}
       <section class="member-panel admin-panel design-tests-panel" aria-labelledby="design-tests-title">
         <div class="member-kicker">BRAND EXPLORATION</div>
         <h2 id="design-tests-title">Design tests</h2>
@@ -1114,10 +1155,138 @@ function connectHelperControls(supabase, onChange = () => {}) {
 }
 
 export function connectAdminControls(supabase, onChange = () => {}) {
+  document.querySelectorAll("#admin-page .member-panel").forEach((panel) => {
+    const heading = panel.querySelector("h2");
+    if (!heading || heading.dataset.adminCollapsible) return;
+    heading.dataset.adminCollapsible = "true";
+    heading.setAttribute("role", "button");
+    heading.setAttribute("tabindex", "0");
+    heading.setAttribute("aria-expanded", "false");
+    heading.title = "Click to open/close this panel";
+    const container = heading.parentElement;
+    if (!container) return;
+    const body = document.createElement("div");
+    body.className = "admin-panel-collapsible";
+    body.hidden = true;
+    let node = heading.nextSibling;
+    while (node) {
+      const next = node.nextSibling;
+      body.append(node);
+      node = next;
+    }
+    container.append(body);
+    const togglePanel = () => {
+      body.hidden = !body.hidden;
+      heading.setAttribute("aria-expanded", String(!body.hidden));
+    };
+    heading.addEventListener("click", togglePanel);
+    heading.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        togglePanel();
+      }
+    });
+  });
+
   connectWelcomeControls(supabase);
   connectHelperControls(supabase, onChange);
   connectSltcResultsControls(supabase, onChange);
   connectMarkSessionsControls(supabase, onChange);
+
+  const founderGroupSelect = document.querySelector("#admin-founder-group");
+  const founderMemberSelect = document.querySelector("#admin-founder-member");
+  const founderSubmit = document.querySelector("#admin-founder-submit");
+  const founderStatus = document.querySelector("#admin-founder-status");
+  const setFounderStatus = (message, state = "progress") => {
+    if (!founderStatus) return;
+    founderStatus.textContent = message;
+    founderStatus.dataset.state = state;
+    founderStatus.hidden = !message;
+  };
+  founderGroupSelect?.addEventListener("change", async () => {
+    const groupId = founderGroupSelect.value;
+    if (!founderMemberSelect) return;
+    founderMemberSelect.innerHTML = `<option value="">Loading members…</option>`;
+    founderMemberSelect.disabled = true;
+    founderSubmit.disabled = true;
+    if (!groupId) {
+      founderMemberSelect.innerHTML = `<option value="">Choose a group first</option>`;
+      return;
+    }
+    const [membersResult, seedPlayersResult] = await Promise.all([
+      supabase.rpc("community_list_group_members", {
+        target_group_id: groupId,
+      }),
+      supabase.rpc("community_list_group_seed_players"),
+    ]);
+    const directMembers = membersResult.error ? [] : membersResult.data || [];
+    const directIds = new Set(directMembers.map((member) => member.user_id));
+    const seededClaimed =
+      seedPlayersResult.error
+        ? []
+        : (seedPlayersResult.data || []).filter(
+            (seeded) =>
+              seeded.group_id === groupId &&
+              seeded.claimed_user_id &&
+              !directIds.has(seeded.claimed_user_id),
+          );
+    const options = [
+      ...directMembers.map(
+        (member) =>
+          `<option value="${escapeHtml(member.user_id)}${member.role === "owner" ? " disabled" : ""}">${escapeHtml(member.display_name || "Member")}${member.role === "owner" ? " (current founder)" : ""}</option>`,
+      ),
+      ...seededClaimed.map(
+        (seeded) =>
+          `<option value="${escapeHtml(seeded.claimed_user_id)}">${escapeHtml(seeded.display_name || seeded.player_key)}</option>`,
+      ),
+    ].join("");
+    founderMemberSelect.innerHTML = options
+      ? `<option value="">Choose a member…</option>${options}`
+      : `<option value="">No members found for this group</option>`;
+    founderMemberSelect.disabled = !options;
+    if (founderSubmit) founderSubmit.disabled = true;
+  });
+  founderMemberSelect?.addEventListener("change", () => {
+    if (founderSubmit) founderSubmit.disabled = !founderMemberSelect.value;
+  });
+  document
+    .querySelector("#admin-founder-form")
+    ?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const groupId = founderGroupSelect?.value || "";
+      const targetUserId = founderMemberSelect?.value || "";
+      if (!groupId || !targetUserId) return;
+      const groupName =
+        founderGroupSelect.options[founderGroupSelect.selectedIndex]
+          ?.textContent || "this group";
+      const memberName =
+        founderMemberSelect.options[founderMemberSelect.selectedIndex]
+          ?.textContent || "this member";
+      if (
+        !confirm(
+          `Make ${memberName} the founder of ${groupName}? The current founder becomes a group admin.`,
+        )
+      ) {
+        return;
+      }
+      setFounderStatus("Changing founder…");
+      const { error } = await supabase.rpc(
+        "community_admin_set_group_owner",
+        {
+          target_group_id: groupId,
+          target_user_id: targetUserId,
+        },
+      );
+      if (error) {
+        setFounderStatus(
+          `Founder could not be changed: ${error.message}`,
+          "error",
+        );
+        return;
+      }
+      setFounderStatus("Founder changed.", "success");
+      await onChange();
+    });
 
   document.querySelectorAll(".admin-tool-grant-controls").forEach((controls) => {
     const panel = controls.closest(".admin-panel");

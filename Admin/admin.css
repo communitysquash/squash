@@ -9,6 +9,20 @@
   line-height: 1.6;
 }
 
+#admin-page h2[data-admin-collapsible] {
+  cursor: pointer;
+}
+
+#admin-page h2[data-admin-collapsible]::after {
+  content: " +";
+  color: #d5ff3f;
+}
+
+#admin-page h2[data-admin-collapsible][aria-expanded="true"]::after {
+  content: " –";
+  color: #d5ff3f;
+}
+
 .admin-import-actions {
   display: flex;
   flex-wrap: wrap;
