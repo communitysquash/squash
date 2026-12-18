@@ -815,12 +815,20 @@ function connectStatsFilters() {
       }
     }
 
+    const viewerClubs = (clubFilter?.dataset.viewerClubs || "")
+      .split(",")
+      .filter(Boolean);
+    const matchesClub = (row) =>
+      !club ||
+      (club === "mine"
+        ? viewerClubs.includes(row.dataset.club)
+        : row.dataset.club === club);
     let visibleRows = 0;
     rows.forEach((row) => {
       const visible =
         (!table?.dataset.teamCompetition ||
           row.dataset.competition === selectedTeamCompetition) &&
-        (!club || row.dataset.club === club) &&
+        matchesClub(row) &&
         (!season || row.dataset.season === season) &&
         (!friendKeys || (row.dataset.playerKey && friendKeys.has(row.dataset.playerKey))) &&
         (!player || row.dataset.player.includes(player));

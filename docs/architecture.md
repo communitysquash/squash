@@ -112,7 +112,7 @@ Local dev: `$env:PORT=5500; node Public/preview.js` → `http://127.0.0.1:5500/`
 - Clubs are rows in `public.clubs` (`lee`, `abshot`, `alverstoke`,
   `general`). `general` is a points bucket, not a joinable club, and never
   appears in club filters or the profile Clubs box.
-- A player's **club tags** (profile Clubs box, overview club filter) are
+- A player's **club tags** (profile Clubs box, overview and Teams club filters) are
   derived, not stored: every club bucket in which they have scored points
   (`competition_stats.club_id`, points > 0). The overview RPC returns them
   per row as `player_clubs` (migration 063).

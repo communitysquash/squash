@@ -3,6 +3,7 @@ import { loadRows } from "../../../shared/data.js";
 import { renderPlayerProfile } from "./player-profile.js";
 import { renderCommunityPointsPage } from "./points-formula.js";
 import {
+  loadViewerClubs,
   renderStatsOverviewPage,
 } from "./overview.js";
 import {
@@ -377,6 +378,23 @@ async function renderTeamsPage(supabase) {
     const order = { lee: 0, abshot: 1 };
     return (order[left] ?? 99) - (order[right] ?? 99) || left.localeCompare(right);
   });
+  // Default the club filter to the signed-in player's own clubs, as
+  // on the overview: one club selects it, several use "My clubs",
+  // and no team-club tags leaves everything showing.
+  const viewerTeamClubs = (await loadViewerClubs(supabase)
+    .catch(() => []))
+    .filter((club) => clubsPresent.includes(club));
+  const defaultClubValue =
+    viewerTeamClubs.length === 1
+      ? viewerTeamClubs[0]
+      : viewerTeamClubs.length > 1
+        ? "mine"
+        : "";
+  const matchesDefaultClub = (row) =>
+    !defaultClubValue ||
+    (defaultClubValue === "mine"
+      ? viewerTeamClubs.includes(clubOf(row))
+      : clubOf(row) === defaultClubValue);
   const columns = [
     ["season", "Season", "text"],
     ["player", "Player", "text"],
@@ -398,7 +416,7 @@ async function renderTeamsPage(supabase) {
             League match results for each season. Sort by any column to compare players.
           </p>
         </div>
-        <span class="stats-count" id="teams-player-count">${rows.filter((row) => row.competition_id === "main" || !row.competition_id).length.toLocaleString()} players</span>
+        <span class="stats-count" id="teams-player-count">${rows.filter((row) => (row.competition_id === "main" || !row.competition_id) && matchesDefaultClub(row)).length.toLocaleString()} players</span>
       </div>
       <div class="member-panel competition-panel">
         <div class="team-competition-tabs" role="tablist" aria-label="Team competitions">
@@ -416,9 +434,10 @@ async function renderTeamsPage(supabase) {
           </label>
           <label>
             <span>Club</span>
-            <select id="stats-club-filter">
-              <option value="" selected>All clubs</option>
-              ${clubsPresent.map((club) => `<option value="${escapeHtml(club)}">${escapeHtml(clubLabels[club] || club)}</option>`).join("")}
+            <select id="stats-club-filter" data-viewer-clubs="${escapeHtml(viewerTeamClubs.join(","))}">
+              <option value=""${!defaultClubValue ? " selected" : ""}>All clubs</option>
+              ${viewerTeamClubs.length > 1 ? `<option value="mine"${defaultClubValue === "mine" ? " selected" : ""}>My clubs</option>` : ""}
+              ${clubsPresent.map((club) => `<option value="${escapeHtml(club)}"${club === defaultClubValue ? " selected" : ""}>${escapeHtml(clubLabels[club] || club)}</option>`).join("")}
             </select>
           </label>
           <label>

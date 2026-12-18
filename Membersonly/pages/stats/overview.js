@@ -312,7 +312,7 @@ async function loadFriendKeys(supabase) {
 
 // The signed-in player's own club tags: every club bucket they have
 // scored points in, the same tags the profile Clubs box shows.
-async function loadViewerClubs(supabase) {
+export async function loadViewerClubs(supabase) {
   const { data: authData, error: authError } = await supabase.auth.getUser();
   if (authError || !authData?.user) return [];
   const { data: profile, error: profileError } = await supabase
