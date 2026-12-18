@@ -506,7 +506,7 @@ export async function renderGroupProfilePage(supabase, profile) {
 
   const entrySquadOptions = [
     ...members.map((member) => ({
-      user_id: member.user_id,
+      value: member.user_id,
       display_name: member.display_name || "Member",
     })),
     ...(seedPlayersRows || [])
@@ -517,7 +517,16 @@ export async function renderGroupProfilePage(supabase, profile) {
           !memberIds.has(seeded.claimed_user_id),
       )
       .map((seeded) => ({
-        user_id: seeded.claimed_user_id,
+        value: seeded.claimed_user_id,
+        display_name: seeded.display_name || seeded.player_key || "Member",
+      })),
+    ...(seedPlayersRows || [])
+      .filter(
+        (seeded) =>
+          seeded.group_id === group.group_id && !seeded.claimed_user_id,
+      )
+      .map((seeded) => ({
+        value: `key:${seeded.player_key}`,
         display_name: seeded.display_name || seeded.player_key || "Member",
       })),
   ];
@@ -552,7 +561,7 @@ export async function renderGroupProfilePage(supabase, profile) {
                                 .map(
                                   (member) => `
                                     <label class="group-squad-option">
-                                      <input type="checkbox" name="squad" value="${escapeHtml(member.user_id)}" />
+                                      <input type="checkbox" name="squad" value="${escapeHtml(member.value)}" />
                                       ${escapeHtml(member.display_name || "Member")}
                                     </label>`,
                                 )
@@ -761,15 +770,17 @@ export async function renderGroupProfilePage(supabase, profile) {
       .filter(
         (seeded) =>
           seeded.group_id === group.group_id &&
-          seeded.claimed_user_id &&
-          !memberIds.has(seeded.claimed_user_id),
+          !(seeded.claimed_user_id && memberIds.has(seeded.claimed_user_id)),
       )
       .map((seeded) => ({
-        userId: seeded.claimed_user_id,
+        userId: seeded.claimed_user_id || null,
         displayName: seeded.display_name || seeded.player_key || "Member",
         playerKey: seeded.player_key || null,
-        linkable: Boolean(seeded.share_stats && seeded.player_key),
-        role: "member",
+        linkable: Boolean(
+          seeded.player_key && (!seeded.claimed_user_id || seeded.share_stats),
+        ),
+        role: seeded.role || "member",
+        seededUnclaimed: !seeded.claimed_user_id,
       })),
   ]
     .map((member) => {
@@ -784,11 +795,15 @@ export async function renderGroupProfilePage(supabase, profile) {
       const roleControl =
         member.role === "owner"
           ? `<span class="group-chip is-status">Owner</span>`
-          : isGroupAdmin
-            ? `<select data-member-role-select="${escapeHtml(member.userId)}" aria-label="Role for ${escapeHtml(member.displayName)}"><option value="admin"${member.role === "admin" ? " selected" : ""}>Admin</option><option value="captain"${member.role === "captain" ? " selected" : ""}>Captain</option><option value="member"${member.role !== "admin" && member.role !== "captain" ? " selected" : ""}>Member</option></select>`
-            : `<span>${roleText}</span>`;
+          : member.seededUnclaimed
+            ? isGroupAdmin
+              ? `<select data-group-player-role-select="${escapeHtml(member.playerKey)}" aria-label="Role for ${escapeHtml(member.displayName)}"><option value="admin"${member.role === "admin" ? " selected" : ""}>Admin</option><option value="captain"${member.role === "captain" ? " selected" : ""}>Captain</option><option value="member"${member.role !== "admin" && member.role !== "captain" ? " selected" : ""}>Member</option></select>`
+              : `<span>${roleText}</span>`
+            : isGroupAdmin
+              ? `<select data-member-role-select="${escapeHtml(member.userId)}" aria-label="Role for ${escapeHtml(member.displayName)}"><option value="admin"${member.role === "admin" ? " selected" : ""}>Admin</option><option value="captain"${member.role === "captain" ? " selected" : ""}>Captain</option><option value="member"${member.role !== "admin" && member.role !== "captain" ? " selected" : ""}>Member</option></select>`
+              : `<span>${roleText}</span>`;
       const ownerControls =
-        group.my_role === "owner" && member.role !== "owner"
+        group.my_role === "owner" && member.role !== "owner" && member.userId
           ? `<span class="group-membership-actions"><button type="button" class="button button-outline" data-member-remove="${escapeHtml(member.userId)}">Remove</button><button type="button" class="button button-outline" data-member-transfer="${escapeHtml(member.userId)}">Make owner</button></span>`
           : "";
       return `<li>
@@ -1942,6 +1957,21 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
   });
 
   page.addEventListener("change", async (event) => {
+    const playerRoleSelect = event.target.closest(
+      "[data-group-player-role-select]",
+    );
+    if (playerRoleSelect) {
+      await run(
+        () =>
+          rpcData(supabase, "community_admin_set_group_player_role", {
+            target_group_id: activeGroupId,
+            target_player_key: playerRoleSelect.dataset.groupPlayerRoleSelect,
+            target_role: playerRoleSelect.value,
+          }),
+        "Role updated.",
+      );
+      return;
+    }
     if (event.target.id === "group-seed-select") {
       await populateGroupSeedResults();
       return;
@@ -2214,12 +2244,18 @@ export function connectGroupsControls(supabase, onChange = () => {}) {
         setStatus("Pick between 1 and 5 squad members.", true);
         return;
       }
+      const checkedValues = [...squad].map((input) => input.value);
       await run(
         () =>
-          rpcData(supabase, "community_enter_sltc", {
+          rpcData(supabase, "community_enter_sltc_profiles", {
             target_event_id: form.dataset.eventId,
             target_group_id: activeGroupId,
-            squad_user_ids: [...squad].map((input) => input.value),
+            squad_user_ids: checkedValues.filter(
+              (value) => !value.startsWith("key:"),
+            ),
+            squad_player_keys: checkedValues
+              .filter((value) => value.startsWith("key:"))
+              .map((value) => value.slice("key:".length)),
           }),
         "SLTC entry saved.",
       );
