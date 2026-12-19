@@ -2,11 +2,13 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 // SquashLevels results feed for SLTC matches (from Sep 2026).
 //
-// SquashLevels pulls this endpoint with ?days=N (default 3, a
-// moving window): it must return every canonical match whose
-// submitted/updated time falls in the window, so corrections
-// to old matches are picked up too — community_sltc_results_feed
-// (migration 145) does that filtering in the database.
+// SquashLevels pulls this endpoint (optionally ?days=N, kept
+// for compatibility): it returns only pending export-queue
+// rows (173) — checked results waiting to go — and marks
+// them exported once this response is built, so each fixture
+// is sent once. Corrections re-pend the fixture and are
+// picked up on the next pull. While the queue is paused by
+// an admin, the feed returns nothing.
 // Auth: bearer token (or ?key=) that we define and share with
 // SquashLevels. Set the SQUASHLEVELS_FEED_TOKEN secret in the
 // Supabase dashboard (Edge Function secrets) before giving
