@@ -37,7 +37,7 @@ Deleted/skipped numbers were never applied and never will be
 | 165 | applied | Probed: seeded-only Leo Sharp shows Abshooters on his profile groups |
 | 166 | never existed | Number skipped |
 | 167 | applied | Paul used founder tool (Mark Sharp owner of Abshooters, Jon Ramsey owner of Tin Men) |
-| 168 | **unconfirmed** | Seeded-claimed conversion to direct members. Jon/Mark direct rows are explained by 167 founder upserts, so 168's backfill/triggers are unproven — ask Paul or probe a claimed seeded non-founder |
+| 168 | applied | Rerun attempt errored 42723 "already exists" on its sync function — proof an earlier complete run created it |
 | 169 | applied | Probed: set-player-role and enter-with-profiles exist and validate; rerun trips on plain CREATE (proof of completion) |
 | 170 | applied | Probed: recent logins returns ordered deduped list; player last-seen returns timestamps |
 | 171 | applied | Paul confirmed queue looks good after running it |

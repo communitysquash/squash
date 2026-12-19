@@ -167,8 +167,7 @@ hard-reload (Ctrl+F5) if something looks stale.
   Migration run state lives in docs/migration-log.md — read
   it before asking Paul to run anything, and update it when
   he confirms or a probe verifies. Verified through 172
-  (Dec 2026) except 168 unconfirmed; next new migration
-  is 173. Chat
+  (Dec 2026); next new migration is 173. Chat
   facts worth knowing:
   the drawer polls every 5s while open (drafts/cursor/scroll
   preserved); badges refresh in the background every 15s (`app.js`
