@@ -164,8 +164,11 @@ hard-reload (Ctrl+F5) if something looks stale.
   142 after a stale paste), player_team on match lines (143),
   per-stage compute from Sep 2026 with pre-Sep stages archived
   untouched (144), SquashLevels feed support (145, created).
-  Migrations applied through 144 verified Dec 2026 (134
-  deleted, never applied); next new migration is 146. Chat
+  Migration run state lives in docs/migration-log.md — read
+  it before asking Paul to run anything, and update it when
+  he confirms or a probe verifies. Verified through 172
+  (Dec 2026) except 168 unconfirmed; next new migration
+  is 173. Chat
   facts worth knowing:
   the drawer polls every 5s while open (drafts/cursor/scroll
   preserved); badges refresh in the background every 15s (`app.js`
