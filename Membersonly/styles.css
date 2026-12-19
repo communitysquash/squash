@@ -836,6 +836,10 @@
   font-weight: 700;
 }
 
+.sltc-export-queue-page td small {
+  color: #91a2ba;
+}
+
 .player-profile-stats > div,
 .player-profile-stat-toggle {
   display: grid;

@@ -2091,8 +2091,8 @@ async function renderSltcExportQueuePage(supabase, profile) {
                 <td>${escapeHtml(row.match_date)}<br />${escapeHtml(String(row.match_time).slice(0, 5))}</td>
                 <td>${escapeHtml(row.fixture_id)}</td>
                 <td>${escapeHtml(row.group_name || "—")}</td>
-                <td>${escapeHtml(row.player1_name)}${privacySuffix(row.player1_privacy)}</td>
-                <td>${escapeHtml(row.player2_name)}${privacySuffix(row.player2_privacy)}</td>
+                <td>${escapeHtml(row.player1_name)}${row.club1 ? `<br /><small>${escapeHtml(row.club1)}</small>` : ""}${privacySuffix(row.player1_privacy)}</td>
+                <td>${escapeHtml(row.player2_name)}${row.club2 ? `<br /><small>${escapeHtml(row.club2)}</small>` : ""}${privacySuffix(row.player2_privacy)}</td>
                 <td>${escapeHtml(row.results)}</td>
                 <td>${escapeHtml(row.matchtype)}</td>
               </tr>`,
