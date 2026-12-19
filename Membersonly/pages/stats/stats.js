@@ -2061,7 +2061,7 @@ async function renderSltcExportQueuePage(supabase, profile) {
       <p id="sltc-export-status" class="member-note" role="status" aria-live="polite"></p>
       ${
         exportPaused
-          ? `<p class="member-error">Export queue paused by an admin — new results are not being added until it is resumed.</p>`
+          ? `<p class="member-error">Export to SquashLevels paused by an admin — results keep being added to the queue but will not be sent until it is resumed.</p>`
           : ""
       }
       ${
@@ -2069,7 +2069,7 @@ async function renderSltcExportQueuePage(supabase, profile) {
           ? `
       ${
         isAdmin
-          ? `<p><button type="button" class="button button-outline" id="sltc-export-pause-toggle" data-paused="${exportPaused}">${exportPaused ? "Resume adding results" : "Pause adding results"}</button> <button type="button" class="button button-primary" id="sltc-export-mark-all">Mark all shown as exported</button></p>`
+          ? `<p><button type="button" class="button button-outline" id="sltc-export-pause-toggle" data-paused="${exportPaused}">${exportPaused ? "Resume export" : "Pause export"}</button> <button type="button" class="button button-primary" id="sltc-export-mark-all">Mark all shown as exported</button></p>`
           : ""
       }
       <div class="table-wrap">
@@ -2123,8 +2123,8 @@ export function connectSltcExportQueueControls(supabase, onChange = () => {}) {
     if (
       !confirm(
         pausing
-          ? "Pause adding new results to the export queue?"
-          : "Resume adding results to the export queue? Results recorded while paused will be added.",
+          ? "Pause exporting to SquashLevels? Results will keep being added to the queue."
+          : "Resume exporting to SquashLevels?",
       )
     ) {
       return;

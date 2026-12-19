@@ -8,15 +8,15 @@
 -- canonical match write (corrections re-pend the fixture).
 -- Site admins can mark fixtures exported from the queue
 -- page; group admins/captains can view their own group's
--- pending rows. The feed endpoint itself (145) is unchanged
--- and still serves by its days window -- this queue is the
--- check-before-sending list. Run order: after 169.
+-- pending rows. The feed (145) is redefined below with a
+-- pause guard; otherwise it still serves by its days
+-- window -- this queue is the check-before-sending list.
+-- Run order: after 169.
 --
--- A site admin can pause queueing (community_sltc_export_state):
--- while paused, canonical results are not added to the queue
--- (they remain safely in match scores). Resuming backfills
--- anything recorded during the pause and refreshes pending
--- payloads, so nothing is lost.
+-- A site admin can pause exporting (community_sltc_export_state):
+-- results keep being added to the queue as usual, but the
+-- feed (redefined below from 145 with a pause guard) returns
+-- nothing until the pause is lifted.
 
 create table public.community_sltc_export_queue (
   fixture_id bigint primary key
@@ -66,13 +66,6 @@ declare
   payload record;
 begin
   if new.mirror_of_id is not null or new.games is null then
-    return new;
-  end if;
-
-  if exists (
-    select 1 from public.community_sltc_export_state
-    where singleton and paused
-  ) then
     return new;
   end if;
 
@@ -327,80 +320,6 @@ begin
     return true;
   end if;
 
-  -- Resuming: add anything recorded while paused, refresh
-  -- pending payloads, and re-pend exported fixtures whose
-  -- match changed after they were exported.
-  insert into public.community_sltc_export_queue (
-    fixture_id, match_date, match_time,
-    player1_name, player1_id, player1_privacy,
-    player2_name, player2_id, player2_privacy,
-    results, matchtype, status, queued_at
-  )
-  select
-    scores.match_score_id,
-    (events.starts_at at time zone 'Europe/London')::date,
-    (events.starts_at at time zone 'Europe/London')::time,
-    coalesce(player1.display_name, scores.player_name),
-    coalesce(
-      player1.player_key,
-      (select alias.canonical_player_key
-       from public.community_player_aliases as alias
-       where alias.alias_player_key = lower(scores.player_name)),
-      lower(scores.player_name)
-    ),
-    not coalesce(player1.share_competition_stats, true),
-    coalesce(player2.display_name, scores.opponent_name),
-    coalesce(
-      player2.player_key,
-      (select alias.canonical_player_key
-       from public.community_player_aliases as alias
-       where alias.alias_player_key = lower(scores.opponent_name)),
-      lower(scores.opponent_name)
-    ),
-    not coalesce(player2.share_competition_stats, true),
-    (
-      select string_agg(
-        (game_el ->> 'player') || '-' || (game_el ->> 'opponent'),
-        ',' order by ordinality
-      )
-      from jsonb_array_elements(scores.games)
-        with ordinality as games(game_el, ordinality)
-    ),
-    btrim(events.title || ' ' || coalesce(events.season, '')),
-    'pending',
-    coalesce(scores.updated_at, scores.created_at)
-  from public.community_sltc_match_scores as scores
-  join public.community_sltc_events as events
-    on events.event_id = scores.event_id
-  left join public.member_profiles as player1
-    on player1.user_id = scores.player_user_id
-  left join public.member_profiles as player2
-    on player2.user_id = scores.opponent_user_id
-  left join public.community_sltc_export_queue as existing
-    on existing.fixture_id = scores.match_score_id
-  where scores.mirror_of_id is null
-    and scores.games is not null
-    and events.starts_at >= (timestamp '2026-09-01 00:00:00' at time zone 'Europe/London')
-    and (
-      existing.fixture_id is null
-      or existing.status = 'pending'
-      or coalesce(scores.updated_at, scores.created_at) > existing.exported_at
-    )
-  on conflict (fixture_id) do update
-  set
-    match_date = excluded.match_date,
-    match_time = excluded.match_time,
-    player1_name = excluded.player1_name,
-    player1_id = excluded.player1_id,
-    player1_privacy = excluded.player1_privacy,
-    player2_name = excluded.player2_name,
-    player2_id = excluded.player2_id,
-    player2_privacy = excluded.player2_privacy,
-    results = excluded.results,
-    matchtype = excluded.matchtype,
-    status = 'pending',
-    queued_at = now(),
-    exported_at = null;
 
   return false;
 end;
@@ -415,3 +334,89 @@ grant execute on function public.community_sltc_export_paused()
   to authenticated;
 grant execute on function public.community_admin_set_sltc_export_paused(boolean)
   to authenticated;
+create or replace function public.community_sltc_results_feed(
+  days_count integer default 3
+)
+returns table (
+  fixture_id bigint,
+  match_date date,
+  match_time time,
+  player1_name text,
+  player1_id text,
+  player1_privacy boolean,
+  player2_name text,
+  player2_id text,
+  player2_privacy boolean,
+  results text,
+  matchtype text,
+  feed_updated_at timestamptz
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+
+  -- Paused by an admin (171): export nothing until resumed.
+  if exists (
+    select 1 from public.community_sltc_export_state
+    where singleton and paused
+  ) then
+    return;
+  end if;
+  return query
+  select
+    scores.match_score_id,
+    (events.starts_at at time zone 'Europe/London')::date,
+    (events.starts_at at time zone 'Europe/London')::time,
+    coalesce(player1.display_name, scores.player_name),
+    coalesce(
+      player1.player_key,
+      (
+        select alias.canonical_player_key
+        from public.community_player_aliases as alias
+        where alias.alias_player_key = lower(scores.player_name)
+      ),
+      lower(scores.player_name)
+    ),
+    not coalesce(player1.share_competition_stats, true),
+    coalesce(player2.display_name, scores.opponent_name),
+    coalesce(
+      player2.player_key,
+      (
+        select alias.canonical_player_key
+        from public.community_player_aliases as alias
+        where alias.alias_player_key = lower(scores.opponent_name)
+      ),
+      lower(scores.opponent_name)
+    ),
+    not coalesce(player2.share_competition_stats, true),
+    (
+      select string_agg(
+        (game_el ->> 'player') || '-' || (game_el ->> 'opponent'),
+        ',' order by ordinality
+      )
+      from jsonb_array_elements(scores.games) with ordinality as games(game_el, ordinality)
+    ),
+    btrim(events.title || ' ' || coalesce(events.season, '')),
+    coalesce(scores.updated_at, scores.created_at)
+  from public.community_sltc_match_scores as scores
+  join public.community_sltc_events as events
+    on events.event_id = scores.event_id
+  left join public.member_profiles as player1
+    on player1.user_id = scores.player_user_id
+  left join public.member_profiles as player2
+    on player2.user_id = scores.opponent_user_id
+  where scores.mirror_of_id is null
+    and scores.games is not null
+    and events.starts_at >= (timestamp '2026-09-01 00:00:00' at time zone 'Europe/London')
+    and coalesce(scores.updated_at, scores.created_at) >=
+      now() - ((greatest(1, least(coalesce(days_count, 3), 3650)))::text || ' days')::interval
+  order by coalesce(scores.updated_at, scores.created_at) asc, scores.match_score_id asc;
+end;
+$$;
+
+revoke all on function public.community_sltc_results_feed(integer) from public, anon, authenticated;
+
+grant execute on function public.community_sltc_results_feed(integer) to service_role;
