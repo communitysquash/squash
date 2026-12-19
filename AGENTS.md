@@ -166,8 +166,8 @@ hard-reload (Ctrl+F5) if something looks stale.
   untouched (144), SquashLevels feed support (145, created).
   Migration run state lives in docs/migration-log.md — read
   it before asking Paul to run anything, and update it when
-  he confirms or a probe verifies. Verified through 172
-  (Dec 2026); next new migration is 173. Chat
+  he confirms or a probe verifies. Verified through 173
+  (Dec 2026); next new migration is 174. Chat
   facts worth knowing:
   the drawer polls every 5s while open (drafts/cursor/scroll
   preserved); badges refresh in the background every 15s (`app.js`

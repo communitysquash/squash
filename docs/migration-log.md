@@ -42,8 +42,9 @@ Deleted/skipped numbers were never applied and never will be
 | 170 | applied | Probed: recent logins returns ordered deduped list; player last-seen returns timestamps |
 | 171 | applied | Paul confirmed queue looks good after running it |
 | 172 | applied | Paul confirmed; probed entries list returns rows (4 for Sep 2026 stage) |
+| 173 | applied | Paul confirmed ("173 run"); queue is now the sending source, pause blocks export |
 
-Next new migration number: **173**.
+Next new migration number: **174**.
 
 Older migrations (001–144) were applied and verified during
 Dec 2026 before this log existed (see AGENTS.md history);
