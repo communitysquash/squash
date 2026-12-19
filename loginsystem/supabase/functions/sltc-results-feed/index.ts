@@ -114,6 +114,23 @@ Deno.serve(async (request) => {
       .join(","),
   );
 
+  // The feed only ever sends pending queue rows (173): once
+  // this response is built, mark them exported so later pulls
+  // never resend them. Corrections re-pend the fixture.
+  const fixtureIds = (data || []).map((row) => row.fixture_id);
+  if (fixtureIds.length) {
+    const { error: markError } = await supabase.rpc(
+      "community_admin_mark_sltc_exported",
+      { fixture_ids: fixtureIds },
+    );
+    if (markError) {
+      console.error(
+        "SquashLevels feed export marking failed:",
+        markError.message,
+      );
+    }
+  }
+
   const body = `source=${SOURCE}\ncounty=${COUNTY}\n${HEADER}\n${lines.join("\n")}${lines.length ? "\n" : ""}`;
   return new Response(body, {
     headers: {
