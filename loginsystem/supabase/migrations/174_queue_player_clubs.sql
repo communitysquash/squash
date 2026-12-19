@@ -17,7 +17,7 @@ set matchtype = 'Levels Team Challenge',
     club1 = coalesce((select case when pc.club_id = 'lee' then 'Lee On Solent' else c.display_name end from (select stats.club_id from public.competition_stats as stats where public.community_resolve_player_key(stats.player_key) = q.player1_id and stats.club_id <> 'general' and stats.points > 0 group by stats.club_id order by sum(stats.points) desc, case stats.club_id when 'lee' then 0 when 'abshot' then 1 else 2 end limit 1) as pc left join public.clubs as c on c.club_id = pc.club_id), 'Lee On Solent'),
     club2 = coalesce((select case when pc.club_id = 'lee' then 'Lee On Solent' else c.display_name end from (select stats.club_id from public.competition_stats as stats where public.community_resolve_player_key(stats.player_key) = q.player2_id and stats.club_id <> 'general' and stats.points > 0 group by stats.club_id order by sum(stats.points) desc, case stats.club_id when 'lee' then 0 when 'abshot' then 1 else 2 end limit 1) as pc left join public.clubs as c on c.club_id = pc.club_id), 'Lee On Solent');
 
-create function public.community_sync_sltc_export_queue()
+create or replace function public.community_sync_sltc_export_queue()
 returns trigger
 language plpgsql
 security definer
